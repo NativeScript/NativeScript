@@ -3,6 +3,8 @@ import * as inspectorCommands from './InspectorBackendCommands';
 import * as debuggerDomains from '.';
 
 import { attachDOMInspectorEventCallbacks, attachDOMInspectorCommandCallbacks } from './devtools-elements';
+import { getBoxModel, getViewAtLocation, getViewForNodeParams } from './devtools-layout';
+import { getNodeById } from './dom-types';
 
 @inspectorCommands.DomainDispatcher('DOM')
 export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainDispatcher {
@@ -90,5 +92,26 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 
 	resolveNode(params: inspectorCommands.DOMDomain.ResolveNodeMethodArguments): { object: inspectorCommands.RuntimeDomain.RemoteObject } {
 		return null;
+	}
+
+	getBoxModel(params: { nodeId?: number; backendNodeId?: number }) {
+		const view = getViewForNodeParams(params);
+		const model = view && getBoxModel(view);
+
+		return model ? { model } : {};
+	}
+
+	getNodeForLocation(params: { x: number; y: number }): { backendNodeId?: number; nodeId?: number } {
+		const view = getViewAtLocation(params.x, params.y);
+		if (!view) {
+			return {};
+		}
+		view.ensureDomNode();
+
+		return { backendNodeId: view._domId, nodeId: view._domId };
+	}
+
+	pushNodesByBackendIdsToFrontend(params: { backendNodeIds: number[] }): { nodeIds: number[] } {
+		return { nodeIds: (params?.backendNodeIds ?? []).map((id) => (getNodeById(id) ? id : 0)) };
 	}
 }
