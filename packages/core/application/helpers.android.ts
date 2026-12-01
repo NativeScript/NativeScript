@@ -46,9 +46,14 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 
 	const titleValue = view['title'] as string;
 	const textValue = view['text'] as string;
-	const hasInputs = view.accessibilityRole === AccessibilityRole.Switch || !!view.accessibilityLabel || !!view.accessibilityValue || !!textValue || !!titleValue || !!view.accessibilityHint;
+	const isSwitch = view.accessibilityRole === AccessibilityRole.Switch;
+	const labelValue = view.accessibilityLabel;
+	const accessibilityValue = view.accessibilityValue;
+	const hintValue = view.accessibilityHint;
 
-	// Skip native checks and setContentDescription(null) when nothing to set or clear.
+	// Keep in sync with contentDescriptionBuilder below; skips native instanceof/setter calls when empty.
+	const hasInputs = isSwitch || !!labelValue || !!accessibilityValue || !!textValue || !!titleValue || !!hintValue;
+
 	if (!forceUpdate && !hasInputs && !view['_hasAppliedContentDescription']) {
 		view['_lastTitle'] = titleValue;
 		view['_lastText'] = textValue;
@@ -84,7 +89,7 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 	const contentDescriptionBuilder = new Array<string>();
 
 	// Workaround: TalkBack won't read the checked state for fake Switch.
-	if (view.accessibilityRole === AccessibilityRole.Switch) {
+	if (isSwitch) {
 		const androidSwitch = new android.widget.Switch(getApplicationContext());
 		if (view.accessibilityState === AccessibilityState.Checked) {
 			contentDescriptionBuilder.push(androidSwitch.getTextOn());
@@ -93,22 +98,22 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 	}
 
-	if (view.accessibilityLabel) {
+	if (labelValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityLabel`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityLabel}`);
+		contentDescriptionBuilder.push(`${labelValue}`);
 	}
 
-	if (view.accessibilityValue) {
+	if (accessibilityValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityValue`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityValue}`);
+		contentDescriptionBuilder.push(`${accessibilityValue}`);
 	} else if (textValue) {
-		if (textValue !== view.accessibilityLabel) {
+		if (textValue !== labelValue) {
 			if (Trace.isEnabled()) {
 				Trace.write(`${cls} - don't have accessibilityValue - use 'text' value`, Trace.categories.Accessibility);
 			}
@@ -116,7 +121,7 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 			contentDescriptionBuilder.push(`${textValue}`);
 		}
 	} else if (titleValue) {
-		if (titleValue !== view.accessibilityLabel) {
+		if (titleValue !== labelValue) {
 			if (Trace.isEnabled()) {
 				Trace.write(`${cls} - don't have accessibilityValue - use 'title' value`, Trace.categories.Accessibility);
 			}
@@ -125,12 +130,12 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 	}
 
-	if (view.accessibilityHint) {
+	if (hintValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityHint`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityHint}`);
+		contentDescriptionBuilder.push(`${hintValue}`);
 	}
 
 	const contentDescription = contentDescriptionBuilder.join('. ').trim().replace(/^\.$/, '');
@@ -158,8 +163,10 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 	return contentDescription;
 }
 
-export function setupAccessibleView(view: any /* any */): void {
+export function setupAccessibleView(view: any /* View */): void {
 	updateA11yPropertiesCallback(view);
 }
+
+export function teardownAccessibleView(view: any /* View */): void {}
 
 // stubs

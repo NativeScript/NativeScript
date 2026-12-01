@@ -54,7 +54,7 @@ import {
 	enforceArray,
 } from '../accessibility/accessibility-common';
 import { CoreTypes } from '../core-types';
-import { forEachLoadedView, getiOSWindow, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
+import { forEachLoadedView, getiOSWindow, setA11ySetupViewCallback, setA11yTeardownViewCallback, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 
 @NativeClass
 class NotificationObserver extends NSObject {
@@ -1945,9 +1945,55 @@ function inputArrayToBitMask(values: string | string[], map: Map<string, number>
 let AccessibilityTraitsMap: Map<string, number>;
 let RoleTypeMap: Map<AccessibilityRole, number>;
 
-const uiViewToView = new WeakMap<UIView, WeakRef<View> | null>();
+const uiViewToView = new WeakMap<UIView, WeakRef<View>>();
 let nativeFocusedNotificationObserver;
 let lastFocusedView: WeakRef<View>;
+let voiceOverStatusObserver;
+let voiceOverResumeHandler: (() => void) | null = null;
+
+function registerAccessibleView(view: View): void {
+	const uiView = view.nativeViewProtected as UIView;
+	if (!uiView) {
+		return;
+	}
+
+	uiViewToView.set(uiView, new WeakRef(view));
+	view['_hasA11yFocusRegistration'] = true;
+}
+
+function setupAccessibleView(view: View): void {
+	if (!view.nativeViewProtected) {
+		return;
+	}
+
+	if (isAccessibilityServiceEnabled() || view.accessible || view.accessibilityRole) {
+		registerAccessibleView(view);
+		ensureNativeClasses();
+	}
+}
+
+function teardownAccessibleView(view: View): void {
+	if (!view['_hasA11yFocusRegistration']) {
+		return;
+	}
+
+	view['_hasA11yFocusRegistration'] = false;
+	const uiView = view.nativeViewProtected as UIView;
+	if (uiView && uiViewToView.get(uiView)?.deref() === view) {
+		uiViewToView.delete(uiView);
+	}
+}
+
+function backfillAccessibilityForLoadedViews(): void {
+	ensureNativeClasses();
+	forEachLoadedView(Application, (view) => {
+		if (view.isLoaded !== false) {
+			registerAccessibleView(view);
+		}
+		return true;
+	});
+}
+
 function ensureNativeClasses() {
 	if (AccessibilityTraitsMap && nativeFocusedNotificationObserver) {
 		return;
@@ -1986,38 +2032,18 @@ function ensureNativeClasses() {
 			return;
 		}
 
-		let wasCachedNSView = false;
-		let view: View;
-		if (uiViewToView.has(uiView)) {
-			const cached = uiViewToView.get(uiView);
-			if (cached === null) {
-				return;
-			}
-			wasCachedNSView = true;
-			const candidate = cached.deref();
-			if (candidate && candidate.nativeViewProtected === uiView && candidate.isLoaded !== false) {
-				view = candidate;
-			} else {
-				uiViewToView.delete(uiView);
-			}
+		const cached = uiViewToView.get(uiView);
+		if (!cached) {
+			return;
 		}
 
-		if (!view) {
-			forEachLoadedView(Application, (candidate) => {
-				if (candidate.nativeViewProtected === uiView && candidate.isLoaded !== false) {
-					view = candidate;
-					return false;
-				}
-				return true;
-			});
-			if (view) {
-				uiViewToView.set(uiView, new WeakRef(view));
-			} else if (!wasCachedNSView && (Application.getRootView() || Application._getWindows().length > 0)) {
-				uiViewToView.set(uiView, null);
-			}
+		const view = cached.deref();
+		if (!view || view.nativeViewProtected !== uiView) {
+			uiViewToView.delete(uiView);
+			return;
 		}
 
-		if (!view) {
+		if (view.isLoaded === false) {
 			return;
 		}
 
@@ -2036,7 +2062,7 @@ function ensureNativeClasses() {
 		notifyAccessibilityFocusState(view, true, false);
 	});
 
-	Application.on(Application.exitEvent, () => {
+	Application.once(Application.exitEvent, () => {
 		if (nativeFocusedNotificationObserver) {
 			Application.ios.removeNotificationObserver(nativeFocusedNotificationObserver, UIAccessibilityElementFocusedNotification);
 		}
@@ -2052,7 +2078,7 @@ export function updateAccessibilityProperties(view: View): void {
 		return;
 	}
 
-	uiViewToView.set(uiView, new WeakRef(view));
+	registerAccessibleView(view);
 	ensureNativeClasses();
 
 	const accessibilityRole = view.accessibilityRole;
@@ -2134,6 +2160,8 @@ export function updateAccessibilityProperties(view: View): void {
 	uiView.accessibilityTraits = a11yTraits;
 }
 setA11yUpdatePropertiesCallback(updateAccessibilityProperties);
+setA11ySetupViewCallback(setupAccessibleView);
+setA11yTeardownViewCallback(teardownAccessibleView);
 
 export const sendAccessibilityEvent = (): void => {};
 
@@ -2148,13 +2176,20 @@ export function isAccessibilityServiceEnabled(): boolean {
 		isVoiceOverRunning = UIAccessibilityIsVoiceOverRunning;
 	} else {
 		// iOS is too old to tell us if voice over is enabled
-		if (typeof UIAccessibilityIsVoiceOverRunning !== 'function') {
-			setA11yEnabled(false);
-			return isA11yEnabled();
-		}
+		setA11yEnabled(false);
+		return isA11yEnabled();
 	}
 
 	setA11yEnabled(isVoiceOverRunning());
+
+	const updateVoiceOverState = () => {
+		const wasEnabled = isA11yEnabled();
+		const nowEnabled = isVoiceOverRunning();
+		setA11yEnabled(nowEnabled);
+		if (nowEnabled && wasEnabled === false) {
+			backfillAccessibilityForLoadedViews();
+		}
+	};
 
 	let voiceOverStatusChangedNotificationName: string | null = null;
 	if (typeof UIAccessibilityVoiceOverStatusDidChangeNotification !== 'undefined') {
@@ -2164,22 +2199,23 @@ export function isAccessibilityServiceEnabled(): boolean {
 	}
 
 	if (voiceOverStatusChangedNotificationName) {
-		nativeObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, () => {
-			setA11yEnabled(isVoiceOverRunning());
-		});
-
-		Application.on(Application.exitEvent, () => {
-			if (nativeObserver) {
-				Application.ios.removeNotificationObserver(nativeObserver, voiceOverStatusChangedNotificationName);
-			}
-
-			setA11yEnabled(undefined);
-			nativeObserver = null;
-		});
+		voiceOverStatusObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, updateVoiceOverState);
 	}
 
-	Application.on(Application.resumeEvent, () => {
-		setA11yEnabled(isVoiceOverRunning());
+	voiceOverResumeHandler = updateVoiceOverState;
+	Application.on(Application.resumeEvent, voiceOverResumeHandler);
+
+	Application.once(Application.exitEvent, () => {
+		if (voiceOverStatusObserver && voiceOverStatusChangedNotificationName) {
+			Application.ios.removeNotificationObserver(voiceOverStatusObserver, voiceOverStatusChangedNotificationName);
+		}
+		if (voiceOverResumeHandler) {
+			Application.off(Application.resumeEvent, voiceOverResumeHandler);
+		}
+
+		setA11yEnabled(undefined);
+		voiceOverStatusObserver = null;
+		voiceOverResumeHandler = null;
 	});
 
 	return isA11yEnabled();

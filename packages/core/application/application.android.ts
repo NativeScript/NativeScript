@@ -1343,6 +1343,8 @@ function accessibilityEventHelper(view: View, eventType: number) {
 
 let TNSAccessibilityDelegate: android.view.View.androidviewViewAccessibilityDelegate;
 
+// Tracks native views that core has attached TNSAccessibilityDelegate to so repeated updates
+// skip getAccessibilityDelegate() JNI calls. Assumes external code does not replace the delegate.
 const androidViewToTNSView = new WeakMap<android.view.View, WeakRef<View>>();
 
 let accessibilityEventMap: Map<AndroidAccessibilityEvent, number>;

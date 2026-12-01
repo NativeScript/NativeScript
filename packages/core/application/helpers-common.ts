@@ -187,6 +187,26 @@ export function updateA11yPropertiesCallback(view: any /* View */) {
 	}
 }
 
+let _a11ySetupViewCallback: (view: any /* View */) => void;
+export function setA11ySetupViewCallback(callback: (view: any /* View */) => void) {
+	_a11ySetupViewCallback = callback;
+}
+export function setupA11yViewCallback(view: any /* View */) {
+	if (_a11ySetupViewCallback) {
+		_a11ySetupViewCallback(view);
+	}
+}
+
+let _a11yTeardownViewCallback: (view: any /* View */) => void;
+export function setA11yTeardownViewCallback(callback: (view: any /* View */) => void) {
+	_a11yTeardownViewCallback = callback;
+}
+export function teardownA11yViewCallback(view: any /* View */) {
+	if (_a11yTeardownViewCallback) {
+		_a11yTeardownViewCallback(view);
+	}
+}
+
 export function forEachLoadedView(app: { getRootView(): any; _getWindows(): Array<{ rootView?: any }> }, visit: (view: any) => boolean | void): void {
 	const roots = new Set<any>();
 	const primary = app.getRootView();
