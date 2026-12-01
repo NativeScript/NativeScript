@@ -1,5 +1,6 @@
 import type { HighlightBand } from './devtools-layout';
-import type { InspectTouchHandler } from './devtools-screen';
+import type { View } from '../ui/core/view';
+import type { InspectTouchHandler, Margins } from './devtools-screen';
 import { androidGetCurrentActivity } from '../application/helpers';
 import { layout } from '../utils/layout-helper';
 
@@ -9,6 +10,19 @@ function getWindow(): android.view.Window {
 
 function getDecorView(): android.view.ViewGroup {
 	return <android.view.ViewGroup>getWindow()?.getDecorView();
+}
+
+/**
+ * Layouts resolve margins natively, so the view's `effectiveMargin*` stay 0. Percentage margins read as 0 too: the
+ * native layout params hold their resolved value only while measuring.
+ */
+export function getMargins(view: View): Margins {
+	const params = (<android.view.View>view.nativeViewProtected)?.getLayoutParams();
+	if (!(params instanceof android.view.ViewGroup.MarginLayoutParams)) {
+		return { left: 0, top: 0, right: 0, bottom: 0 };
+	}
+
+	return { left: params.leftMargin, top: params.topMargin, right: params.rightMargin, bottom: params.bottomMargin };
 }
 
 let highlightHost: android.view.View;
