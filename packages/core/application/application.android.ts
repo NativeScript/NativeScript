@@ -1137,6 +1137,7 @@ function ensureAccessibilityMonitoring(): AccessibilityServiceLevel {
 		cachedAccessibilityManager = null;
 		accessibilityServiceLevel = undefined;
 		accessibilityMonitoringInitialized = false;
+		pendingViews.clear();
 		setA11yEnabled(undefined);
 
 		if (sharedA11YObservable) {
@@ -1658,7 +1659,11 @@ export function updateAccessibilityProperties(view: View) {
 	updateAccessibilityPropertiesMicroTask = true;
 	Promise.resolve().then(() => {
 		updateAccessibilityPropertiesMicroTask = false;
-		const level = ensureAccessibilityMonitoring();
+		if (!pendingViews.size || !accessibilityMonitoringInitialized) {
+			pendingViews.clear();
+			return;
+		}
+		const level = accessibilityServiceLevel ?? AccessibilityServiceLevel.None;
 		const _pendingViews = Array.from(pendingViews);
 		pendingViews = new Set();
 		if (level === AccessibilityServiceLevel.None) {

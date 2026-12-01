@@ -156,4 +156,54 @@ describe('iOS accessibility setup', () => {
 		expect(secondWindowButton.tagSetter).not.toHaveBeenCalled();
 		expect(modalButton.tagSetter).not.toHaveBeenCalled();
 	});
+
+	it('ignores disposed or unloaded cached views, resolves reused UIViews to live views, and negative-caches non-NativeScript UIKit elements', () => {
+		const sharedUIView: any = { accessibilityTraits: 0 };
+		const disposedView = createMockIOSView({ _domId: 10, nativeViewProtected: sharedUIView, isLoaded: true, accessible: true });
+		const liveReplacement = createMockIOSView({ _domId: 11, nativeViewProtected: sharedUIView, isLoaded: true });
+		const unloadedView = createMockIOSView({ _domId: 12, isLoaded: true, accessible: true });
+
+		rootView = createMockIOSView({ _domId: 1 }, [disposedView, unloadedView]);
+		windows = [{ rootView }];
+
+		updateAccessibilityProperties(disposedView as any);
+		updateAccessibilityProperties(unloadedView as any);
+
+		const events: string[] = [];
+		disposedView.on(accessibilityFocusEvent, () => events.push('disposed:focus'));
+		liveReplacement.on(accessibilityFocusEvent, () => events.push('live:focus'));
+		unloadedView.on(accessibilityFocusEvent, () => events.push('unloaded:focus'));
+
+		const postFocus = (uiView: any) => {
+			focusCallback!({
+				userInfo: {
+					objectForKey: (key: string) => (key === UIAccessibilityFocusedElementKey ? uiView : null),
+				},
+			});
+		};
+
+		// Unloaded view is skipped without negative-caching so returning to the tree works later.
+		unloadedView.isLoaded = false;
+		postFocus(unloadedView.nativeViewProtected);
+		expect(events).toEqual([]);
+
+		unloadedView.isLoaded = true;
+		postFocus(unloadedView.nativeViewProtected);
+		expect(events).toEqual(['unloaded:focus']);
+
+		// Disposed view does not receive focus; a live plain view reusing the UIView resolves instead.
+		disposedView.nativeViewProtected = null;
+		rootView = createMockIOSView({ _domId: 1 }, [liveReplacement]);
+		windows = [{ rootView }];
+		postFocus(sharedUIView);
+		expect(events).toEqual(['unloaded:focus', 'live:focus']);
+
+		// Non-NativeScript UIKit elements walk the tree at most once, then hit negative cache.
+		const systemElement = { accessibilityTraits: 0 };
+		const walkSpy = vi.spyOn(rootView, 'eachChild');
+		for (let i = 0; i < 5; i++) {
+			postFocus(systemElement);
+		}
+		expect(walkSpy).toHaveBeenCalledTimes(1);
+	});
 });

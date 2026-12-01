@@ -349,8 +349,10 @@ describe('Android accessibility setup', () => {
 		expect(buttonGetName).toHaveBeenCalledTimes(1);
 	});
 
-	it('cleans up accessibility listeners on finishing exitEvent', () => {
-		expect(isAccessibilityServiceEnabled()).toBe(false);
+	it('cleans up accessibility listeners on finishing exitEvent and drops in-flight microtasks', async () => {
+		installManager(true, true);
+		const view = createMockView({ accessible: true });
+		updateAccessibilityProperties(view as any);
 		expect(manager.listenerCounts()).toEqual({ state: 1, touch: 1 });
 
 		Application.notify({
@@ -359,6 +361,10 @@ describe('Android accessibility setup', () => {
 			android: { isFinishing: () => true },
 		});
 
+		await flushMicrotasks();
+
 		expect(manager.listenerCounts()).toEqual({ state: 0, touch: 0 });
+		expect(getSystemService).toHaveBeenCalledTimes(1);
+		expect(view.nativeViewProtected.setAccessibilityDelegate).not.toHaveBeenCalled();
 	});
 });

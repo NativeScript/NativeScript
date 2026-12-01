@@ -1945,7 +1945,7 @@ function inputArrayToBitMask(values: string | string[], map: Map<string, number>
 let AccessibilityTraitsMap: Map<string, number>;
 let RoleTypeMap: Map<AccessibilityRole, number>;
 
-const iosViewToTNSView = new WeakMap<UIView, WeakRef<View>>();
+const uiViewToView = new WeakMap<UIView, WeakRef<View> | null>();
 let nativeFocusedNotificationObserver;
 let lastFocusedView: WeakRef<View>;
 function ensureNativeClasses() {
@@ -1986,18 +1986,34 @@ function ensureNativeClasses() {
 			return;
 		}
 
-		let view = iosViewToTNSView.get(uiView)?.deref();
+		let wasCachedNSView = false;
+		let view: View;
+		if (uiViewToView.has(uiView)) {
+			const cached = uiViewToView.get(uiView);
+			if (cached === null) {
+				return;
+			}
+			wasCachedNSView = true;
+			const candidate = cached.deref();
+			if (candidate && candidate.nativeViewProtected === uiView && candidate.isLoaded !== false) {
+				view = candidate;
+			} else {
+				uiViewToView.delete(uiView);
+			}
+		}
+
 		if (!view) {
-			iosViewToTNSView.delete(uiView);
 			forEachLoadedView(Application, (candidate) => {
-				if (candidate.nativeViewProtected === uiView) {
+				if (candidate.nativeViewProtected === uiView && candidate.isLoaded !== false) {
 					view = candidate;
 					return false;
 				}
 				return true;
 			});
 			if (view) {
-				iosViewToTNSView.set(uiView, new WeakRef(view));
+				uiViewToView.set(uiView, new WeakRef(view));
+			} else if (!wasCachedNSView && (Application.getRootView() || Application._getWindows().length > 0)) {
+				uiViewToView.set(uiView, null);
 			}
 		}
 
@@ -2036,7 +2052,7 @@ export function updateAccessibilityProperties(view: View): void {
 		return;
 	}
 
-	iosViewToTNSView.set(uiView, new WeakRef(view));
+	uiViewToView.set(uiView, new WeakRef(view));
 	ensureNativeClasses();
 
 	const accessibilityRole = view.accessibilityRole;
