@@ -94,7 +94,7 @@
 		"plist": "^5.0.0",
 		"postcss": "^8.0.0",
 		"postcss-import": "^16.0.0",
-		"postcss-loader": "^8.0.0",
+		"postcss-loader": "^8.2.2",
 		"prettier": "^3.2.5",
 		"react-reconciler": "^0.33.0",
 		"sass": "^1.72.0",
