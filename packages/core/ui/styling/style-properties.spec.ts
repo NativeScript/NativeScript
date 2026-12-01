@@ -27,12 +27,12 @@ describe('border-color shorthand', () => {
 		expect(label.style.borderLeftColor).toEqual(new Color('color-mix(in srgb, red 35%, blue)'));
 	});
 
-	it('resets the colors on an empty value', () => {
+	it.each(['', '   '])('resets the colors on %j', (value) => {
 		const label = new Label();
 		label.style.borderColor = 'red' as any;
 
 		expect(() => {
-			label.style.borderColor = '' as any;
+			label.style.borderColor = value as any;
 		}).not.toThrow();
 		expect(label.style.borderTopColor).toBeUndefined();
 		expect(label.style.borderRightColor).toBeUndefined();

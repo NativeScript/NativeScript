@@ -764,8 +764,8 @@ const borderColorProperty = new ShorthandProperty<Style, string | Color>({
 		}
 	},
 	converter: function (value) {
-		// an empty string resets the colors, like unsetValue
-		if (value === '') {
+		// unresolved bindings arrive as empty or blank strings
+		if (typeof value === 'string' && value.trim() === '') {
 			value = unsetValue;
 		}
 
