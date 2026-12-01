@@ -114,7 +114,7 @@
 		"vite": "^8.0.0",
 		"vite-plugin-solid": "^2.11.11",
 		"vite-plugin-static-copy": "^4.1.1",
-		"vitest": "4.0.9",
+		"vitest": "4.1.12",
 		"vue-loader": "^15.0.0 <= 15.9.8",
 		"vue-tsc": "^3.2.5",
 		"webpack-bundle-analyzer": "^4.0.0",
