@@ -206,19 +206,16 @@ export namespace ios {
 		if (!File.exists(filePath)) {
 			filePath = path.join(knownFolders.currentApp().path, fontFile);
 		}
-		const fontData = NSFileManager.defaultManager.contentsAtPath(filePath);
-		if (!fontData) {
-			throw new Error('Could not load font from: ' + fontFile);
-		}
-		const provider = CGDataProviderCreateWithCFData(fontData);
-		const font = CGFontCreateWithDataProvider(provider);
-
-		if (!font) {
+		if (!File.exists(filePath)) {
 			throw new Error('Could not load font from: ' + fontFile);
 		}
 
 		const error = new interop.Reference<NSError>();
-		if (!CTFontManagerRegisterGraphicsFont(font, error)) {
+		if (!CTFontManagerRegisterFontsForURL(NSURL.fileURLWithPath(filePath), CTFontManagerScope.kCTFontManagerScopeProcess, error)) {
+			const code = error.value?.code;
+			if (code === CTFontManagerError.kCTFontManagerErrorUnrecognizedFormat || code === CTFontManagerError.kCTFontManagerErrorInvalidFontData) {
+				throw new Error('Could not load font from: ' + fontFile);
+			}
 			if (Trace.isEnabled()) {
 				Trace.write('Error occur while registering font: ' + CFErrorCopyDescription(<NSError>error.value), Trace.categories.Error, Trace.messageType.error);
 			}
