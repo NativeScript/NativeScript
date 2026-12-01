@@ -4,6 +4,7 @@ import * as debuggerDomains from '.';
 
 import { attachDOMInspectorEventCallbacks, attachDOMInspectorCommandCallbacks } from './devtools-elements';
 import { getBoxModel, getViewAtLocation, getViewForNodeParams } from './devtools-layout';
+import { exposeViewReferences, setInspectedNode } from './devtools-references';
 import { getNodeById } from './dom-types';
 
 @inspectorCommands.DomainDispatcher('DOM')
@@ -19,6 +20,7 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 
 		attachDOMInspectorEventCallbacks(this.events);
 		attachDOMInspectorCommandCallbacks(this.commands);
+		exposeViewReferences();
 
 		// By default start enabled because we can miss the "enable event when
 		// running with `--debug-brk` -- the frontend will send it before we've been created
@@ -92,6 +94,10 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 
 	resolveNode(params: inspectorCommands.DOMDomain.ResolveNodeMethodArguments): { object: inspectorCommands.RuntimeDomain.RemoteObject } {
 		return null;
+	}
+
+	setInspectedNode(params: { nodeId: number }): void {
+		setInspectedNode(params.nodeId);
 	}
 
 	getBoxModel(params: { nodeId?: number; backendNodeId?: number }) {
