@@ -1,3 +1,4 @@
+import type { View } from '../ui/core/view';
 import type { HighlightBand } from './devtools-layout';
 
 export interface InspectTouchHandler {
@@ -7,6 +8,16 @@ export interface InspectTouchHandler {
 	onTap(x: number, y: number): void;
 	onCancel(): void;
 }
+
+/** In device pixels. */
+export interface Margins {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+export function getMargins(view: View): Margins;
 
 /**
  * Draws the rectangles (window DIPs) above all app content without intercepting touches.

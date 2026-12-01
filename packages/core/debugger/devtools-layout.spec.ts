@@ -11,6 +11,10 @@ vi.mock('./devtools-elements.common', () => ({
 	getViewById: () => undefined,
 }));
 
+vi.mock('./devtools-screen', () => ({
+	getMargins: (view: any) => view.margins,
+}));
+
 import { getBoxModel, getHighlightBands, getViewAtLocation, getViewBoxes, toQuad } from './devtools-layout';
 
 interface FakeViewOptions {
@@ -38,10 +42,7 @@ function fakeView(o: FakeViewOptions) {
 		isLoaded: true,
 		isCollapsed: false,
 		visibility: o.visibility ?? 'visible',
-		effectiveMarginTop: mt,
-		effectiveMarginRight: mr,
-		effectiveMarginBottom: mb,
-		effectiveMarginLeft: ml,
+		margins: { top: mt, right: mr, bottom: mb, left: ml },
 		effectiveBorderTopWidth: bt,
 		effectiveBorderRightWidth: br,
 		effectiveBorderBottomWidth: bb,
