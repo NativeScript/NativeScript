@@ -893,6 +893,7 @@ export class View extends ViewCommon {
 		if (this.insetListenerIsSet) {
 			this.clearInsetListener();
 		}
+		this['_hasAppliedContentDescription'] = false;
 		super.disposeNativeView();
 	}
 

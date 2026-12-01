@@ -1945,6 +1945,7 @@ function inputArrayToBitMask(values: string | string[], map: Map<string, number>
 let AccessibilityTraitsMap: Map<string, number>;
 let RoleTypeMap: Map<AccessibilityRole, number>;
 
+const iosViewToTNSView = new WeakMap<UIView, WeakRef<View>>();
 let nativeFocusedNotificationObserver;
 let lastFocusedView: WeakRef<View>;
 function ensureNativeClasses() {
@@ -1985,14 +1986,20 @@ function ensureNativeClasses() {
 			return;
 		}
 
-		let view: View;
-		forEachLoadedView(Application, (candidate) => {
-			if (candidate.nativeViewProtected === uiView) {
-				view = candidate;
-				return false;
+		let view = iosViewToTNSView.get(uiView)?.deref();
+		if (!view) {
+			iosViewToTNSView.delete(uiView);
+			forEachLoadedView(Application, (candidate) => {
+				if (candidate.nativeViewProtected === uiView) {
+					view = candidate;
+					return false;
+				}
+				return true;
+			});
+			if (view) {
+				iosViewToTNSView.set(uiView, new WeakRef(view));
 			}
-			return true;
-		});
+		}
 
 		if (!view) {
 			return;
@@ -2029,6 +2036,7 @@ export function updateAccessibilityProperties(view: View): void {
 		return;
 	}
 
+	iosViewToTNSView.set(uiView, new WeakRef(view));
 	ensureNativeClasses();
 
 	const accessibilityRole = view.accessibilityRole;

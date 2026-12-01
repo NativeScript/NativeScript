@@ -106,14 +106,17 @@ describe('iOS accessibility setup', () => {
 		expect(view.tagSetter).not.toHaveBeenCalled();
 	});
 
-	it('resolves focused views across windows and modals by nativeViewProtected identity without reading tag', () => {
+	it('resolves accessible views in O(1) via WeakMap and falls back with caching for plain views across windows and modals', () => {
 		const primaryButton = createMockIOSView({ _domId: 10, accessible: true, accessibilityRole: AccessibilityRole.Button });
 		const secondWindowButton = createMockIOSView({ _domId: 20, accessible: true, accessibilityRole: AccessibilityRole.Button });
 		const modalButton = createMockIOSView({ _domId: 30, accessible: true, accessibilityRole: AccessibilityRole.Button });
 		const modalRoot = createMockIOSView({ _domId: 29 }, [modalButton]);
 
 		rootView = createMockIOSView({ _domId: 1, _modals: [modalRoot] }, [primaryButton]);
-		windows = [{ rootView }, { rootView: createMockIOSView({ _domId: 2 }, [secondWindowButton]) }];
+		const secondWindowRoot = createMockIOSView({ _domId: 2 }, [secondWindowButton]);
+		windows = [{ rootView }, { rootView: secondWindowRoot }];
+
+		const rootWalkSpy = vi.spyOn(rootView, 'eachChild');
 
 		updateAccessibilityProperties(primaryButton as any);
 		expect(focusCallback).toBeTypeOf('function');
@@ -133,11 +136,22 @@ describe('iOS accessibility setup', () => {
 			});
 		};
 
+		// primaryButton called updateAccessibilityProperties -> O(1) hit, zero tree walk.
 		postFocus(primaryButton.nativeViewProtected);
+		expect(rootWalkSpy).not.toHaveBeenCalled();
+
+		// Plain views that never called updateAccessibilityProperties fall back once and are cached.
 		postFocus(secondWindowButton.nativeViewProtected);
 		postFocus(modalButton.nativeViewProtected);
+		const walksAfterFirstPlainFocus = rootWalkSpy.mock.calls.length;
+		expect(walksAfterFirstPlainFocus).toBeGreaterThan(0);
 
-		expect(events).toEqual(['primary:focus', 'primary:blur', 'win2:focus', 'win2:blur', 'modal:changed:true']);
+		// Repeat focus on cached plain view hits WeakMap with zero additional tree walk.
+		postFocus(primaryButton.nativeViewProtected);
+		postFocus(modalButton.nativeViewProtected);
+		expect(rootWalkSpy.mock.calls.length).toBe(walksAfterFirstPlainFocus);
+
+		expect(events).toEqual(['primary:focus', 'primary:blur', 'win2:focus', 'win2:blur', 'modal:changed:true', 'modal:changed:false', 'primary:focus', 'primary:blur', 'modal:changed:true']);
 		expect(primaryButton.tagSetter).not.toHaveBeenCalled();
 		expect(secondWindowButton.tagSetter).not.toHaveBeenCalled();
 		expect(modalButton.tagSetter).not.toHaveBeenCalled();
