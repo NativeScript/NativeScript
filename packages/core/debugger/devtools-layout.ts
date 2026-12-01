@@ -2,6 +2,7 @@ import type { View } from '../ui/core/view';
 import type { ViewBase } from '../ui/core/view-base';
 import { layout } from '../utils/layout-helper';
 import { getAppRootView, getViewById } from './devtools-elements.common';
+import { getMargins } from './devtools-screen';
 
 export interface Rect {
 	x: number;
@@ -75,7 +76,8 @@ export function getViewBoxes(view: ViewBase): ViewBoxes | undefined {
 	}
 
 	const border: Rect = { x: location.x, y: location.y, width: size.width, height: size.height };
-	const margin = inset(border, -dip(v.effectiveMarginLeft), -dip(v.effectiveMarginTop), -dip(v.effectiveMarginRight), -dip(v.effectiveMarginBottom));
+	const margins = getMargins(v);
+	const margin = inset(border, -dip(margins.left), -dip(margins.top), -dip(margins.right), -dip(margins.bottom));
 	const padding = inset(border, dip(v.effectiveBorderLeftWidth), dip(v.effectiveBorderTopWidth), dip(v.effectiveBorderRightWidth), dip(v.effectiveBorderBottomWidth));
 	const content = inset(padding, dip(v.effectivePaddingLeft), dip(v.effectivePaddingTop), dip(v.effectivePaddingRight), dip(v.effectivePaddingBottom));
 

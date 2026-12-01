@@ -1,5 +1,6 @@
 import type { HighlightBand } from './devtools-layout';
-import type { InspectTouchHandler } from './devtools-screen';
+import type { View } from '../ui/core/view';
+import type { InspectTouchHandler, Margins } from './devtools-screen';
 import { getAppRootView } from './devtools-elements.common';
 import { getWindow as getKeyWindow } from '../utils/native-helper';
 
@@ -8,6 +9,10 @@ function getWindow(): UIWindow {
 	const nativeView: UIView = root?.nativeViewProtected;
 
 	return nativeView?.window ?? getKeyWindow();
+}
+
+export function getMargins(view: View): Margins {
+	return { left: view.effectiveMarginLeft, top: view.effectiveMarginTop, right: view.effectiveMarginRight, bottom: view.effectiveMarginBottom };
 }
 
 let highlightView: UIView;
