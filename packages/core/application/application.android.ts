@@ -1343,8 +1343,6 @@ function accessibilityEventHelper(view: View, eventType: number) {
 
 let TNSAccessibilityDelegate: android.view.View.androidviewViewAccessibilityDelegate;
 
-// Tracks native views that core has attached TNSAccessibilityDelegate to so repeated updates
-// skip getAccessibilityDelegate() JNI calls. Assumes external code does not replace the delegate.
 const androidViewToTNSView = new WeakMap<android.view.View, WeakRef<View>>();
 
 let accessibilityEventMap: Map<AndroidAccessibilityEvent, number>;
@@ -1748,19 +1746,18 @@ function setAccessibilityDelegate(view: View): void {
 		return;
 	}
 
+	ensureNativeClasses();
+
 	const existing = androidViewToTNSView.get(androidView);
-	if (existing?.get() === view) {
+	if (existing?.get() !== view) {
+		androidViewToTNSView.set(androidView, new WeakRef(view));
+	}
+
+	if (existing && typeof androidView.getAccessibilityDelegate === 'function' && androidView.getAccessibilityDelegate() === TNSAccessibilityDelegate) {
 		return;
 	}
 
-	ensureNativeClasses();
-
-	const hadDelegate = existing !== undefined;
-	androidViewToTNSView.set(androidView, new WeakRef(view));
-
-	if (!hadDelegate) {
-		androidView.setAccessibilityDelegate(TNSAccessibilityDelegate);
-	}
+	androidView.setAccessibilityDelegate(TNSAccessibilityDelegate);
 }
 
 const applicationEvents: string[] = [Application.orientationChangedEvent, Application.systemAppearanceChangedEvent];

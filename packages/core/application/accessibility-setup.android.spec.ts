@@ -259,6 +259,15 @@ describe('Android accessibility setup', () => {
 		updateAccessibilityProperties(withTestId as any);
 		await flushMicrotasks();
 		expect(withTestId.nativeViewProtected.setAccessibilityDelegate).toHaveBeenCalledTimes(1);
+		expect(withTestId.nativeViewProtected.getAccessibilityDelegate).toHaveBeenCalledTimes(1);
+
+		// If external code replaces the delegate (e.g. ViewCompat.setAccessibilityDelegate), core restores it.
+		const externalDelegate = {};
+		withTestId.nativeViewProtected.setAccessibilityDelegate(externalDelegate);
+		updateAccessibilityProperties(withTestId as any);
+		await flushMicrotasks();
+		expect(withTestId.nativeViewProtected.getAccessibilityDelegate()).not.toBe(externalDelegate);
+		expect(withTestId.nativeViewProtected.setAccessibilityDelegate).toHaveBeenCalledTimes(3);
 	});
 
 	it('attaches delegate to all views when touch exploration is active without calling getAccessibilityDelegate or clearing contentDescription', async () => {
