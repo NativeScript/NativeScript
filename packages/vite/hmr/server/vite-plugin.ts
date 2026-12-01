@@ -320,7 +320,7 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 				(coreAllowed ??= resolveCoreEntryFile(server)
 					.then((file) => allowServedDirs(server.config, [corePackageDir(file)]))
 					.catch((error) => server.config.logger.warn(`[ns-hmr] @nativescript/core is not in server.fs.allow: ${error?.message ?? error}`)));
-			useFirst(server.middlewares, createDeviceRequestMiddleware(server, getOrigin, allowCore));
+			useFirst(server.middlewares, createDeviceRequestMiddleware(server, allowCore));
 			server.middlewares.use(async (req, res, next) => {
 				try {
 					const url = new URL(req.url || '', 'http://localhost');

@@ -172,7 +172,8 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	client.attach(transport, async function importUpdatedModule({ acceptedPath, timestamp, explicitImportRequired, isWithinCircularImport }: Update): Promise<ModuleNamespace> {
 		const [acceptedPathWithoutQuery, query] = acceptedPath.split('?');
 		if (acceptedPath === entryPath) entryImportStarted = true;
-		// The runtime resolves a non-`http(s)://` dynamic specifier on the filesystem and drops its query.
+		// Absolute: Vite's import analysis wraps the `import()` below in `injectQuery`, which adds
+		// `import` to a root-relative URL, and the query is part of the module's identity.
 		const importPromise = importModule(`${origin}${acceptedPathWithoutQuery}?${explicitImportRequired ? 'import&' : ''}t=${timestamp}${query ? `&${query}` : ''}`);
 		if (isWithinCircularImport) {
 			importPromise.catch(() => {

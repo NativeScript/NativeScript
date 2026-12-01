@@ -17,11 +17,10 @@ export function stripDevNonce(url: string): string {
 
 /**
  * What every device request goes through before any other middleware: the
- * nonce is stripped, a JavaScript response's imports are rewritten for the
- * device runtime (`device-imports.ts`), and a module response is recorded as
- * served.
+ * nonce is stripped, a JavaScript response's runtime builtins are restored
+ * (`device-imports.ts`), and a module response is recorded as served.
  */
-export function createDeviceRequestMiddleware(server: Pick<ViteDevServer, 'config' | 'environments'>, getOrigin: () => string, beforeNext?: () => Promise<void>): Connect.NextHandleFunction {
+export function createDeviceRequestMiddleware(server: Pick<ViteDevServer, 'config' | 'environments'>, beforeNext?: () => Promise<void>): Connect.NextHandleFunction {
 	return (req, res, next) => {
 		if (req.url) req.url = stripDevNonce(req.url);
 		const withOriginal = req as typeof req & { originalUrl?: string };
@@ -29,7 +28,7 @@ export function createDeviceRequestMiddleware(server: Pick<ViteDevServer, 'confi
 		// Per-session answers (the session carries the WebSocket token); the device caches HTTP responses across launches.
 		if (req.url?.startsWith(NS_DEV_ROUTE_PREFIX)) res.setHeader('Cache-Control', 'no-store');
 		else recordServedModuleOnFinish(server, req, res);
-		rewriteDeviceImportsInResponse(req, res, getOrigin, (url) => !!server.environments.client?.depsOptimizer?.isOptimizedDepUrl(url));
+		rewriteDeviceImportsInResponse(req, res, (url) => !!server.environments.client?.depsOptimizer?.isOptimizedDepUrl(url));
 		if (!beforeNext) return next();
 		beforeNext().then(
 			() => next(),

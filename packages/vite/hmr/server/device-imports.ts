@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { initSync, parse } from 'es-module-lexer';
 import { isBuiltinModuleId } from '../../helpers/builtin-modules.js';
@@ -6,82 +5,36 @@ import { isBuiltinModuleId } from '../../helpers/builtin-modules.js';
 const ID_PREFIX = '/@id/';
 
 /**
- * Rewrites a served module's import specifiers into the form the device
- * runtime resolves:
- * - a runtime builtin (`ns:module`), which Vite's import analysis serves as
- *   `/@id/ns:module`, goes back to the builtin specifier;
- * - every dynamic `import('/…')` whose specifier is a root-relative string
- *   literal gets `origin` prefixed, query untouched. NativeScript runtimes
- *   resolve a dynamic `import()` of a non-`http(s)` specifier on the
- *   filesystem and strip its query.
- *
- * Other static imports stay root-relative.
+ * Turns a runtime builtin (`ns:module`), which Vite's import analysis serves as
+ * `/@id/ns:module`, back into the builtin specifier the device runtime resolves
+ * itself. Every other specifier stays as Vite wrote it: the runtime resolves it
+ * against the importing module's URL, as a browser does.
  */
-export function rewriteDeviceImports(code: string, origin: string): string {
-	return rewriteDeviceImportsDetailed(code, origin).code;
-}
-
-function rewriteDeviceImportsDetailed(code: string, origin: string): { code: string; originInserted: boolean } {
-	const unchanged = { code, originInserted: false };
-	const hasDynamic = code.includes('import(') || code.includes('import (');
-	if (!hasDynamic && !code.includes(ID_PREFIX)) return unchanged;
+export function rewriteDeviceImports(code: string): string {
+	if (!code.includes(ID_PREFIX)) return code;
 	initSync();
 	let imports: ReturnType<typeof parse>[0];
 	try {
 		[imports] = parse(code);
 	} catch {
-		return unchanged;
+		return code;
 	}
-	let originInserted = false;
-	const base = origin.replace(/\/+$/, '');
-	let out = '';
 	let last = 0;
+	let out = '';
 	for (const imp of imports) {
-		if (!imp.n || !imp.n.startsWith('/') || imp.n.startsWith('//')) continue;
+		if (!imp.n?.startsWith(ID_PREFIX)) continue;
+		const builtin = imp.n.slice(ID_PREFIX.length).split('?', 1)[0];
+		if (!isBuiltinModuleId(builtin)) continue;
 		const dynamic = imp.d > -1;
 		const quote = dynamic ? code[imp.s] : '';
 		if (dynamic && quote !== '"' && quote !== "'") continue;
 		const start = dynamic ? imp.s + 1 : imp.s;
 		const end = dynamic ? imp.e - 1 : imp.e;
 		if (code[start] !== '/') continue;
-		const builtin = imp.n.startsWith(ID_PREFIX) ? imp.n.slice(ID_PREFIX.length).split('?', 1)[0] : '';
-		if (builtin && isBuiltinModuleId(builtin)) {
-			out += code.slice(last, start) + builtin;
-			last = end;
-		} else if (dynamic) {
-			out += code.slice(last, start) + base;
-			last = start;
-			originInserted = true;
-		}
+		out += code.slice(last, start) + builtin;
+		last = end;
 	}
-	return last === 0 ? unchanged : { code: out + code.slice(last), originInserted };
-}
-
-// A body with the origin baked in differs per origin while Vite's ETag and
-// `immutable` describe the origin-independent original, and the device caches
-// responses across sessions, whose origin can change (LAN address, USB tunnel).
-function originTag(origin: string): string {
-	return '-o' + createHash('sha1').update(origin).digest('hex').slice(0, 8);
-}
-
-function withOriginTag(etag: string, tag: string): string {
-	return etag.endsWith('"') ? etag.slice(0, -1) + tag + '"' : etag + tag;
-}
-
-/**
- * Maps `If-None-Match` validators this server issued for the current origin
- * back to Vite's own ETags, so Vite can still answer 304. Validators issued
- * for another origin are left as they are and never match.
- */
-export function restoreOriginETags(ifNoneMatch: string, origin: string): string {
-	const tag = originTag(origin) + '"';
-	return ifNoneMatch
-		.split(',')
-		.map((value) => {
-			const trimmed = value.trim();
-			return trimmed.endsWith(tag) ? trimmed.slice(0, -tag.length) + '"' : trimmed;
-		})
-		.join(', ');
+	return last === 0 ? code : out + code.slice(last);
 }
 
 const jsContentTypeRE = /\bjavascript\b/i;
@@ -100,14 +53,9 @@ function toBuffer(chunk: unknown, encoding: unknown): Buffer {
 
 /**
  * Applies {@link rewriteDeviceImports} to the body of a 2xx JavaScript
- * response, whichever middleware answers it. Rewriting the response rather
- * than the transform result keeps Vite's own specifiers intact: its soft
- * invalidation re-stamps `?t=` only on specifiers equal to an imported
- * module's root-relative URL.
+ * response, whichever middleware answers it.
  */
-export function rewriteDeviceImportsInResponse(req: IncomingMessage, res: ServerResponse, getOrigin: () => string, isOptimizedDepUrl: (url: string) => boolean = () => false): void {
-	const ifNoneMatch = req.headers?.['if-none-match'];
-	if (typeof ifNoneMatch === 'string') req.headers['if-none-match'] = restoreOriginETags(ifNoneMatch, getOrigin());
+export function rewriteDeviceImportsInResponse(req: IncomingMessage, res: ServerResponse, isOptimizedDepUrl: (url: string) => boolean = () => false): void {
 	const write = res.write;
 	const end = res.end;
 	// undefined: undecided until the first write/end, when status and headers are final.
@@ -137,17 +85,12 @@ export function rewriteDeviceImportsInResponse(req: IncomingMessage, res: Server
 		let body = original;
 		if (original.length) {
 			const code = original.toString('utf8');
-			const origin = getOrigin();
-			const rewritten = rewriteDeviceImportsDetailed(code, origin);
-			if (rewritten.code !== code) body = Buffer.from(rewritten.code, 'utf8');
-			if (rewritten.originInserted) {
-				const etag = this.getHeader('etag');
-				if (typeof etag === 'string') this.setHeader('ETag', withOriginTag(etag, originTag(origin)));
-			}
+			const rewritten = rewriteDeviceImports(code);
+			if (rewritten !== code) body = Buffer.from(rewritten, 'utf8');
 			// Vite marks every `?v=` URL immutable, but only a pre-bundle's bytes are tied to
 			// that hash: a served file of an excluded package (a hand edit, patch-package, a
 			// relinked build) changes under the same URL, and the device caches across launches.
-			if ((rewritten.originInserted || !isOptimizedDepUrl(req.url ?? '')) && /\bimmutable\b/i.test(String(this.getHeader('cache-control') ?? ''))) {
+			if (!isOptimizedDepUrl(req.url ?? '') && /\bimmutable\b/i.test(String(this.getHeader('cache-control') ?? ''))) {
 				this.setHeader('Cache-Control', 'no-cache');
 			}
 		}

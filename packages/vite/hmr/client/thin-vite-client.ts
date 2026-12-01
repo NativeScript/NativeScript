@@ -8,7 +8,6 @@
  * own path), and the hot contexts must live in one module instance.
  */
 import { addTaggedAdditionalCSS, removeTaggedAdditionalCSS } from '@nativescript/core';
-import { nsDev } from '../shared/runtime/dev-globals.js';
 import { scheduleRestyle } from './restyle.js';
 
 export { createHotContext, registerEntryBoundary } from './hot-state.js';
@@ -30,11 +29,5 @@ export function injectQuery(url: string, queryToInject: string): string {
 	}
 	const pathname = url.replace(/[?#].*$/, '');
 	const { search, hash } = new URL(url, 'http://vite.dev');
-	const injected = `${pathname}?${queryToInject}${search ? `&${search.slice(1)}` : ''}${hash || ''}`;
-	// Vite wraps non-literal dynamic `import()` specifiers in this call. The
-	// runtime resolves a non-`http(s)://` dynamic specifier on the filesystem
-	// and drops its query, so a root-relative one gets the dev-server origin.
-	// A relative one can't: the importer's URL isn't known here.
-	const origin = nsDev().httpOrigin;
-	return injected[0] === '/' && injected[1] !== '/' && origin ? `${origin.replace(/\/$/, '')}${injected}` : injected;
+	return `${pathname}?${queryToInject}${search ? `&${search.slice(1)}` : ''}${hash || ''}`;
 }

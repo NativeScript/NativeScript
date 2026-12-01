@@ -115,9 +115,9 @@ describe('device requests on a real Vite server', () => {
 		expect(server.environments.client.moduleGraph.urlToModuleMap.has('/src/dep.js')).toBe(true);
 	});
 
-	it('serves dynamic imports with absolute URLs and keeps them stamped after a transitive edit', async () => {
+	it('serves dynamic imports as Vite writes them and keeps them stamped after a transitive edit', async () => {
 		const first = await get('/src/main.js');
-		expect(first.body).toContain(`import('${ORIGIN}/src/lazy.js')`);
+		expect(first.body).toContain("import('/src/lazy.js')");
 		expect(first.body).toMatch(/from "\/@fs\/[^"]+\/core\/index\.js"/);
 		await get('/src/lazy.js');
 
@@ -128,7 +128,7 @@ describe('device requests on a real Vite server', () => {
 		await expect.poll(() => lazy()?.lastHMRTimestamp ?? 0).toBeGreaterThan(0);
 
 		const second = await get('/src/main.js');
-		expect(second.body).toContain(`import('${ORIGIN}/src/lazy.js?t=${lazy()!.lastHMRTimestamp}')`);
+		expect(second.body).toContain(`import('/src/lazy.js?t=${lazy()!.lastHMRTimestamp}')`);
 	});
 
 	it('records the graph URL of a served module once its response finishes', async () => {
@@ -165,7 +165,7 @@ describe('device requests on a real Vite server', () => {
 		expect(status).toBe(200);
 		expect(type).toMatch(/javascript/);
 		expect(body).toContain(`from "/@fs${packageDir}/hmr/shared/runtime/dev-globals.ts"`);
-		expect(body).toContain(`import("${ORIGIN}/@fs${packageDir}/hmr/client/index.ts")`);
+		expect(body).toContain(`import("/@fs${packageDir}/hmr/client/index.ts")`);
 		expect(body).not.toMatch(/["']@nativescript\//);
 		const start = JSON.parse(body.match(/const startOptions = (.*);/)![1]);
 		expect(start).toEqual({ wsUrl: session.wsUrl, wsProtocol: 'vite-hmr', entryUrl: `${ORIGIN}/src/main.js`, origin: ORIGIN, root });
@@ -182,14 +182,10 @@ describe('device requests on a real Vite server', () => {
 		});
 	}
 
-	it('ties an origin-rewritten module to the origin and still answers 304 for it', async () => {
-		const first = await headers('/src/main.js');
+	it("answers 304 to Vite's own ETag for a module with restored builtins", async () => {
+		const first = await headers('/src/builtins.js');
 		expect(first.status).toBe(200);
-		expect(first.headers.etag).toMatch(/-o[0-9a-f]{8}"$/);
-		const again = await headers('/src/main.js', { 'if-none-match': first.headers.etag! });
-		expect(again.status).toBe(304);
-		const otherOrigin = await headers('/src/main.js', { 'if-none-match': first.headers.etag!.replace(/-o[0-9a-f]{8}"$/, '-o00000000"') });
-		expect(otherOrigin.status).toBe(200);
+		expect((await headers('/src/builtins.js', { 'if-none-match': first.headers.etag! })).status).toBe(304);
 	});
 
 	it('marks the NativeScript dev routes no-store', async () => {
