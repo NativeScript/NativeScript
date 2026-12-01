@@ -24,7 +24,6 @@ The inventory behind this is the subagent map in `$CLAUDE_JOB_DIR/tmp/nsvite-map
 - **The device fetches `<origin><vite-url>`, exactly as a browser would.** Vite's own middleware answers every module request: transform, `?t=`/`?import` handling, `?direct` CSS, ETag/304, `/@fs`, `/@id`, `/node_modules/.vite/deps`. There is no NS module route and no URL prefix. Static specifiers stay as Vite's import analysis writes them, root-relative, and the runtime resolves them against the importer's HTTP URL.
 - **`/@vite/client` is our device client.** `nsViteClientPlugin` (`enforce: 'pre'`, client environment only) resolves `/@vite/client`, and the alias Vite installs for it, to `hmr/client/thin-vite-client.ts`. The device URL stays `/@vite/client`; the module's graph URL is `/@vite/client.js`, because Vite appends the resolved file's extension.
 - **One device-request middleware runs ahead of all others** (`hmr/server/device-requests.ts`, placed with `useFirst`, i.e. before Vite's own middlewares and before `enforce: 'pre'` plugins' ones). It:
-  - strips the runtime's transport-only `__ns_dev_nonce` from `req.url` and `originalUrl`, so it never reaches Vite's graph or any route;
   - records a module response as served once it finishes (2xx JavaScript, or a 304 that isn't a stylesheet), under its client-graph URL, for the boot-race catch-up (see "Failures");
   - restores the runtime builtins in JavaScript responses (next bullet) and downgrades `immutable` on `?v=` files that aren't pre-bundles (`hmr/server/device-imports.ts`);
   - waits, on the first request, until the `@nativescript/core` directory is resolved and added to `fs.allow`.
@@ -175,7 +174,6 @@ Served code doesn't reach the runtime's global `require`.
 ### Module identity: Vite's `?t=` stamps
 - The loader keeps every query param of a module URL, `t` and `import` included, exactly as a browser does. The module key is the device URL, i.e. origin + Vite URL.
   - `getCanonicalization` sends only `preserveQueryFor` (`/@ng/component`) plus the strategy's volatile patterns; with no `forPathPrefixes`, the runtime strips nothing.
-  - Only `__ns_dev_nonce` is transport-only; the device-request middleware strips it before Vite sees the request.
 - A re-imported module therefore has a fresh URL. There are no server-computed eviction sets and no hot-key canonicalization.
 - The cost is the browser's: replaced instances stay in memory until the app restarts.
 

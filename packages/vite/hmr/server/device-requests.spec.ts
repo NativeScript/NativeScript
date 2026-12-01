@@ -4,26 +4,15 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer, type Plugin, type ViteDevServer } from 'vite';
+import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const ORIGIN = 'http://192.168.1.2:5173';
 vi.mock('./server-origin.js', () => ({ getServerOrigin: () => ORIGIN }));
 
 import { nativescriptBuiltinModules } from '../../helpers/builtin-modules.js';
-import { stripDevNonce } from './device-requests.js';
 import { getServedModules } from './served-modules.js';
 import { NS_DEV_CLIENT_DEVICE_PATH, nsHmrClientVitePlugin, nsViteClientPlugin } from './vite-plugin.js';
-
-describe('stripDevNonce', () => {
-	it('drops the param and keeps the others in order, with no dangling separator', () => {
-		expect(stripDevNonce('/src/app.ts?__ns_dev_nonce=1700000000000-3')).toBe('/src/app.ts');
-		expect(stripDevNonce('/src/app.ts?t=1700000000000&__ns_dev_nonce=1-4')).toBe('/src/app.ts?t=1700000000000');
-		expect(stripDevNonce('/src/app.ts?__ns_dev_nonce=1-4&t=1700000000000&import')).toBe('/src/app.ts?t=1700000000000&import');
-		expect(stripDevNonce('/src/a.vue?vue&__ns_dev_nonce=1-5&type=style')).toBe('/src/a.vue?vue&type=style');
-		expect(stripDevNonce('/src/app.ts?x__ns_dev_nonce=1')).toBe('/src/app.ts?x__ns_dev_nonce=1');
-	});
-});
 
 describe('device requests on a real Vite server', () => {
 	const packageDir = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
@@ -33,7 +22,6 @@ describe('device requests on a real Vite server', () => {
 	let server: ViteDevServer;
 	let httpServer: http.Server;
 	let port: number;
-	const seenByPreMiddleware: string[] = [];
 	const previousHost = process.env.NS_HMR_HOST;
 
 	beforeAll(async () => {
@@ -54,16 +42,6 @@ describe('device requests on a real Vite server', () => {
 			fs.mkdirSync(path.dirname(path.join(tmp, name)), { recursive: true });
 			fs.writeFileSync(path.join(tmp, name), content);
 		}
-		const prePlugin: Plugin = {
-			name: 'spec-pre-middleware',
-			enforce: 'pre',
-			configureServer(s) {
-				s.middlewares.use((req, _res, next) => {
-					seenByPreMiddleware.push(req.url ?? '');
-					next();
-				});
-			},
-		};
 		process.env.NS_HMR_HOST = 'dev-mac.local';
 		server = await createServer({
 			root,
@@ -79,7 +57,7 @@ describe('device requests on a real Vite server', () => {
 			},
 			optimizeDeps: { noDiscovery: true, include: [] },
 			server: { middlewareMode: true, ws: false, watch: null, fs: { allow: [root] } },
-			plugins: [prePlugin, nativescriptBuiltinModules(), nsViteClientPlugin(), nsHmrClientVitePlugin({ platform: 'ios' })],
+			plugins: [nativescriptBuiltinModules(), nsViteClientPlugin(), nsHmrClientVitePlugin({ platform: 'ios' })],
 		});
 		httpServer = http.createServer(server.middlewares);
 		await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
@@ -106,14 +84,6 @@ describe('device requests on a real Vite server', () => {
 				.on('error', reject);
 		});
 	}
-
-	it('strips the nonce before every other middleware, Vite and enforce:pre plugins included', async () => {
-		const { status } = await get('/src/dep.js?__ns_dev_nonce=1700000000000-1');
-		expect(status).toBe(200);
-		expect(seenByPreMiddleware).toContain('/src/dep.js');
-		expect(seenByPreMiddleware.some((url) => url.includes('__ns_dev_nonce'))).toBe(false);
-		expect(server.environments.client.moduleGraph.urlToModuleMap.has('/src/dep.js')).toBe(true);
-	});
 
 	it('serves dynamic imports as Vite writes them and keeps them stamped after a transitive edit', async () => {
 		const first = await get('/src/main.js');

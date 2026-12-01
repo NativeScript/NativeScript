@@ -82,7 +82,7 @@ export interface NsRuntimeConfigurePayload {
 export interface NsRuntimeDevHostApi {
 	/** `configureLoader` — import map + volatile URL patterns + canonicalization vocabulary for the sync resolver. */
 	configureLoader?: (config: NsRuntimeConfigurePayload) => void;
-	/** `invalidateModules` — registry eviction + bust-next-fetch nonce. */
+	/** `invalidateModules` — registry eviction. */
 	invalidateModules?: (urls: string[]) => void;
 	/** `getLoadedModuleUrls` — registry introspection for JS-driven full reload. */
 	getLoadedModuleUrls?: () => string[];
