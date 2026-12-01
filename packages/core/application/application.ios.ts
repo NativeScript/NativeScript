@@ -54,7 +54,7 @@ import {
 	enforceArray,
 } from '../accessibility/accessibility-common';
 import { CoreTypes } from '../core-types';
-import { getiOSWindow, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
+import { forEachLoadedView, getiOSWindow, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 
 @NativeClass
 class NotificationObserver extends NSObject {
@@ -1981,22 +1981,18 @@ function ensureNativeClasses() {
 
 	nativeFocusedNotificationObserver = Application.ios.addNotificationObserver(UIAccessibilityElementFocusedNotification, (args: NSNotification) => {
 		const uiView = args.userInfo?.objectForKey(UIAccessibilityFocusedElementKey) as UIView;
-		if (!uiView?.tag) {
+		if (!uiView) {
 			return;
 		}
 
-		const rootView = Application.getRootView();
-
-		// We use the UIView's tag to find the NativeScript View by its domId.
-		let view = rootView.getViewByDomId<View>(uiView?.tag);
-		if (!view) {
-			for (const modalView of <Array<View>>rootView._getRootModalViews()) {
-				view = modalView.getViewByDomId(uiView?.tag);
-				if (view) {
-					break;
-				}
+		let view: View;
+		forEachLoadedView(Application, (candidate) => {
+			if (candidate.nativeViewProtected === uiView) {
+				view = candidate;
+				return false;
 			}
-		}
+			return true;
+		});
 
 		if (!view) {
 			return;

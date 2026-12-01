@@ -1450,6 +1450,10 @@ export class View extends ViewCommon {
 
 		if (this.testID && this.testID !== value) this.testID = value;
 		if (this.accessibilityIdentifier !== value) this.accessibilityIdentifier = value;
+
+		if (value != null) {
+			updateA11yPropertiesCallback(this);
+		}
 	}
 
 	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {

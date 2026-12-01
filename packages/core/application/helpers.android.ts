@@ -26,6 +26,8 @@ function getApplicationContext(): android.content.Context {
 	return getNativeApp<android.app.Application>().getApplicationContext();
 }
 
+const viewsWithContentDescription = new WeakSet<android.view.View>();
+
 export function updateContentDescription(view: any /* View */, forceUpdate?: boolean): string | null {
 	if (!view.nativeViewProtected) {
 		return;
@@ -35,10 +37,32 @@ export function updateContentDescription(view: any /* View */, forceUpdate?: boo
 }
 
 export function applyContentDescription(view: any /* View */, forceUpdate?: boolean) {
-	let androidView = view.nativeViewProtected as android.view.View;
-	if (!androidView || (androidView instanceof android.widget.TextView && !view._androidContentDescriptionUpdated)) {
+	const originalAndroidView = view.nativeViewProtected as android.view.View;
+	if (!originalAndroidView) {
 		return null;
 	}
+
+	if (!view._androidContentDescriptionUpdated && view._hasDefaultAccessibilityContentDescription) {
+		return null;
+	}
+
+	const titleValue = view['title'] as string;
+	const textValue = view['text'] as string;
+	const hasInputs = view.accessibilityRole === AccessibilityRole.Switch || !!view.accessibilityLabel || !!view.accessibilityValue || !!textValue || !!titleValue || !!view.accessibilityHint;
+
+	// Skip native checks and setContentDescription(null) when nothing to set or clear.
+	if (!forceUpdate && !hasInputs && !viewsWithContentDescription.has(originalAndroidView)) {
+		view['_lastTitle'] = titleValue;
+		view['_lastText'] = textValue;
+		view._androidContentDescriptionUpdated = false;
+		return null;
+	}
+
+	if (!view._androidContentDescriptionUpdated && originalAndroidView instanceof android.widget.TextView) {
+		return null;
+	}
+
+	let androidView = originalAndroidView;
 
 	if (androidView instanceof androidx.appcompat.widget.Toolbar) {
 		const numChildren = androidView.getChildCount();
@@ -53,9 +77,6 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 	}
 
 	const cls = `applyContentDescription(${view})`;
-
-	const titleValue = view['title'] as string;
-	const textValue = view['text'] as string;
 
 	if (!forceUpdate && view._androidContentDescriptionUpdated === false && textValue === view['_lastText'] && titleValue === view['_lastTitle']) {
 		// prevent updating this too much
@@ -122,12 +143,18 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 
 		androidView.setContentDescription(contentDescription);
-	} else {
+		viewsWithContentDescription.add(androidView);
+		if (androidView !== originalAndroidView) {
+			viewsWithContentDescription.add(originalAndroidView);
+		}
+	} else if (viewsWithContentDescription.has(androidView) || forceUpdate) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - remove value`, Trace.categories.Accessibility);
 		}
 
 		androidView.setContentDescription(null);
+		viewsWithContentDescription.delete(androidView);
+		viewsWithContentDescription.delete(originalAndroidView);
 	}
 
 	view['_lastTitle'] = titleValue;

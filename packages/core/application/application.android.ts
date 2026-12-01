@@ -43,11 +43,10 @@ import {
 	AccessibilityRole,
 	AccessibilityState,
 	AndroidAccessibilityEvent,
-	isA11yEnabled,
 	setA11yEnabled,
 } from '../accessibility/accessibility-common';
 import { androidGetForegroundActivity, androidGetStartActivity, androidSetForegroundActivity, androidSetStartActivity, applyContentDescription } from './helpers';
-import { getImageFetcher, getNativeApp, getRootView, initImageCache, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setNativeApp, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
+import { forEachLoadedView, getImageFetcher, getNativeApp, getRootView, initImageCache, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setNativeApp, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 import { getNativeScriptGlobals } from '../globals/global-utils';
 import type { AndroidApplication as IAndroidApplication } from './application';
 import { enableEdgeToEdge, refreshEdgeToEdge } from '../utils/native-helper-for-android';
@@ -999,13 +998,24 @@ function applyFontScaleToRootViews(): void {
 	rootModalViews.forEach((rootModalView) => (rootModalView.style.fontScaleInternal = fontScale));
 }
 
+const enum AccessibilityServiceLevel {
+	None = 0,
+	Enabled = 1,
+	TouchExploration = 2,
+}
+
+let cachedAccessibilityManager: android.view.accessibility.AccessibilityManager | null = null;
 export function getAndroidAccessibilityManager(): android.view.accessibility.AccessibilityManager | null {
-	const context = getNativeApp<android.app.Application>().getApplicationContext() as android.content.Context;
+	if (cachedAccessibilityManager) {
+		return cachedAccessibilityManager;
+	}
+	const context = getNativeApp<android.app.Application>()?.getApplicationContext() as android.content.Context;
 	if (!context) {
 		return null;
 	}
 
-	return context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager;
+	cachedAccessibilityManager = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager;
+	return cachedAccessibilityManager;
 }
 
 const accessibilityStateEnabledPropName = 'accessibilityStateEnabled';
@@ -1028,42 +1038,60 @@ class AndroidSharedA11YObservable extends SharedA11YObservable {
 let accessibilityStateChangeListener: android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener;
 let touchExplorationStateChangeListener: android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener;
 let sharedA11YObservable: AndroidSharedA11YObservable;
+let accessibilityServiceLevel: AccessibilityServiceLevel | undefined;
+let accessibilityMonitoringInitialized = false;
+let accessibilityExitListener: (args: ApplicationEventData) => void;
 
-function updateAccessibilityState(): void {
-	if (!sharedA11YObservable) {
-		return;
+function computeAccessibilityServiceState(accessibilityManager: android.view.accessibility.AccessibilityManager | null): { enabled: boolean; touchExploration: boolean; level: AccessibilityServiceLevel } {
+	if (!accessibilityManager || !accessibilityManager.isEnabled()) {
+		return { enabled: false, touchExploration: false, level: AccessibilityServiceLevel.None };
 	}
 
-	const accessibilityManager = getAndroidAccessibilityManager();
-	if (!accessibilityManager) {
-		sharedA11YObservable.set(accessibilityStateEnabledPropName, false);
-		sharedA11YObservable.set(touchExplorationStateEnabledPropName, false);
-
-		return;
-	}
-
-	sharedA11YObservable.set(accessibilityStateEnabledPropName, !!accessibilityManager.isEnabled());
-	sharedA11YObservable.set(touchExplorationStateEnabledPropName, !!accessibilityManager.isTouchExplorationEnabled());
+	const touchExploration = !!accessibilityManager.isTouchExplorationEnabled();
+	return {
+		enabled: true,
+		touchExploration,
+		level: touchExploration ? AccessibilityServiceLevel.TouchExploration : AccessibilityServiceLevel.Enabled,
+	};
 }
 
-function ensureStateListener(): SharedA11YObservable {
+function updateAccessibilityServiceState(): void {
+	const previousLevel = accessibilityServiceLevel;
+	const { enabled, touchExploration, level } = computeAccessibilityServiceState(getAndroidAccessibilityManager());
+
+	accessibilityServiceLevel = level;
+	setA11yEnabled(level === AccessibilityServiceLevel.TouchExploration);
+
 	if (sharedA11YObservable) {
-		return sharedA11YObservable;
+		sharedA11YObservable.set(accessibilityStateEnabledPropName, enabled);
+		sharedA11YObservable.set(touchExplorationStateEnabledPropName, touchExploration);
+	}
+
+	if (previousLevel !== undefined && level > previousLevel) {
+		backfillAccessibilityForLoadedViews(level);
+	}
+}
+
+function ensureAccessibilityMonitoring(): AccessibilityServiceLevel {
+	if (accessibilityMonitoringInitialized) {
+		return accessibilityServiceLevel ?? AccessibilityServiceLevel.None;
 	}
 
 	const accessibilityManager = getAndroidAccessibilityManager();
-	sharedA11YObservable = new AndroidSharedA11YObservable();
-
 	if (!accessibilityManager) {
-		sharedA11YObservable.set(accessibilityStateEnabledPropName, false);
-		sharedA11YObservable.set(touchExplorationStateEnabledPropName, false);
-
-		return sharedA11YObservable;
+		setA11yEnabled(false);
+		if (sharedA11YObservable) {
+			sharedA11YObservable.set(accessibilityStateEnabledPropName, false);
+			sharedA11YObservable.set(touchExplorationStateEnabledPropName, false);
+		}
+		return AccessibilityServiceLevel.None;
 	}
+
+	accessibilityMonitoringInitialized = true;
 
 	accessibilityStateChangeListener = new android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener({
 		onAccessibilityStateChanged(enabled) {
-			updateAccessibilityState();
+			updateAccessibilityServiceState();
 
 			if (Trace.isEnabled()) {
 				Trace.write(`AccessibilityStateChangeListener state changed to: ${!!enabled}`, Trace.categories.Accessibility);
@@ -1075,7 +1103,7 @@ function ensureStateListener(): SharedA11YObservable {
 	if (SDK_VERSION >= 19) {
 		touchExplorationStateChangeListener = new android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener({
 			onTouchExplorationStateChanged(enabled) {
-				updateAccessibilityState();
+				updateAccessibilityServiceState();
 
 				if (Trace.isEnabled()) {
 					Trace.write(`TouchExplorationStateChangeListener state changed to: ${!!enabled}`, Trace.categories.Accessibility);
@@ -1085,36 +1113,57 @@ function ensureStateListener(): SharedA11YObservable {
 		accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationStateChangeListener);
 	}
 
-	updateAccessibilityState();
+	updateAccessibilityServiceState();
 
-	Application.on(Application.resumeEvent, updateAccessibilityState);
-	Application.on(Application.exitEvent, (args: ApplicationEventData) => {
+	accessibilityExitListener = (args: ApplicationEventData) => {
 		const activity = args.android as android.app.Activity;
 		if (activity && !activity.isFinishing()) {
 			return;
 		}
 
-		const accessibilityManager = getAndroidAccessibilityManager();
-		if (accessibilityManager) {
+		const manager = getAndroidAccessibilityManager();
+		if (manager) {
 			if (accessibilityStateChangeListener) {
-				accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateChangeListener);
+				manager.removeAccessibilityStateChangeListener(accessibilityStateChangeListener);
 			}
 
 			if (touchExplorationStateChangeListener) {
-				accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateChangeListener);
+				manager.removeTouchExplorationStateChangeListener(touchExplorationStateChangeListener);
 			}
 		}
 
 		accessibilityStateChangeListener = null;
 		touchExplorationStateChangeListener = null;
+		cachedAccessibilityManager = null;
+		accessibilityServiceLevel = undefined;
+		accessibilityMonitoringInitialized = false;
+		setA11yEnabled(undefined);
 
 		if (sharedA11YObservable) {
 			sharedA11YObservable.removeEventListener(Observable.propertyChangeEvent);
 			sharedA11YObservable = null;
 		}
 
-		Application.off(Application.resumeEvent, updateAccessibilityState);
-	});
+		Application.off(Application.resumeEvent, updateAccessibilityServiceState);
+		Application.off(Application.exitEvent, accessibilityExitListener);
+		accessibilityExitListener = null;
+	};
+
+	Application.on(Application.resumeEvent, updateAccessibilityServiceState);
+	Application.on(Application.exitEvent, accessibilityExitListener);
+
+	return accessibilityServiceLevel;
+}
+
+function ensureStateListener(): SharedA11YObservable {
+	if (sharedA11YObservable) {
+		return sharedA11YObservable;
+	}
+
+	sharedA11YObservable = new AndroidSharedA11YObservable();
+	const level = ensureAccessibilityMonitoring();
+	sharedA11YObservable.set(accessibilityStateEnabledPropName, level >= AccessibilityServiceLevel.Enabled);
+	sharedA11YObservable.set(touchExplorationStateEnabledPropName, level >= AccessibilityServiceLevel.TouchExploration);
 
 	return sharedA11YObservable;
 }
@@ -1306,20 +1355,21 @@ function ensureNativeClasses() {
 	// WORKAROUND: Typing refers to android.view.View.androidviewViewAccessibilityDelegate but it is called android.view.View.AccessibilityDelegate at runtime
 	const AccessibilityDelegate: typeof android.view.View.androidviewViewAccessibilityDelegate = android.view.View['AccessibilityDelegate'];
 
-	const RoleTypeMap = new Map<AccessibilityRole, string>([
-		[AccessibilityRole.Button, android.widget.Button.class.getName()],
-		[AccessibilityRole.Search, android.widget.EditText.class.getName()],
-		[AccessibilityRole.Image, android.widget.ImageView.class.getName()],
-		[AccessibilityRole.ImageButton, android.widget.ImageButton.class.getName()],
-		[AccessibilityRole.KeyboardKey, android.inputmethodservice.Keyboard.Key.class.getName()],
-		[AccessibilityRole.StaticText, android.widget.TextView.class.getName()],
-		[AccessibilityRole.Adjustable, android.widget.SeekBar.class.getName()],
-		[AccessibilityRole.Checkbox, android.widget.CheckBox.class.getName()],
-		[AccessibilityRole.RadioButton, android.widget.RadioButton.class.getName()],
-		[AccessibilityRole.SpinButton, android.widget.Spinner.class.getName()],
-		[AccessibilityRole.Switch, android.widget.Switch.class.getName()],
-		[AccessibilityRole.ProgressBar, android.widget.ProgressBar.class.getName()],
+	const RoleTypeMap = new Map<AccessibilityRole, () => string>([
+		[AccessibilityRole.Button, () => android.widget.Button.class.getName()],
+		[AccessibilityRole.Search, () => android.widget.EditText.class.getName()],
+		[AccessibilityRole.Image, () => android.widget.ImageView.class.getName()],
+		[AccessibilityRole.ImageButton, () => android.widget.ImageButton.class.getName()],
+		[AccessibilityRole.KeyboardKey, () => android.inputmethodservice.Keyboard.Key.class.getName()],
+		[AccessibilityRole.StaticText, () => android.widget.TextView.class.getName()],
+		[AccessibilityRole.Adjustable, () => android.widget.SeekBar.class.getName()],
+		[AccessibilityRole.Checkbox, () => android.widget.CheckBox.class.getName()],
+		[AccessibilityRole.RadioButton, () => android.widget.RadioButton.class.getName()],
+		[AccessibilityRole.SpinButton, () => android.widget.Spinner.class.getName()],
+		[AccessibilityRole.Switch, () => android.widget.Switch.class.getName()],
+		[AccessibilityRole.ProgressBar, () => android.widget.ProgressBar.class.getName()],
 	]);
+	const RoleTypeMapCached = new Map<AccessibilityRole, string>();
 
 	clickableRolesMap = new Set<string>([AccessibilityRole.Button, AccessibilityRole.ImageButton]);
 
@@ -1362,7 +1412,13 @@ function ensureNativeClasses() {
 
 			const accessibilityRole = view.accessibilityRole;
 			if (accessibilityRole) {
-				const androidClassName = RoleTypeMap.get(accessibilityRole);
+				let androidClassName = RoleTypeMapCached.get(accessibilityRole);
+				if (!androidClassName) {
+					androidClassName = RoleTypeMap.get(accessibilityRole)?.();
+					if (androidClassName) {
+						RoleTypeMapCached.set(accessibilityRole, androidClassName);
+					}
+				}
 				if (androidClassName) {
 					const oldClassName = info.getClassName() || (SDK_VERSION >= 28 && host.getAccessibilityClassName()) || null;
 					info.setClassName(androidClassName);
@@ -1560,75 +1616,29 @@ function ensureNativeClasses() {
 	accessibilityEventTypeMap = new Map([...accessibilityEventMap].map(([k, v]) => [v, k]));
 }
 
-function updateAccessibilityServiceState() {
-	const accessibilityManager = getAndroidAccessibilityManager();
-	if (!accessibilityManager) {
-		return;
-	}
-
-	setA11yEnabled(!!accessibilityManager.isEnabled() && !!accessibilityManager.isTouchExplorationEnabled());
+export function isAccessibilityServiceEnabled(): boolean {
+	return ensureAccessibilityMonitoring() >= AccessibilityServiceLevel.TouchExploration;
 }
 
-export function isAccessibilityServiceEnabled(): boolean {
-	const accessibilityServiceEnabled = isA11yEnabled();
-	if (typeof accessibilityServiceEnabled === 'boolean') {
-		return accessibilityServiceEnabled;
+function needsAccessibilityDelegate(view: View): boolean {
+	return !!(view.accessible || view.accessibilityRole || view.accessibilityIdentifier || view.testID);
+}
+
+function applyAccessibilityToView(view: View, level: AccessibilityServiceLevel): void {
+	if (!view.nativeViewProtected) {
+		return;
 	}
-
-	const accessibilityManager = getAndroidAccessibilityManager();
-
-	accessibilityStateChangeListener = new android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener({
-		onAccessibilityStateChanged(enabled) {
-			updateAccessibilityServiceState();
-
-			if (Trace.isEnabled()) {
-				Trace.write(`AccessibilityStateChangeListener state changed to: ${!!enabled}`, Trace.categories.Accessibility);
-			}
-		},
-	});
-	accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateChangeListener);
-
-	if (SDK_VERSION >= 19) {
-		touchExplorationStateChangeListener = new android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener({
-			onTouchExplorationStateChanged(enabled) {
-				updateAccessibilityServiceState();
-
-				if (Trace.isEnabled()) {
-					Trace.write(`TouchExplorationStateChangeListener state changed to: ${!!enabled}`, Trace.categories.Accessibility);
-				}
-			},
-		});
-		accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationStateChangeListener);
+	if (level >= AccessibilityServiceLevel.TouchExploration || needsAccessibilityDelegate(view)) {
+		setAccessibilityDelegate(view);
 	}
+	applyContentDescription(view);
+}
 
-	updateAccessibilityServiceState();
-
-	Application.on(Application.exitEvent, (args: ApplicationEventData) => {
-		const activity = args.android as android.app.Activity;
-		if (activity && !activity.isFinishing()) {
-			return;
-		}
-
-		const accessibilityManager = getAndroidAccessibilityManager();
-		if (accessibilityManager) {
-			if (accessibilityStateChangeListener) {
-				accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateChangeListener);
-			}
-
-			if (touchExplorationStateChangeListener) {
-				accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateChangeListener);
-			}
-		}
-
-		accessibilityStateChangeListener = null;
-		touchExplorationStateChangeListener = null;
-
-		Application.off(Application.resumeEvent, updateAccessibilityServiceState);
+function backfillAccessibilityForLoadedViews(level: AccessibilityServiceLevel): void {
+	forEachLoadedView(Application, (view) => {
+		applyAccessibilityToView(view, level);
+		return true;
 	});
-
-	Application.on(Application.resumeEvent, updateAccessibilityServiceState);
-
-	return accessibilityServiceEnabled;
 }
 
 let updateAccessibilityPropertiesMicroTask;
@@ -1638,20 +1648,25 @@ export function updateAccessibilityProperties(view: View) {
 		return;
 	}
 
+	if (ensureAccessibilityMonitoring() === AccessibilityServiceLevel.None) {
+		return;
+	}
+
 	pendingViews.add(view);
 	if (updateAccessibilityPropertiesMicroTask) return;
 
 	updateAccessibilityPropertiesMicroTask = true;
 	Promise.resolve().then(() => {
 		updateAccessibilityPropertiesMicroTask = false;
-		let _pendingViews = Array.from(pendingViews);
+		const level = ensureAccessibilityMonitoring();
+		const _pendingViews = Array.from(pendingViews);
 		pendingViews = new Set();
-		for (const view of _pendingViews) {
-			if (!view.nativeViewProtected) continue;
-			setAccessibilityDelegate(view);
-			applyContentDescription(view);
+		if (level === AccessibilityServiceLevel.None) {
+			return;
 		}
-		_pendingViews = [];
+		for (const pendingView of _pendingViews) {
+			applyAccessibilityToView(pendingView, level);
+		}
 	});
 }
 setA11yUpdatePropertiesCallback(updateAccessibilityProperties);
@@ -1680,14 +1695,6 @@ export function sendAccessibilityEvent(view: View, eventType: AndroidAccessibili
 		return;
 	}
 
-	if (!isAccessibilityServiceEnabled()) {
-		if (Trace.isEnabled()) {
-			Trace.write(`${cls} - TalkBack not enabled`, Trace.categories.Accessibility);
-		}
-
-		return;
-	}
-
 	const accessibilityManager = getAndroidAccessibilityManager();
 	if (!accessibilityManager?.isEnabled()) {
 		if (Trace.isEnabled()) {
@@ -1696,6 +1703,8 @@ export function sendAccessibilityEvent(view: View, eventType: AndroidAccessibili
 
 		return;
 	}
+
+	ensureNativeClasses();
 
 	if (!accessibilityEventMap.has(eventType)) {
 		if (Trace.isEnabled()) {
@@ -1715,15 +1724,6 @@ export function sendAccessibilityEvent(view: View, eventType: AndroidAccessibili
 
 	accessibilityEvent.getText().clear();
 
-	if (!text) {
-		applyContentDescription(view);
-
-		text = androidView.getContentDescription() || view['title'];
-		if (Trace.isEnabled()) {
-			Trace.write(`${cls} - text not provided use androidView.getContentDescription() - ${text}`, Trace.categories.Accessibility);
-		}
-	}
-
 	if (Trace.isEnabled()) {
 		Trace.write(`${cls}: send event with text: '${JSON.stringify(text)}'`, Trace.categories.Accessibility);
 	}
@@ -1736,29 +1736,24 @@ export function sendAccessibilityEvent(view: View, eventType: AndroidAccessibili
 }
 
 function setAccessibilityDelegate(view: View): void {
-	if (!view.nativeViewProtected) {
-		return;
-	}
-
-	ensureNativeClasses();
-
 	const androidView = view.nativeViewProtected as android.view.View;
 	if (!androidView || !androidView.setAccessibilityDelegate) {
 		return;
 	}
 
-	androidViewToTNSView.set(androidView, new WeakRef(view));
-
-	let hasOldDelegate = false;
-	if (typeof androidView.getAccessibilityDelegate === 'function') {
-		hasOldDelegate = androidView.getAccessibilityDelegate() === TNSAccessibilityDelegate;
-	}
-
-	if (hasOldDelegate) {
+	const existing = androidViewToTNSView.get(androidView);
+	if (existing?.get() === view) {
 		return;
 	}
 
-	androidView.setAccessibilityDelegate(TNSAccessibilityDelegate);
+	ensureNativeClasses();
+
+	const hadDelegate = existing !== undefined;
+	androidViewToTNSView.set(androidView, new WeakRef(view));
+
+	if (!hadDelegate) {
+		androidView.setAccessibilityDelegate(TNSAccessibilityDelegate);
+	}
 }
 
 const applicationEvents: string[] = [Application.orientationChangedEvent, Application.systemAppearanceChangedEvent];

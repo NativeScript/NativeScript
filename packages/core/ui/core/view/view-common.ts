@@ -181,6 +181,7 @@ export abstract class ViewCommon extends ViewBase {
 	public readonly _gestureObservers = {} as Record<GestureTypes, Array<GesturesObserver>>;
 
 	_androidContentDescriptionUpdated?: boolean;
+	_hasDefaultAccessibilityContentDescription?: boolean;
 
 	get css(): string {
 		const scope = this._styleScope;
@@ -247,7 +248,9 @@ export abstract class ViewCommon extends ViewBase {
 		}
 		super.onLoaded();
 
-		setupAccessibleView(this);
+		if (__ANDROID__) {
+			setupAccessibleView(this);
+		}
 
 		if (this.statusBarStyle) {
 			// reapply status bar style on load
