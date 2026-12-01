@@ -23,7 +23,7 @@
 	"devDependencies": {
 		"@analogjs/vite-plugin-angular": "2.9.2",
 		"@angular/build": "^22.0.0",
-		"@angular/compiler-cli": "^22.0.0",
+		"@angular/compiler-cli": "^22.3.0",
 		"@csstools/css-calc": "~2.1.2",
 		"@csstools/css-color-parser": "^3.0.8",
 		"@csstools/css-parser-algorithms": "^3.0.4",
