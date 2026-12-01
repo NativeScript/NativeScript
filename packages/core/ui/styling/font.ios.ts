@@ -1,4 +1,4 @@
-import { Font as FontBase, parseFontFamily, FontWeight, FontVariationSettings, fuzzySearch, FONTS_BASE_PATH } from './font-common';
+import { Font as FontBase, parseFontFamily, FontWeight, FontVariationSettings, fuzzySearch, getNumericFontWeight, FONTS_BASE_PATH } from './font-common';
 import { FontStyleType, FontWeightType, FontVariationSettingsType } from './font-interfaces';
 import { Trace } from '../../trace';
 import { File, FileSystemEntity, Folder, knownFolders, path } from '../../file-system';
@@ -32,33 +32,25 @@ function getUIFontCached(fontDescriptor: FontDescriptor) {
 		return uiFontCache.get(cacheKey);
 	}
 	let uiFont = NativeScriptUtils.createUIFont(fontDescriptor as any);
-	// Derive coordinates after CSS resolution without mutating inherited settings.
-	const axes: NSArray<NSDictionary<string, string | number>> = CTFontCopyVariationAxes(uiFont);
-	if (axes?.count) {
-		const variations = NSMutableDictionary.new<number, number>();
-		const current = CTFontCopyVariation(uiFont);
-		if (current) {
-			variations.addEntriesFromDictionary(current);
+	const axes = getVariationAxes(uiFont);
+	if (axes.length) {
+		const values = matchVariationSettings(fontDescriptor.fontVariationSettings || [], axes);
+		// The system font maps UIFontWeight to its own wght coordinates, so CSS weight
+		// only drives the axis of a family the app asked for by name.
+		const weightAxis = axes.find((axis) => axis.tag === 'wght');
+		if (weightAxis && !values.has(weightAxis) && fontDescriptor.fontFamily.includes(uiFont.familyName)) {
+			values.set(weightAxis, fontDescriptor.cssFontWeight);
 		}
-		let changed = false;
-		const settings = fontDescriptor.fontVariationSettings || [];
-		for (let index = 0; index < axes.count; index++) {
-			const axis = axes.objectAtIndex(index);
-			const identifier = Number(axis.objectForKey(kCTFontVariationAxisIdentifierKey));
-			const tag = String.fromCharCode(identifier >>> 24, (identifier >>> 16) & 255, (identifier >>> 8) & 255, identifier & 255);
-			const name = String(axis.objectForKey(kCTFontVariationAxisNameKey));
-			const explicit = settings.find((setting) => setting.axis.toLowerCase() === tag.toLowerCase()) || settings.find((setting) => fuzzySearch(setting.axis, [name]).length > 0);
-			const value = explicit ? explicit.value : tag === 'wght' ? fontDescriptor.cssFontWeight : undefined;
-			if (value === undefined) {
-				continue;
+		if (values.size) {
+			const variations = NSMutableDictionary.new<number, number>();
+			const current = CTFontCopyVariation(uiFont);
+			if (current) {
+				variations.addEntriesFromDictionary(current);
 			}
-			const minimum = Number(axis.objectForKey(kCTFontVariationAxisMinimumValueKey));
-			const maximum = Number(axis.objectForKey(kCTFontVariationAxisMaximumValueKey));
-			variations.setObjectForKey(Math.max(minimum, Math.min(maximum, value)), identifier);
-			changed = true;
-		}
-		if (changed) {
-			// Copy the resolved font to preserve other coordinates and italic traits.
+			values.forEach((value, axis) => {
+				variations.setObjectForKey(Math.max(axis.minimum, Math.min(axis.maximum, value)), axis.identifier);
+			});
+			// Copying the resolved font keeps its other coordinates and emulated italic matrix.
 			const attributes = NSMutableDictionary.new<string, NSDictionary<number, number>>();
 			attributes.setObjectForKey(variations, kCTFontVariationAttribute);
 			const descriptor = UIFontDescriptor.fontDescriptorWithFontAttributes(attributes);
@@ -72,6 +64,60 @@ function getUIFontCached(fontDescriptor: FontDescriptor) {
 	}
 
 	return uiFont;
+}
+
+interface VariationAxis {
+	identifier: number;
+	tag: string;
+	name: string;
+	minimum: number;
+	maximum: number;
+}
+
+function getVariationAxes(uiFont: UIFont): VariationAxis[] {
+	const axes: NSArray<NSDictionary<string, string | number>> = CTFontCopyVariationAxes(uiFont);
+	const result: VariationAxis[] = [];
+	for (let index = 0; index < (axes?.count ?? 0); index++) {
+		const axis = axes.objectAtIndex(index);
+		const identifier = Number(axis.objectForKey(kCTFontVariationAxisIdentifierKey));
+		result.push({
+			identifier,
+			tag: String.fromCharCode(identifier >>> 24, (identifier >>> 16) & 255, (identifier >>> 8) & 255, identifier & 255),
+			name: String(axis.objectForKey(kCTFontVariationAxisNameKey)),
+			minimum: Number(axis.objectForKey(kCTFontVariationAxisMinimumValueKey)),
+			maximum: Number(axis.objectForKey(kCTFontVariationAxisMaximumValueKey)),
+		});
+	}
+	return result;
+}
+
+/**
+ * OpenType tags are case-sensitive and matched first. Settings that name no tag fall back
+ * to the axis name, and each of those claims at most one axis no other setting claimed.
+ */
+function matchVariationSettings(settings: FontVariationSettingsType[], axes: VariationAxis[]): Map<VariationAxis, number> {
+	const values = new Map<VariationAxis, number>();
+	const byName: FontVariationSettingsType[] = [];
+	for (const setting of settings) {
+		const axis = axes.find((candidate) => candidate.tag === setting.axis);
+		if (axis) {
+			values.set(axis, setting.value);
+		} else {
+			byName.push(setting);
+		}
+	}
+	for (const setting of byName) {
+		const free = axes.filter((axis) => !values.has(axis));
+		const matches = fuzzySearch(
+			setting.axis,
+			free.map((axis) => axis.name),
+		);
+		const axis = matches && free.find((candidate) => candidate.name === matches[0]);
+		if (axis) {
+			values.set(axis, setting.value);
+		}
+	}
+	return values;
 }
 
 export class Font extends FontBase {
@@ -121,17 +167,6 @@ export class Font extends FontBase {
 	getAndroidTypeface(): any {
 		return undefined;
 	}
-}
-
-function getNumericFontWeight(weight: FontWeightType): number {
-	if (weight == null || weight === FontWeight.NORMAL) {
-		return 400;
-	}
-	if (weight === FontWeight.BOLD) {
-		return 700;
-	}
-	const numeric = Number(weight);
-	return Number.isFinite(numeric) ? numeric : 400;
 }
 
 function getNativeFontWeight(fontWeight: FontWeightType): number {

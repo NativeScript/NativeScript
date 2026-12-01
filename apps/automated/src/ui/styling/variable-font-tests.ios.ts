@@ -12,15 +12,26 @@ Label, TextField, TextView { font-family: 'SN Pro'; font-size: 24; }
 .bold { font-weight: 700; }
 `;
 
-function coordinate(font: UIFont): number | undefined {
+const WGHT = 0x77676874;
+
+function tagOf(identifier: number): string {
+	return String.fromCharCode(identifier >>> 24, (identifier >>> 16) & 255, (identifier >>> 8) & 255, identifier & 255);
+}
+
+function coordinates(font: UIFont): Map<string, number> {
+	const result = new Map<string, number>();
 	const axes = CTFontCopyVariationAxes(font);
+	const variation = CTFontCopyVariation(font);
 	for (let index = 0; index < (axes?.count ?? 0); index++) {
 		const axis: NSDictionary<string, unknown> = axes.objectAtIndex(index);
-		if (Number(axis.objectForKey(kCTFontVariationAxisIdentifierKey)) === 0x77676874) {
-			return Number(CTFontCopyVariation(font)?.objectForKey(0x77676874) ?? axis.objectForKey(kCTFontVariationAxisDefaultValueKey));
-		}
+		const identifier = Number(axis.objectForKey(kCTFontVariationAxisIdentifierKey));
+		result.set(tagOf(identifier), Number(variation?.objectForKey(identifier) ?? axis.objectForKey(kCTFontVariationAxisDefaultValueKey)));
 	}
-	return undefined;
+	return result;
+}
+
+function coordinate(font: UIFont, tag = tagOf(WGHT)): number | undefined {
+	return coordinates(font).get(tag);
 }
 
 function nativeFont(control: TextControl): UIFont {
@@ -122,4 +133,39 @@ export function test_variable_font_explicit_axis_precedence_and_removal() {
 	const derived = font.withFontVariationSettings(null);
 	TKUnit.assertAreClose(coordinate(derived.getUIFont(UIFont.systemFontOfSize(17))), 700, 0.5);
 	TKUnit.assertNull(derived.fontVariationSettings);
+}
+
+export function test_variable_font_partial_settings_on_multi_axis_font() {
+	const plain = new Font(undefined, 17).getUIFont(UIFont.systemFontOfSize(17));
+	const before = coordinates(plain);
+	TKUnit.assert(before.size > 1, 'system font should expose several variation axes');
+
+	const resolved = new Font(undefined, 17, 'normal', 'normal', 1, [{ axis: 'wght', value: 550 }]).getUIFont(UIFont.systemFontOfSize(17));
+	const after = coordinates(resolved);
+	TKUnit.assertAreClose(after.get('wght'), 550, 0.5);
+	before.forEach((value, tag) => {
+		if (tag !== 'wght') {
+			TKUnit.assertAreClose(after.get(tag), value, 0.01, tag + ' should be untouched');
+		}
+	});
+}
+
+export function test_variable_font_system_font_keeps_native_weights() {
+	for (const [weight, native] of [
+		['300', UIFontWeightLight],
+		['500', UIFontWeightMedium],
+		['600', UIFontWeightSemibold],
+		['900', UIFontWeightBlack],
+	] as const) {
+		const expected = coordinate(UIFont.systemFontOfSizeWeight(17, native));
+		const resolved = new Font(undefined, 17, 'normal', weight).getUIFont(UIFont.systemFontOfSize(17));
+		TKUnit.assertAreClose(coordinate(resolved), expected, 0.5, 'system font weight ' + weight);
+	}
+
+	const label = new Label();
+	label.text = 'System medium';
+	label.fontWeight = '500';
+	helper.buildUIAndRunTest(label, () => {
+		TKUnit.assertAreClose(coordinate(label.ios.font), coordinate(UIFont.systemFontOfSizeWeight(label.ios.font.pointSize, UIFontWeightMedium)), 0.5);
+	});
 }
