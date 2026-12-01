@@ -10,7 +10,6 @@ import { Property, InheritedProperty, CssProperty } from '../properties';
 import { Style } from '../../styling/style';
 import { EventData } from '../../../data/observable';
 import { ViewHelper } from './view-helper';
-import { setupAccessibleView } from '../../../application/helpers';
 
 import { PercentLength } from '../../styling/length-shared';
 
@@ -247,10 +246,6 @@ export abstract class ViewCommon extends ViewBase {
 			}
 		}
 		super.onLoaded();
-
-		if (__ANDROID__) {
-			setupAccessibleView(this);
-		}
 
 		if (this.statusBarStyle) {
 			// reapply status bar style on load
