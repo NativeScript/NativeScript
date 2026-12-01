@@ -28,19 +28,16 @@ import { getCliFlags } from '../helpers/cli-flags.js';
 const angularPluginFactory = vi.mocked(angular);
 
 describe('angularConfig non-HMR development output', () => {
-	it('never enables the Angular compilation API', () => {
+	it('leaves Analog on its default compiler', () => {
 		for (const mode of ['development', 'production']) {
 			angularPluginFactory.mockClear();
 
 			angularConfig({ mode });
 
-			expect(angularPluginFactory).toHaveBeenCalledWith(
-				expect.objectContaining({
-					experimental: {
-						useAngularCompilationAPI: false,
-					},
-				}),
-			);
+			expect(angularPluginFactory).toHaveBeenCalledTimes(1);
+			const options = angularPluginFactory.mock.calls[0][0];
+			expect(options).not.toHaveProperty('compilation');
+			expect(options).not.toHaveProperty('fastCompile');
 		}
 	});
 

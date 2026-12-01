@@ -21,7 +21,7 @@
 		"nativescript-theme-core": "^1.0.4"
 	},
 	"devDependencies": {
-		"@analogjs/vite-plugin-angular": "2.9.2",
+		"@analogjs/vite-plugin-angular": "3.0.1",
 		"@angular/build": "^22.0.0",
 		"@angular/compiler-cli": "^22.0.0",
 		"@csstools/css-calc": "~2.1.2",

@@ -235,10 +235,6 @@ function createAngularPlugins(opts: { hmrActive: boolean; fileReplacements?: Ang
 			},
 		},
 		...angular({
-			experimental: {
-				// The compilation API leaves app components as raw decorators in `vite build`.
-				useAngularCompilationAPI: false,
-			},
 			// `liveReload` turns on Angular's in-place component HMR: compiled
 			// components listen for `angular:component-update` and fetch their new
 			// metadata from Analog's `/@ng/component?c=` middleware, which matches
@@ -246,14 +242,6 @@ function createAngularPlugins(opts: { hmrActive: boolean; fileReplacements?: Ang
 			// reaches it. `ns-angular-hmr-rules` turns the updates Angular can't
 			// apply in place into full reloads.
 			liveReload: hmrAngularLiveReload,
-			// NativeScript can't consume `externalRuntimeStyles` (runtime-loaded
-			// `<hash>.css` URLs need a browser CSSOM/`<link>` pipeline), so keep
-			// component styles inlined in the metadata's `styles: [...]` array.
-			// Independent of `liveReload` — template HMR stays on. The option is
-			// honored by our patched Analog plugin (upstream PR pending) and is a
-			// no-op on stock releases; not yet in the published `PluginOptions`.
-			// @ts-expect-error -- pending upstream Analog type publish
-			externalRuntimeStyles: false,
 			tsconfig: tsConfig,
 			// Forward Angular-style file replacements (e.g. `environment.ts`
 			// → `environment.stg.ts`) directly into the Analog plugin so the

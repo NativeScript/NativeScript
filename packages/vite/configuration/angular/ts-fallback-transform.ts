@@ -2,10 +2,9 @@ import type { Plugin } from 'vite';
 
 // Safety-net TypeScript fallback transform.
 //
-// Problem: with `useAngularCompilationAPI = false` (always, see angular.ts), the
-// `@analogjs/vite-plugin-angular` `config` hook forcibly sets `oxc: false` on
-// the Vite config (see `angular-vite-plugin.js`:
-// `const oxc = pluginOptions.useAngularCompilationAPI ? undefined : (config.oxc ?? false);`).
+// Problem: the `@analogjs/vite-plugin-angular` `config` hook sets `oxc: false`
+// on the Vite config unless the config already has an `oxc` value (see
+// `ngtsc-compile-plugin.js`: `const oxc = config.oxc ?? false;`).
 // That disables Vite's built-in oxc TypeScript transformer for the whole dev
 // session. The Analog plugin then expects its own `fileEmitter` to strip types
 // from every `.ts` file in the project — but `fileEmitter` only knows about
