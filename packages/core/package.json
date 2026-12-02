@@ -53,7 +53,7 @@
 	"bugs": {
 		"url": "https://github.com/NativeScript/NativeScript/issues"
 	},
-	"license": "Apache-2.0",
+	"license": "MIT",
 	"scripts": {
 		"postinstall": "node cli-hooks/postinstall.mjs",
 		"preuninstall": "node cli-hooks/preuninstall.mjs"

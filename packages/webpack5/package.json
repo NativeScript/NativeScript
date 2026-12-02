@@ -9,7 +9,7 @@
 	"bin": {
 		"nativescript-webpack": "dist/bin/index.js"
 	},
-	"license": "Apache-2.0",
+	"license": "MIT",
 	"scripts": {
 		"test": "jest",
 		"copy-stubs": "mkdirp dist/stubs && cp -R src/stubs/* dist/stubs"

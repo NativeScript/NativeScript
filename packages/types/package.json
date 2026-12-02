@@ -11,7 +11,7 @@
 		"index.d.ts",
 		"globals.d.ts"
 	],
-	"license": "Apache-2.0",
+	"license": "MIT",
 	"dependencies": {
 		"@nativescript/types-ios": "9.1.3",
 		"@nativescript/types-android": "9.1.1"
