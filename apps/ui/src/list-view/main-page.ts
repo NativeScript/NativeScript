@@ -14,6 +14,7 @@ export function loadExamples() {
 	examples.set('list-view-templates', 'list-view/list-view-page');
 	examples.set('images-template', 'list-view/images-template-page');
 	examples.set('dynamic-templates', 'list-view/dynamic-templates-page');
+	examples.set('sectioned-listview', 'list-view/sectioned-listview-page');
 	examples.set('bindings', 'list-view/listview-binding-page');
 	examples.set('listview-bg-separator-color', 'list-view/listview-bg-separator-color-page');
 	examples.set('csslv', 'list-view/csslv-page');

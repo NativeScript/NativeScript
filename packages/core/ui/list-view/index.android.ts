@@ -1,6 +1,6 @@
 import { ItemEventData, ItemsSource, SearchEventData } from '.';
 import { ListViewBase, separatorColorProperty, itemTemplatesProperty, stickyHeaderProperty, stickyHeaderTemplateProperty, stickyHeaderHeightProperty, sectionedProperty, showSearchProperty } from './list-view-common';
-import { View, KeyedTemplate } from '../core/view';
+import { View, KeyedTemplate, type Template } from '../core/view';
 import { PercentLength } from '../styling/length-shared';
 import { unsetValue } from '../core/properties/property-shared';
 import { CoreTypes } from '../../core-types';
@@ -11,8 +11,6 @@ import { ProxyViewContainer } from '../proxy-view-container';
 import { LayoutBase } from '../layouts/layout-base';
 import { profile } from '../../profiling';
 import { Trace } from '../../trace';
-import { Builder } from '../builder';
-import { Label } from '../label';
 
 export * from './list-view-common';
 
@@ -348,22 +346,7 @@ export class ListView extends ListViewBase {
 			return; // Already created
 		}
 
-		// Create header view using the same template as section headers
-		if (typeof this.stickyHeaderTemplate === 'string') {
-			try {
-				this._stickyHeaderView = Builder.parse(this.stickyHeaderTemplate, this);
-			} catch (error) {
-				// Fallback to simple label
-				this._stickyHeaderView = new Label();
-				(this._stickyHeaderView as Label).text = 'Header Error';
-			}
-		}
-
-		if (!this._stickyHeaderView) {
-			// Default header
-			this._stickyHeaderView = new Label();
-			(this._stickyHeaderView as Label).text = 'Section 0';
-		}
+		this._stickyHeaderView = this._resolveStickyHeaderView(0);
 
 		// Set initial binding context (section 0)
 		this._updateStickyHeader(0);
@@ -638,7 +621,7 @@ export class ListView extends ListViewBase {
 		}
 	}
 
-	[stickyHeaderTemplateProperty.setNative](value: string) {
+	[stickyHeaderTemplateProperty.setNative](value: string | Template) {
 		// Refresh adapter when template changes
 		if (this.nativeViewProtected && this.nativeViewProtected.getAdapter()) {
 			this.nativeViewProtected.setAdapter(new ListViewAdapterClass(this));
@@ -1079,23 +1062,7 @@ function ensureListViewAdapterClass() {
 
 			// Create new header view if we can't reuse
 			if (!headerView) {
-				if (this.owner.stickyHeaderTemplate) {
-					if (typeof this.owner.stickyHeaderTemplate === 'string') {
-						try {
-							headerView = Builder.parse(this.owner.stickyHeaderTemplate, this.owner);
-						} catch (error) {
-							// Fallback to simple label
-							headerView = new Label();
-							(headerView as Label).text = 'Header Error';
-						}
-					}
-				}
-
-				if (!headerView) {
-					// Default header
-					headerView = new Label();
-					(headerView as Label).text = `Section ${section}`;
-				}
+				headerView = this.owner._resolveStickyHeaderView(section);
 
 				// Add to parent and get native view
 				if (!headerView.parent) {

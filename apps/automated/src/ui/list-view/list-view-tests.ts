@@ -1,7 +1,7 @@
 import * as TKUnit from '../../tk-unit';
 import * as helper from '../../ui-helper';
 import { UITest } from '../../ui-test';
-import { isAndroid, Page, View, KeyedTemplate, Utils, Observable, EventData, ObservableArray, Label, Application, ListView, ItemEventData, StackLayout } from '@nativescript/core';
+import { isAndroid, Page, View, KeyedTemplate, Utils, Observable, EventData, ObservableArray, Label, Application, ListView, ItemEventData, StackLayout, Builder } from '@nativescript/core';
 import { MyButton, MyStackLayout } from '../layouts/layout-helper';
 
 // >> article-item-tap
@@ -870,6 +870,45 @@ export class ListViewTest extends UITest<ListView> {
 			const text1 = this.getStickyHeaderTextAndroid(listView);
 			TKUnit.assertEqual(text1, 'Second', 'Android sticky header updated text');
 		}
+	}
+
+	public test_stickyHeaderTemplate_xml_element_form_is_a_template() {
+		const listView = <ListView>Builder.parse(`<ListView><ListView.stickyHeaderTemplate><Label text="{{ title }}" /></ListView.stickyHeaderTemplate></ListView>`);
+
+		TKUnit.assert(Utils.isFunction(listView.stickyHeaderTemplate), 'stickyHeaderTemplate element form should produce a template function');
+	}
+
+	public test_stickyHeader_function_template_binds_section() {
+		this.setUp();
+
+		const listView = this.testView;
+		listView.sectioned = true;
+		listView.stickyHeader = true;
+		listView.stickyHeaderTemplate = () => {
+			const lbl = new Label();
+			lbl.bind({ sourceProperty: 'title', targetProperty: 'text' });
+
+			return lbl;
+		};
+		listView.items = [
+			{ title: 'First', items: ['a', 'b'] },
+			{ title: 'Second', items: ['c'] },
+		];
+
+		this.waitUntilTestElementIsLoaded();
+		this.waitUntilTestElementLayoutIsValid();
+
+		let text: string;
+		if (isAndroid) {
+			TKUnit.waitUntilReady(() => !!(<any>listView)._stickyHeaderView);
+			text = this.getStickyHeaderTextAndroid(listView);
+		} else {
+			const table = <UITableView>listView.ios;
+			const header = (<any>table.delegate).tableViewViewForHeaderInSection(table, 0);
+			text = this.getTextFromNativeHeaderForSection(listView, header);
+		}
+
+		TKUnit.assertEqual(text, 'First', 'sticky header built from a function template binds section data');
 	}
 
 	public test_stickyHeader_Android_padding_after_garbage_collection() {
