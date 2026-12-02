@@ -55,7 +55,7 @@ export class Builder {
 	/**
 	 * UI plugin developers can add to these to define their own custom types if needed
 	 */
-	static knownTemplates: Set<string> = new Set(['itemTemplate']);
+	static knownTemplates: Set<string> = new Set(['itemTemplate', 'stickyHeaderTemplate']);
 	static knownMultiTemplates: Set<string> = new Set(['itemTemplates']);
 	static knownCollections: Set<string> = new Set(['items', 'spans', 'actionItems']);
 
