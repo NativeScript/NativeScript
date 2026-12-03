@@ -277,6 +277,9 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		// ...(hmrActive ? { logLevel: "warn" as const } : {}),
 		// Filter out noisy sourcemap warnings from dependencies while keeping other warnings intact
 		customLogger: filteredLogger,
+		// One cache per platform: an app's iOS and Android dev servers run at the same
+		// time, and their pre-bundles resolve platform files.
+		...(platform ? { cacheDir: path.join(projectRoot, 'node_modules', '.vite', platform) } : {}),
 		resolve: resolveConfig,
 		define: defineConfig,
 		optimizeDeps: optimizeDepsConfig,
