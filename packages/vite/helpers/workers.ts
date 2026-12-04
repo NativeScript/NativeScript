@@ -1,7 +1,7 @@
 import path from 'path';
 import type { Plugin } from 'vite';
 import { nsConfigToJson, resolveNativeScriptPlatformModule } from './utils.js';
-import { createTsConfigPathsResolver, getTsConfigData } from './ts-config-paths.js';
+import { getTsConfigData } from './ts-config-paths.js';
 import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
 import { nativescriptPackageResolver } from './nativescript-package-resolver.js';
 import { normalizeModuleId } from './normalize-id.js';
@@ -87,22 +87,13 @@ export function neutralizeWorkerImportMeta(code: string): { code: string; map: n
 // Worker bundles run as separate Rolldown builds and do NOT inherit `config.plugins`
 // at build time (see https://vite.dev/config/worker-options#worker-plugins). To match
 // the main bundle's module resolution behavior, mirror the bare-specifier resolvers
-// that the main config registers — most importantly the tsconfig `paths` resolver,
-// without which workspace path aliases (e.g. `@scope/lib/util`) fail to resolve in
-// any code reachable from a `new Worker(new URL(...))` entry point.
+// that the main config registers. Vite's own resolver, and with it tsconfig `paths`,
+// does apply to worker bundles.
 export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) {
 	const opts: WorkerPluginsOptions = typeof platformOrOpts === 'string' ? { platform: platformOrOpts } : platformOrOpts;
 	const { platform, verbose } = opts;
 
-	// Reuse the same tsconfig data the main config does. `getTsConfigData` is internally
-	// memoized by config path, so this is essentially free on subsequent calls.
 	const tsConfig = getTsConfigData({ platform, verbose });
-	const tsConfigResolver = createTsConfigPathsResolver({
-		paths: tsConfig.paths,
-		baseUrl: tsConfig.baseUrl,
-		platform,
-		verbose,
-	});
 
 	const plugins: any[] = [
 		nativescriptBuiltinModules(),
@@ -157,13 +148,10 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 	];
 
 	// Mirror the main-config bare-specifier resolvers for workers. Without these,
-	// workspace tsconfig paths and platform-specific package mains fail to resolve
-	// when code is pulled into a worker bundle.
-	if (tsConfigResolver) {
-		plugins.push(tsConfigResolver);
-	}
+	// platform-specific package mains fail to resolve when code is pulled into a
+	// worker bundle.
 	plugins.push(packagePlatformResolverPlugin({ tsConfig, platform, verbose }));
-	plugins.push(nativescriptPackageResolver(platform));
+	plugins.push(nativescriptPackageResolver(platform, tsConfig.paths));
 	plugins.push(nativescriptWorkerLoaderStubPlugin());
 	if (platform === 'android') {
 		plugins.push(sbgClassNamesPlugin());

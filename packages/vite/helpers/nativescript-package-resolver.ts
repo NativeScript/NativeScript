@@ -3,19 +3,24 @@ import fs from 'fs';
 import { getProjectRootPath } from './project.js';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { matchesTsConfigPaths } from './ts-config-paths.js';
 
 const projectRoot = getProjectRootPath();
 
 // Cache for package resolution results
 const packageCache = new Map();
 
-export function nativescriptPackageResolver(platform: string) {
+export function nativescriptPackageResolver(platform: string, tsConfigPaths?: Record<string, string[]>) {
 	return {
 		name: 'nativescript-package-resolver',
 		enforce: 'pre', // Force this plugin to run before all others
 		resolveId(id, importer) {
 			// Only handle direct package imports (not relative paths)
 			if (id.startsWith('.') || id.startsWith('/') || id.includes(':')) {
+				return null;
+			}
+			// Vite resolves tsconfig `paths` after every `pre` resolver.
+			if (matchesTsConfigPaths(tsConfigPaths, id)) {
 				return null;
 			}
 

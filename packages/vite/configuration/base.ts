@@ -13,7 +13,7 @@ import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../help
 import { aliasCssTree } from '../helpers/css-tree.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, workerUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
-import { createTsConfigPathsResolver, getTsConfigData } from '../helpers/ts-config-paths.js';
+import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
 import { nativescriptPackageResolver } from '../helpers/nativescript-package-resolver.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
@@ -118,14 +118,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	// Filtered logger to suppress noisy warnings
 	const filteredLogger = createFilteredViteLogger();
 
-	// Create TypeScript aliases with platform support
 	const tsConfig = getTsConfigData({ platform, verbose });
-	const tsConfigResolver = createTsConfigPathsResolver({
-		paths: tsConfig.paths,
-		baseUrl: tsConfig.baseUrl,
-		platform,
-		verbose,
-	});
+	const tsConfigFile = getTsConfigFile();
 
 	// Common resolve configuration for both main and worker builds
 	// Build platform-aware extension preference order and exclude the opposite platform
@@ -200,6 +194,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		],
 		extensions: platformExtensions,
 		preserveSymlinks: true,
+		tsconfigPaths: true,
 	};
 
 	// Common define configuration for both main and worker builds
@@ -276,6 +271,9 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		// One cache per platform: an app's iOS and Android dev servers run at the same
 		// time, and their pre-bundles resolve platform files.
 		...(platform ? { cacheDir: path.join(projectRoot, 'node_modules', '.vite', platform) } : {}),
+		// Without it Vite reads the nearest tsconfig.json per module, missing `paths`
+		// kept in tsconfig.app.json or jsconfig.json.
+		...(tsConfigFile ? { tsconfig: tsConfigFile } : {}),
 		resolve: resolveConfig,
 		define: defineConfig,
 		optimizeDeps: optimizeDepsConfig,
@@ -292,10 +290,9 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...(hmrActive ? [...getHMRPlugins({ platform, flavor, verbose, devOutput })] : []),
 			// TODO: make flavor plugins dynamic
 			// ...flavorPlugins,
-			tsConfigResolver,
 			packagePlatformResolverPlugin({ tsConfig, platform, verbose }),
 
-			nativescriptPackageResolver(platform),
+			nativescriptPackageResolver(platform, tsConfig.paths),
 			// Stub legacy webpack `nativescript-worker-loader!` imports so they don't
 			// fail static resolution under Rolldown (see helper for full rationale).
 			nativescriptWorkerLoaderStubPlugin(),

@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getProjectRootPath } from './project.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { matchesTsConfigPaths } from './ts-config-paths.js';
 
 const projectRoot = getProjectRootPath();
 
@@ -29,9 +30,8 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 				return null;
 			}
 
-			// Skip if this ID is already handled by tsconfig paths
-			// Check if this matches any of our tsconfig path aliases
-			if (opts.tsConfig?.paths && opts.tsConfig.paths[id]) {
+			// Vite resolves tsconfig `paths` after every `pre` resolver.
+			if (matchesTsConfigPaths(opts.tsConfig?.paths, id)) {
 				return null;
 			}
 
