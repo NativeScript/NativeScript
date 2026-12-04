@@ -64,25 +64,25 @@ ns debug ios --no-hmr
 ns debug android --no-hmr
 ```
 
-### Android: automatic `adb reverse`
+### How a device reaches the dev server
 
-For Android HMR the CLI automatically runs `adb reverse tcp:<port> tcp:<port>`
-for the session's dev-server port (using the SDK-resolved adb, scoped to the
-deploy target, after the device is ready) so the device reaches the dev server
-through the ADB tunnel at `127.0.0.1:<port>`. Relevant opt-outs:
+The NativeScript CLI picks the dev server address for each device (loopback
+for a simulator or an `adb reverse` tunnel, the USB tunnel of a physical
+iPhone, the Mac's LAN address otherwise) and writes it, with the dev server's
+token, into a `dev-server.json` next to `bundle.mjs` on that device. The dev
+server itself knows no device address. Relevant settings:
 
-- `NS_HMR_NO_ADB_REVERSE=1` — skip the tunnel and use `10.0.2.2`.
-- `NS_HMR_PREFER_LAN_HOST=1` — physical device over Wi-Fi; emit the host's LAN IP.
-- `NS_HMR_HOST=<host[:port]>` — point the device at an explicit origin (CI / tunnels).
+- `NS_HMR_HOST=<host[:port]>` — point every device at an explicit host (CI / tunnels).
+- `NS_HMR_NO_ADB_REVERSE=1` — don't tunnel Android devices with `adb reverse`.
 
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:
 
 - **Port** — the first free port at or above `NS_HMR_PORT` (default `5173`),
-  the same way `vite` moves off a busy port. Whatever it picks is baked into
-  the device URLs, bound by the dev server and (on Android) tunnelled with
-  `adb reverse`, so all three always agree.
+  the same way `vite` moves off a busy port. Whatever it picks is in every
+  device's `dev-server.json`, bound by the dev server and (on Android)
+  tunnelled with `adb reverse`, so all three always agree.
 - **Staging directory** — `.ns-vite-build/<platform>`, so iOS and Android
   builds never overwrite each other's output.
 
