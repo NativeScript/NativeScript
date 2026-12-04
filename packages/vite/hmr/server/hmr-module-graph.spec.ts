@@ -84,6 +84,19 @@ describe('HmrModuleGraph.normalizeGraphId', () => {
 		const { mg } = makeGraph('/Users/me/proj');
 		expect(mg.normalizeGraphId('/Users/me/proj/src/app.ts')).toBe('/src/app.ts');
 	});
+
+	it('keeps same-named native and shared files as distinct graph entries', () => {
+		const { mg } = makeGraph('/workspace/native');
+		const nativeFile = '/workspace/native/src/screen.tsx';
+		const sharedFile = '/workspace/shared/src/screen.tsx';
+
+		mg.upsert(nativeFile, 'export const origin = "native"', [], { bumpVersion: false });
+		mg.upsert(sharedFile, 'export const origin = "shared"', [], { bumpVersion: false });
+
+		expect(mg.normalizeGraphId(nativeFile)).toBe('/src/screen.tsx');
+		expect(mg.normalizeGraphId(sharedFile)).not.toBe('/src/screen.tsx');
+		expect(mg.size).toBe(2);
+	});
 });
 
 describe('HmrModuleGraph.computeTxnOrderForChanged', () => {
