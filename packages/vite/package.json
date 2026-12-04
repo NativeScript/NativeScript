@@ -101,7 +101,7 @@
 		"magic-string": "^0.30.11",
 		"minimist": "^1.2.8",
 		"sass": ">=1.70.0 <2",
-		"vite": "^8.0.0",
+		"vite": "^8.3.0",
 		"vite-plugin-static-copy": "^4.0.1"
 	},
 	"peerDependencies": {

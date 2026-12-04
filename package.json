@@ -110,7 +110,7 @@
 		"typedoc": "^0.28.20",
 		"typescript": "6.0.3",
 		"typescript-eslint": "^8.74.0",
-		"vite": "^8.0.0",
+		"vite": "^8.3.0",
 		"vite-plugin-solid": "^2.11.11",
 		"vite-plugin-static-copy": "^4.1.1",
 		"vitest": "4.0.9",
@@ -124,7 +124,7 @@
 	},
 	"overrides": {
 		"form-data": ">=4.0.4",
-		"vite": "^8.0.0"
+		"vite": "^8.3.0"
 	},
 	"lint-staged": {
 		"**/*.{js,ts,css,scss,json,html}": [
