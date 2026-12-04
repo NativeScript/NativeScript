@@ -71,4 +71,32 @@ describe('getTsConfigData', () => {
 			warn.mockRestore();
 		}
 	});
+
+	it('warns once about a catch-all path into node_modules', () => {
+		const { root } = createProject();
+		fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths: { '~/*': ['app/*'], '*': ['./node_modules/*'] } } }));
+		process.chdir(root);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			getTsConfigData({ platform: 'ios' });
+			getTsConfigData({ platform: 'android' });
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn.mock.calls[0][0]).toContain('tsconfig.json maps "*"');
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('does not warn about scoped wildcard aliases', () => {
+		const { root } = createProject();
+		fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths: { '~/*': ['app/*'], '@org/*': ['libs/*'] } } }));
+		process.chdir(root);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			getTsConfigData({ platform: 'ios' });
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
 });

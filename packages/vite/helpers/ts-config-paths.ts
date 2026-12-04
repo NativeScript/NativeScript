@@ -145,6 +145,10 @@ export const getTsConfigData = (options: TsConfigOptions) => {
 	if (!cachedConfig || cachedPath !== candidatePath) {
 		cachedConfig = candidatePath ? getTsConfigPaths(candidatePath, verbose) : { paths: {}, baseUrl: '.' };
 		cachedPath = candidatePath;
+		const catchAll = Object.keys(cachedConfig.paths).find((pattern) => pattern.startsWith('*'));
+		if (candidatePath && catchAll) {
+			console.warn(`[ns-vite] ${path.basename(candidatePath)} maps "${catchAll}" in compilerOptions.paths, which Vite applies to every bare import: a package can then resolve to a different entry than its "exports" give an import (its "require" one). Remove that entry; packages resolve from node_modules without it.`);
+		}
 		if (verbose) {
 			console.log(candidatePath ? '📁 Loaded TypeScript path configuration' : '📁 No tsconfig.json or jsconfig.json found; no path aliases configured');
 		}
