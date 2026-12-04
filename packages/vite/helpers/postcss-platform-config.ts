@@ -1,11 +1,8 @@
 import path from 'path';
 import { existsSync, readFileSync } from 'fs';
-import { findPackageInNodeModules } from './module-resolution.js';
 
 interface PostCssConfigOptions {
 	platform: string;
-	projectRoot: string;
-	themeCoreRoot: string | undefined;
 	postcssImport: any; // optional injected plugin factory
 }
 
@@ -29,7 +26,7 @@ interface PostCssConfigOptions {
  * case an app's plugin order ever bypasses Vite's internal inliner.
  */
 export function createPostCssConfig(opts: PostCssConfigOptions) {
-	const { platform, projectRoot, themeCoreRoot, postcssImport } = opts;
+	const { platform, postcssImport } = opts;
 	if (!postcssImport) return './postcss.config.js';
 	return {
 		plugins: [
@@ -44,19 +41,6 @@ export function createPostCssConfig(opts: PostCssConfigOptions) {
 							if (existsSync(alt)) return alt;
 						}
 						return abs;
-					}
-					if (id.startsWith('nativescript-theme-core/')) {
-						const pkgRoot = themeCoreRoot || findPackageInNodeModules('nativescript-theme-core', projectRoot);
-						if (!pkgRoot) return id;
-						const rel = id.substring('nativescript-theme-core/'.length);
-						const target = path.join(pkgRoot, rel);
-						if (/^css\/.+\.css$/.test(rel)) {
-							const platformExt = platform === 'android' ? '.android.css' : '.ios.css';
-							const base = target.replace(/\.css$/, '');
-							const alt = base + platformExt;
-							if (existsSync(alt)) return alt;
-						}
-						return target;
 					}
 					return id;
 				},
