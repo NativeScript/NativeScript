@@ -46,7 +46,6 @@
 		"@prettier/plugin-xml": "^3.4.1",
 		"@rollup/plugin-alias": "^6.0.0",
 		"@rollup/plugin-commonjs": "^29.0.0",
-		"@rollup/plugin-replace": "^6.0.3",
 		"@swc-node/register": "1.11.1",
 		"@swc/core": "1.15.8",
 		"@swc/helpers": "0.5.19",

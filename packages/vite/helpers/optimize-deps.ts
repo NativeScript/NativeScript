@@ -33,7 +33,9 @@ export function getNsOptimizeDepsExclude(coreDir: string | undefined): readonly 
  * resolves like any other `require()`: bundled, or an ESM import of an
  * excluded package (see {@link optimizeDepsEsmRequirePlugin}). A call with a
  * non-literal argument still compiles to Rolldown's `__require`, which falls
- * back to the runtime's global `require`.
+ * back to the runtime's global `require`. The optimizer ignores the config's
+ * `define` and takes `process.env.NODE_ENV` from the host's environment, so
+ * the mode's value is set here too.
  */
 export function getOptimizeDepsDefine(nodeEnv: 'development' | 'production'): Record<string, string> {
 	return {

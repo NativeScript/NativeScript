@@ -3,7 +3,6 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import replace from '@rollup/plugin-replace';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 // Plain JavaScript apps load this file without `typescript` installed: never import
 // it here or in anything this file pulls in; go through helpers/typescript.ts.
@@ -261,7 +260,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 				extensions: platformExtensions as any,
 			},
 			transform: {
-				define: getOptimizeDepsDefine(debug ? 'development' : 'production'),
+				define: getOptimizeDepsDefine(targetMode),
 			},
 			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), nativescriptBuiltinModules(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
@@ -293,12 +292,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			createEnsureHoistedThemeLinkPlugin(THEME_CORE_ROOT, projectRoot, platform),
 			...createNativeClassTransformerPlugin(),
 			createThemeCoreCssFallbackPlugin(THEME_CORE_ROOT, projectRoot, platform),
-			// Ensure Rollup phase replaces in node_modules too
-			// Important for various vendor handling
-			replace({
-				'process.env.NODE_ENV': JSON.stringify(debug ? 'development' : 'production'),
-				preventAssignment: true,
-			}),
 			// Ensure explicit keep markers are honored
 			preserveImportsPlugin(),
 			// HMR plugins (source streaming replaces prior exploded source plugin when enabled)
