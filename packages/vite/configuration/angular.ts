@@ -353,7 +353,6 @@ export const angularConfig = ({
 		for (const output of outputConfigs) {
 			// Angular non-HMR reloads are more reliable when rebuilds keep a single boot bundle.
 			// This avoids watch-time chunk alias/name drift that can leave the native app reloading into stale split points.
-			delete output.manualChunks;
 			delete output.chunkFileNames;
 			output.codeSplitting = false;
 		}

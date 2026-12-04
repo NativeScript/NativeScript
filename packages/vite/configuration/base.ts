@@ -491,36 +491,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					sourcemapBaseUrl: pathToFileURL(path.resolve(projectRoot, distOutputFolder)).toString() + '/',
 					chunkFileNames,
 					assetFileNames: 'assets/[name][extname]',
-					// Create single vendor chunk for most third-party modules.
-					// Keep critical NativeScript core bootstrap/lifecycle modules in the main bundle
-					// so they evaluate AFTER bundle-entry-points initialize Application.
-					manualChunks(id) {
-						// Under HMR the app graph is served by the dev server; bundle.mjs
-						// carries only the boot code, so it gets no vendor split.
-						if (hmrActive) {
-							return undefined;
-						}
-						if (id.includes('node_modules')) {
-							// Keep Angular, NativeScript core, and Angular ecosystem packages
-							// (ngrx, etc.) in the main bundle. These contain ɵɵngDeclare*
-							// partial declarations that must be linked by the Angular linker.
-							// Splitting them into a separate vendor chunk can cause the linker
-							// to miss them during watch-mode rebuilds.
-							if (id.includes('@angular/') || id.includes('@nativescript/angular') || id.includes('@nativescript/core')) {
-								return undefined; // Keep in main bundle
-							}
-							if (id.includes('@ngrx/')) {
-								return undefined; // Keep in main bundle — has ɵɵngDeclare* partials
-							}
-							// Zone.js and NativeScript zone patches must stay in the main bundle
-							// because they depend on @nativescript/core/globals polyfills (XMLHttpRequest, etc.)
-							// which are only available after the main entry imports them.
-							if (id.includes('zone.js') || id.includes('@nativescript/zone-js')) {
-								return undefined;
-							}
-							return 'vendor';
-						}
-					},
 				},
 				// When HMR is active, prevent Vite's build watcher from reacting to source folder changes.
 				// The device takes updates from the dev server instead.

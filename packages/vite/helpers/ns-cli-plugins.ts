@@ -39,7 +39,7 @@ export interface CliBuildMessage {
 export function cliBuildMessage(files: string[], buildType: CliBuildMessage['buildType'], removedFiles?: string[]): CliBuildMessage {
 	return {
 		emittedFiles: files,
-		chunkFiles: files.filter((f) => f.includes('chunk') || f.includes('vendor')),
+		chunkFiles: files.filter((f) => f.includes('chunk')),
 		hash: Date.now().toString(),
 		isHMR: false,
 		buildType,

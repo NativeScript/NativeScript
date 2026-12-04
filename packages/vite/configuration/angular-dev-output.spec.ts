@@ -13,7 +13,6 @@ vi.mock('./base.js', () => ({
 		build: {
 			rolldownOptions: {
 				output: {
-					manualChunks: () => 'vendor',
 					chunkFileNames: '[name]-[hash].mjs',
 				},
 			},
@@ -46,7 +45,6 @@ describe('angularConfig non-HMR development output', () => {
 		const output = (config.build as any).rolldownOptions.output;
 
 		expect(output.codeSplitting).toBe(false);
-		expect('manualChunks' in output).toBe(false);
 		expect('chunkFileNames' in output).toBe(false);
 	});
 
@@ -58,7 +56,7 @@ describe('angularConfig non-HMR development output', () => {
 			const output = (config.build as any).rolldownOptions.output;
 
 			expect(output.codeSplitting).toBeUndefined();
-			expect(typeof output.manualChunks).toBe('function');
+			expect(output.chunkFileNames).toBe('[name]-[hash].mjs');
 		} finally {
 			vi.unstubAllEnvs();
 		}
@@ -69,7 +67,6 @@ describe('angularConfig non-HMR development output', () => {
 		const output = (config.build as any).rolldownOptions.output;
 
 		expect(output.codeSplitting).toBeUndefined();
-		expect(typeof output.manualChunks).toBe('function');
 		expect(output.chunkFileNames).toBe('[name]-[hash].mjs');
 	});
 });
