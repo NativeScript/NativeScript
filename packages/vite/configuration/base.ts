@@ -32,7 +32,7 @@ import { packagePlatformResolverPlugin } from '../helpers/package-platform-alias
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
 import { createNativeClassTransformerPlugin } from '../helpers/nativeclass-transformer-plugin.js';
-import { getThemeCoreGenericAliases, createEnsureHoistedThemeLinkPlugin, createThemeCoreCssFallbackPlugin } from '../helpers/theme-core-plugins.js';
+import { getThemeCoreGenericAliases } from '../helpers/theme-core-plugins.js';
 import { createPostCssConfig } from '../helpers/postcss-platform-config.js';
 import { getProjectAppPath, getProjectAppRelativePath } from '../helpers/utils.js';
 import { appComponentsPlugin } from '../helpers/app-components.js';
@@ -146,8 +146,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		return exts;
 	})();
 
-	// Dynamic aliases for nativescript-theme-core generic theme filenames
-	// TODO: move to per-project basis based on usage
 	const themeGenericAliases = getThemeCoreGenericAliases(THEME_CORE_ROOT, platform);
 
 	const resolveConfig = {
@@ -172,8 +170,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 				// Keep capture group to preserve deep paths
 				replacement: `${NS_CORE_ROOT}/$1`,
 			},
-			// Resolve hoisted nativescript-theme-core if present at workspace root
-			// Support both exact package and deep paths like nativescript-theme-core/css/core.light.css
+			// nativescript-theme-core 1.x ships only platform files for its generic
+			// stylesheets (core.light.css -> core.light.ios.css), so these precede the
+			// package's catch-all alias.
+			...themeGenericAliases,
 			...(THEME_CORE_ROOT
 				? [
 						{ find: /^nativescript-theme-core$/, replacement: THEME_CORE_ROOT },
@@ -187,9 +187,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			},
 			// Ensure set-value resolves to an absolute shim to avoid alias warnings and duplication
 			{ find: /^set-value$/, replacement: resolveRelativeToImportMeta(import.meta.url, '../shims/set-value.js') },
-			// nativescript-theme-core root + deep paths (hoisted resolution)
-			// Generic theme css -> platform specific variant
-			...themeGenericAliases,
 			...aliasCssTree,
 			// 1) Catch exactly `~/package.json` → virtual module (MUST be first!)
 			{ find: /^~\/package\.json$/, replacement: '~/package.json' },
@@ -288,10 +285,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// Apply any dependency-provided `nativescript.vite.mjs` configs.
 			...externalConfigsPlugin(),
 			createPlatformCssPlugin(platform),
-			// TODO: move to per-project basis based on usage
-			createEnsureHoistedThemeLinkPlugin(THEME_CORE_ROOT, projectRoot, platform),
 			...createNativeClassTransformerPlugin(),
-			createThemeCoreCssFallbackPlugin(THEME_CORE_ROOT, projectRoot, platform),
 			// Ensure explicit keep markers are honored
 			preserveImportsPlugin(),
 			// HMR plugins (source streaming replaces prior exploded source plugin when enabled)
@@ -341,8 +335,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		css: {
 			postcss: createPostCssConfig({
 				platform,
-				projectRoot,
-				themeCoreRoot: THEME_CORE_ROOT,
 				postcssImport,
 			}),
 		},
