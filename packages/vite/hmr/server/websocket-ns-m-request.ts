@@ -284,6 +284,23 @@ export async function resolveNsMTransformedModule(options: ResolveNsMTransformed
 		}
 	}
 
+	// An extensionless spec for a file outside the Vite root (e.g. a shared
+	// workspace module re-imported by HMR) only resolves once the
+	// extension/platform variants are anchored under the roots as well.
+	for (const candidate of context.candidates) {
+		if (candidate === spec) {
+			continue;
+		}
+		const candidateFsId = resolveFsAnchoredSpec(candidate, serverRoot, workspaceRoot);
+		if (!candidateFsId || candidateFsId === fsId) {
+			continue;
+		}
+		transformed = await tryTransformRequest(transformRequest, candidateFsId, timeoutMs);
+		if (transformed?.code) {
+			return { transformed, resolvedCandidate: candidateFsId };
+		}
+	}
+
 	for (const candidate of transformCandidates) {
 		const importHintCandidate = `${candidate}${candidate.includes('?') ? '&' : '?'}import`;
 		transformed = await tryTransformRequest(transformRequest, importHintCandidate, timeoutMs);
