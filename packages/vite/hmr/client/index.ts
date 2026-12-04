@@ -30,11 +30,14 @@ export interface NsHmrStartOptions {
 	wsProtocol: string;
 	/** Session entry; a `js-update` of it is a soft reboot. */
 	entryUrl: string;
-	/** Dev-server origin. A module's device URL is this origin followed by its Vite URL. */
+	/** The dev server origin the device booted from. A module's device URL is this origin followed by its Vite URL. */
 	origin: string;
 	/** Vite's project root; error locations under it are shown root-relative. */
 	root?: string;
 }
+
+/** The start options the device builds from the dev server it booted from; the dev client bootstrap adds the rest. */
+export type NsDevClientStartOptions = Omit<NsHmrStartOptions, 'root'>;
 
 export interface NsHmrRuntimeDeps {
 	client?: HMRClient;

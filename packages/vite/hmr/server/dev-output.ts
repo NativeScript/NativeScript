@@ -8,7 +8,6 @@ import { nsConfigToJson } from '../../helpers/utils.js';
 import { getApplicationAppComponent } from '../../helpers/app-components.js';
 import { WARM_WAIT_CAP_MS } from './dev-boot-routes.js';
 import { buildDevApplication, createDevApplicationChunk, type DevApplicationChunk } from './dev-application-build.js';
-import { getServerOrigin } from './server-origin.js';
 import { requestAppRestart } from './app-restart.js';
 
 /** Set to `1` by the NativeScript CLI on a `vite serve` it runs without a `vite build --watch`. */
@@ -261,7 +260,7 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 		...options,
 		root: server.config.root,
 		files: () => ({
-			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(getServerOrigin(server), server.config.webSocketToken, !!options.verbose)),
+			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(!!options.verbose)),
 			'package.json': JSON.stringify(nsConfigToJson(), null, 2),
 			...application?.files(),
 		}),

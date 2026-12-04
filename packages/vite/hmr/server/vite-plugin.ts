@@ -3,14 +3,10 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'path';
 import { NS_DEFAULT_DEV_FEATURE_FLAGS, NS_DEFAULT_HOST_MODULES, VITE_HMR_WS_PROTOCOL, type NsDevPlatform, type NsDevSessionDescriptor } from '../shared/runtime/browser-runtime-contract.js';
-import type { NsHmrStartOptions } from '../client/index.js';
 import { deviceUrlForGraphUrl, viteUrlForFile } from './vite-url.js';
 import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from './dev-routes.js';
 import { registerDevBootRoutes } from './dev-boot-routes.js';
 import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
-import { getServerOrigin } from './server-origin.js';
-import { devWsTokenFile, publishDevWsToken } from '../../helpers/dev-ws-token.js';
-import { devServerAddressOf } from '../../helpers/ns-cli-plugins.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
 import { startDevOutput, type DevOutputOptions } from './dev-output.js';
 import { fileURLToPath } from 'node:url';
@@ -68,28 +64,26 @@ export function resolveProjectMainEntryPath(projectRoot: string) {
 
 type WsOptionsLike = { path?: string; port?: number; clientPort?: number };
 
-export type ViteHmrWsConfig = Pick<ResolvedConfig, 'base' | 'webSocketToken'> & { server: Pick<ResolvedConfig['server'], 'port' | 'hmr'> & { ws?: unknown } };
+export type ViteHmrWsConfig = Pick<ResolvedConfig, 'base'> & { server: Pick<ResolvedConfig['server'], 'port' | 'hmr'> & { ws?: unknown } };
+
+export interface ViteHmrWsEndpoint {
+	wsPath: string;
+	wsPort?: number;
+}
 
 /**
- * Vite's HMR WebSocket URL for the device: `base` + the ws path, on the ws
- * port when it differs from the server's, with the token Vite checks whenever
- * the upgrade carries an `Origin` header (the Android socket sends one).
- * Vite 8.0 reads these options from `server.hmr`; later 8.x releases from
- * `server.ws`.
+ * Where Vite's HMR WebSocket listens: `base` + the ws path, and the ws port
+ * when it differs from the server's. The device adds its own origin and the
+ * token. Vite 8.0 reads these options from `server.hmr`; later 8.x releases
+ * from `server.ws`.
  */
-export function resolveViteHmrWsUrl(origin: string, config: ViteHmrWsConfig): string {
+export function resolveViteHmrWsEndpoint(config: ViteHmrWsConfig): ViteHmrWsEndpoint {
 	const isObject = (value: unknown): value is WsOptionsLike => !!value && typeof value === 'object';
 	const server = config.server;
 	const wsOptions = isObject(server.ws) ? server.ws : isObject(server.hmr) ? server.hmr : undefined;
-	const url = new URL(origin);
-	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	const wsPort = wsOptions?.clientPort || wsOptions?.port;
-	if (wsPort && wsPort !== server.port) {
-		url.port = String(wsPort);
-	}
-	url.pathname = path.posix.join(config.base || '/', wsOptions?.path || '');
-	url.search = config.webSocketToken ? `?token=${encodeURIComponent(config.webSocketToken)}` : '';
-	return url.toString();
+	const wsPath = path.posix.join(config.base || '/', wsOptions?.path || '');
+	return wsPort && wsPort !== server.port ? { wsPath, wsPort } : { wsPath };
 }
 
 export { NS_DEV_SESSION_PATH };
@@ -99,19 +93,15 @@ const NS_DEV_CLIENT_RESOLVED = '\0' + NS_DEV_CLIENT_ID;
 /** The root-relative URL the device requests the dev client bootstrap under. */
 export const NS_DEV_CLIENT_DEVICE_PATH = deviceUrlForGraphUrl(NS_DEV_CLIENT_RESOLVED);
 
-export function createNsDevSessionDescriptor(options: { projectRoot: string; origin: string; wsUrl: string; platform: NsDevPlatform; sessionId: string; mainEntryPathname?: string }): NsDevSessionDescriptor {
-	const origin = options.origin.replace(/\/$/, '');
-	const entryPathname = options.mainEntryPathname || resolveProjectMainEntryPath(options.projectRoot);
-
+export function createNsDevSessionDescriptor(options: { projectRoot: string; ws: ViteHmrWsEndpoint; platform: NsDevPlatform; sessionId: string; mainEntryPathname?: string }): NsDevSessionDescriptor {
 	return {
 		sessionId: options.sessionId,
-		origin,
-		entryUrl: `${origin}${entryPathname}`,
-		clientUrl: `${origin}${NS_DEV_CLIENT_DEVICE_PATH}`,
-		wsUrl: options.wsUrl,
+		entryPath: options.mainEntryPathname || resolveProjectMainEntryPath(options.projectRoot),
+		clientPath: NS_DEV_CLIENT_DEVICE_PATH,
+		...options.ws,
 		wsProtocol: VITE_HMR_WS_PROTOCOL,
 		platform: options.platform,
-		runtimeConfigUrl: `${origin}${IMPORT_MAP_PATH}`,
+		runtimeConfigPath: IMPORT_MAP_PATH,
 		hostModules: [...NS_DEFAULT_HOST_MODULES],
 		features: { ...NS_DEFAULT_DEV_FEATURE_FLAGS },
 	};
@@ -120,26 +110,30 @@ export function createNsDevSessionDescriptor(options: { projectRoot: string; ori
 /**
  * The dev client bootstrap, served through Vite's transform like any module
  * so import analysis writes the URL of everything it imports. The session
- * bootstrap imports it before the app entry; it starts the HMR client once
- * the app has launched.
+ * bootstrap imports it before the app entry and calls its `startDevClient`
+ * with what it knows of the dev server (`DevClientModule` in
+ * `session-bootstrap.ts`); the HMR client starts once the app has launched.
  */
-export function createNsDevClientModuleCode(start: NsHmrStartOptions): string {
+export function createNsDevClientModuleCode(server: { root?: string }): string {
 	return `import { nsDev } from '@nativescript/vite/hmr/shared/runtime/dev-globals.js';
 
-const startOptions = ${JSON.stringify(start)};
+const serverOptions = ${JSON.stringify(server)};
 
-// The HMR socket opens only once the app has booted: socket traffic racing
-// the boot-time module fetches has crashed the native runtime.
-function startHmrClientAfterBoot() {
-	if (!nsDev().bootComplete) {
-		setTimeout(startHmrClientAfterBoot, 100);
-		return;
+export function startDevClient(deviceOptions) {
+	const startOptions = { ...serverOptions, ...deviceOptions };
+	// The HMR socket opens only once the app has booted: socket traffic racing
+	// the boot-time module fetches has crashed the native runtime.
+	function startHmrClientAfterBoot() {
+		if (!nsDev().bootComplete) {
+			setTimeout(startHmrClientAfterBoot, 100);
+			return;
+		}
+		import('@nativescript/vite/hmr/client/index.js')
+			.then((mod) => mod.start(startOptions))
+			.catch((error) => console.error('[ns-dev-client] failed to start the HMR client', error));
 	}
-	import('@nativescript/vite/hmr/client/index.js')
-		.then((mod) => mod.start(startOptions))
-		.catch((error) => console.error('[ns-dev-client] failed to start the HMR client', error));
+	startHmrClientAfterBoot();
 }
-startHmrClientAfterBoot();
 `;
 }
 
@@ -154,20 +148,21 @@ function sendCorsPreflight(req: import('node:http').IncomingMessage, res: import
 	return false;
 }
 
-// The device keeps the `wsUrl` (and its `?token=`) it booted with, while
-// `server.restart()` resolves a new config with a new random token. This
-// module stays loaded across restarts, so it pins one token per process.
+/** The dev server's WebSocket token, chosen by the NativeScript CLI, which hands it to each device in its `dev-server.json`. */
+export const HMR_TOKEN_ENV = 'NS_HMR_TOKEN';
+
+// The device keeps the token it booted with, while `server.restart()`
+// resolves a new config with a new random token. This module stays loaded
+// across restarts, so it pins one token per process.
 let processWebSocketToken: string | undefined;
 
 /**
- * Gives every config resolved in this process the first one's
- * `webSocketToken`, and `publish`es it for the HMR build, which bakes it into
- * `bundle.mjs` (when this server doesn't write `bundle.mjs` itself).
+ * Gives every config resolved in this process the same `webSocketToken`:
+ * {@link HMR_TOKEN_ENV} when set, else the first config's.
  */
-export function pinWebSocketToken(config: { webSocketToken: string }, publish: (token: string) => void): void {
-	processWebSocketToken ??= config.webSocketToken;
+export function pinWebSocketToken(config: { webSocketToken: string }, env: NodeJS.ProcessEnv = process.env): void {
+	processWebSocketToken ??= env[HMR_TOKEN_ENV] || config.webSocketToken;
 	config.webSocketToken = processWebSocketToken;
-	publish(processWebSocketToken);
 }
 
 const THIN_VITE_CLIENT_FILE = runtimeFile('../client/thin-vite-client.js');
@@ -279,30 +274,14 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		load(id) {
 			if (id !== NS_DEV_CLIENT_RESOLVED || !devServer) return null;
-			// Every value here is fixed for the process (origin, pinned token,
-			// root), so Vite's cached transform of this module stays valid.
-			const origin = getServerOrigin(devServer);
-			const session = createNsDevSessionDescriptor({
-				projectRoot: devServer.config.root,
-				origin,
-				wsUrl: resolveViteHmrWsUrl(origin, devServer.config),
-				platform: opts.platform,
-				sessionId,
-			});
-			return createNsDevClientModuleCode({
-				wsUrl: session.wsUrl,
-				wsProtocol: session.wsProtocol,
-				entryUrl: session.entryUrl,
-				origin: session.origin,
-				root: devServer.config.root,
-			});
+			return createNsDevClientModuleCode({ root: devServer.config.root });
 		},
 		configResolved(c) {
 			config = c;
 			if (c.command === 'serve') {
 				// Vite checks upgrades against `config.webSocketToken` of the config
 				// it hands to `configResolved`, so pinning it here is what it uses.
-				pinWebSocketToken(c as { webSocketToken: string }, opts.devOutput ? () => {} : (token) => publishDevWsToken(devWsTokenFile(c.root, devServerAddressOf(c.server).port), token));
+				pinWebSocketToken(c as { webSocketToken: string });
 				allowServedDirs(c, [nsVitePackageDir()]);
 				// Vite freezes a copy of `allowedHosts` when it creates the server.
 				allowDeviceHost(c);
@@ -310,9 +289,6 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		configureServer(server) {
 			devServer = server;
-			// One origin for every URL handed to the device: the one bundle.mjs
-			// was built with, never the request's Host header.
-			const getOrigin = () => getServerOrigin(server);
 			// The core directory comes from the client resolver, which may only
 			// run once the server has started; the first device request waits for it.
 			let coreAllowed: Promise<void> | undefined;
@@ -327,11 +303,9 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 					if (url.pathname !== NS_DEV_SESSION_PATH) return next();
 					if (sendCorsPreflight(req, res)) return;
 
-					const origin = getOrigin();
 					const descriptor = createNsDevSessionDescriptor({
 						projectRoot: config?.root || process.cwd(),
-						origin,
-						wsUrl: resolveViteHmrWsUrl(origin, server.config),
+						ws: resolveViteHmrWsEndpoint(server.config),
 						platform: opts.platform,
 						sessionId,
 					});

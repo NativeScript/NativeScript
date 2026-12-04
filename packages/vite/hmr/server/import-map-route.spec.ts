@@ -13,15 +13,6 @@ vi.mock('node:fs', async (importOriginal) => ({
 	},
 }));
 
-// The route derives the origin from the trusted, https-aware
-// `getServerOrigin(server)` (NOT the client-supplied `Host` header). Mock it to
-// a deterministic value so we can assert the route uses it verbatim.
-const TRUSTED_ORIGIN = 'http://trusted-host:5173';
-const mockGetServerOrigin = vi.fn(() => TRUSTED_ORIGIN);
-vi.mock('./server-origin.js', () => ({
-	getServerOrigin: (...args: unknown[]) => mockGetServerOrigin(...(args as [])),
-}));
-
 import { buildImportMap, IMPORT_MAP_PATH, nsImportMapPlugin, registerImportMapRoute, wouldDiscover, type RegisterImportMapRouteOptions } from './import-map-route.js';
 
 type FakeRes = {
@@ -76,8 +67,6 @@ describe('registerImportMapRoute', () => {
 			volatilePatterns: ['/@ng/component'],
 			canonicalization: { preserveQueryFor: [] },
 		});
-		mockGetServerOrigin.mockClear();
-		mockGetServerOrigin.mockReturnValue(TRUSTED_ORIGIN);
 	});
 
 	it('registers exactly one middleware', () => {
@@ -118,27 +107,18 @@ describe('registerImportMapRoute', () => {
 		expect(String(res.headers['Content-Type'])).toContain('application/javascript');
 		expect(mockBuildRuntimeConfig).toHaveBeenCalledTimes(1);
 		const parsed = moduleDefault(res.body);
-		expect(parsed.importMap).toEqual({ imports: { '@nativescript/core': `${TRUSTED_ORIGIN}/node_modules/@nativescript/core/index.js` } });
+		expect(parsed.importMap).toEqual({ imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } });
 		expect(parsed.volatilePatterns).toEqual(['/@ng/component']);
 		expect(parsed.canonicalization).toEqual({ preserveQueryFor: [] });
 	});
 
-	it('uses the trusted server origin and IGNORES the client Host header', async () => {
-		// Security: a spoofed Host header must NOT change the origin baked into
-		// device module URLs. The origin comes from the
-		// trusted getServerOrigin(server) resolver, called with the server.
-		const { handler, server } = mount();
-		const res = makeRes();
-		await handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: { host: 'attacker.example:9000' } }, res, vi.fn());
-		expect(mockGetServerOrigin).toHaveBeenCalledWith(server);
-		expect(mockBuildRuntimeConfig).toHaveBeenCalledWith(expect.objectContaining({ origin: TRUSTED_ORIGIN }));
-	});
-
-	it('uses the trusted origin even when the Host header is absent', async () => {
+	it('names no origin: neither its own nor the Host header', async () => {
 		const { handler } = mount();
 		const res = makeRes();
-		await handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: {} }, res, vi.fn());
-		expect(mockBuildRuntimeConfig).toHaveBeenCalledWith(expect.objectContaining({ origin: TRUSTED_ORIGIN }));
+		await handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: { host: 'attacker.example:9000' } }, res, vi.fn());
+		expect(res.body).not.toMatch(/https?:\/\//);
+		expect(res.body).not.toContain('attacker.example');
+		expect(mockBuildRuntimeConfig).toHaveBeenCalledWith(expect.not.objectContaining({ origin: expect.anything() }));
 	});
 
 	it('forwards the injected strategy (and its flavor), defaulting to typescript when none', async () => {
@@ -160,7 +140,7 @@ describe('registerImportMapRoute', () => {
 		for (let i = 0; i < 2; i++) {
 			const res = makeRes();
 			await handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: {} }, res, vi.fn());
-			expect(moduleDefault(res.body).importMap).toEqual({ imports: { '@nativescript/core': `${TRUSTED_ORIGIN}/node_modules/@nativescript/core/index.js` } });
+			expect(moduleDefault(res.body).importMap).toEqual({ imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } });
 		}
 		expect(mockBuildRuntimeConfig).toHaveBeenCalledWith(expect.objectContaining({ projectRoot: '/app' }));
 		expect(server.environments.client.pluginContainer.resolveId).toHaveBeenCalledTimes(4);
@@ -191,12 +171,12 @@ describe('nsImportMapPlugin', () => {
 });
 
 describe('buildImportMap', () => {
-	it("maps each bare specifier to its resolved file's Vite URL on the origin, /@fs outside the root", async () => {
+	it("maps each bare specifier to its resolved file's root-relative Vite URL, /@fs outside the root", async () => {
 		const ids: Record<string, string> = { '@nativescript/core': '/app/node_modules/@nativescript/core/index.js', linked: '/repo/packages/linked/index.js' };
 		const server = { config: { root: '/app' }, environments: { client: { pluginContainer: { resolveId: async (spec: string) => (ids[spec] ? { id: ids[spec] } : null) } } } } as any;
-		expect(await buildImportMap(server, ['@nativescript/core', 'linked', 'missing', 'pkg/'], `${TRUSTED_ORIGIN}/`)).toEqual({
-			'@nativescript/core': `${TRUSTED_ORIGIN}/node_modules/@nativescript/core/index.js`,
-			linked: `${TRUSTED_ORIGIN}/@fs/repo/packages/linked/index.js`,
+		expect(await buildImportMap(server, ['@nativescript/core', 'linked', 'missing', 'pkg/'])).toEqual({
+			'@nativescript/core': `/node_modules/@nativescript/core/index.js`,
+			linked: `/@fs/repo/packages/linked/index.js`,
 		});
 	});
 
@@ -207,9 +187,9 @@ describe('buildImportMap', () => {
 		};
 		const isOptimizedDepFile = vi.fn((file: string) => file.includes('/.vite/deps/'));
 		const server = { config: { root: '/app' }, environments: { client: { depsOptimizer: { isOptimizedDepFile, options: { noDiscovery: true } }, pluginContainer: { resolveId: async (spec: string) => ({ id: ids[spec] }) } } } } as any;
-		expect(await buildImportMap(server, ['excluded', 'optimized'], TRUSTED_ORIGIN)).toEqual({
-			excluded: `${TRUSTED_ORIGIN}/node_modules/excluded/index.js?v=meta1234`,
-			optimized: `${TRUSTED_ORIGIN}/node_modules/.vite/deps/optimized.js?v=dep5678`,
+		expect(await buildImportMap(server, ['excluded', 'optimized'])).toEqual({
+			excluded: `/node_modules/excluded/index.js?v=meta1234`,
+			optimized: `/node_modules/.vite/deps/optimized.js?v=dep5678`,
 		});
 	});
 
@@ -218,7 +198,7 @@ describe('buildImportMap', () => {
 			config: { root: '/app' },
 			environments: { client: { depsOptimizer: { isOptimizedDepFile: () => true, options: { noDiscovery: true } }, pluginContainer: { resolveId: async () => ({ id: '/app/node_modules/.vite/deps/fresh.js?v=abcd' }) } } },
 		} as any;
-		expect(await buildImportMap(server, ['fresh'], TRUSTED_ORIGIN)).toEqual({ fresh: `${TRUSTED_ORIGIN}/node_modules/.vite/deps/fresh.js?v=abcd` });
+		expect(await buildImportMap(server, ['fresh'])).toEqual({ fresh: `/node_modules/.vite/deps/fresh.js?v=abcd` });
 	});
 
 	it('gives no entry to an external, unresolvable or throwing specifier', async () => {
@@ -227,19 +207,19 @@ describe('buildImportMap', () => {
 			return spec === 'ext' ? { id: 'ext', external: true } : null;
 		};
 		const server = { config: { root: '/app' }, environments: { client: { pluginContainer: { resolveId } } } } as any;
-		expect(await buildImportMap(server, ['ext', 'missing', 'boom'], TRUSTED_ORIGIN)).toEqual({});
+		expect(await buildImportMap(server, ['ext', 'missing', 'boom'])).toEqual({});
 	});
 
 	it('leaves out a specifier that resolves to a directory', async () => {
 		const server = { config: { root: '/app' }, environments: { client: { pluginContainer: { resolveId: async () => ({ id: '/repo/node_modules/css-only' }) } } } } as any;
-		expect(await buildImportMap(server, ['css-only'], TRUSTED_ORIGIN)).toEqual({});
+		expect(await buildImportMap(server, ['css-only'])).toEqual({});
 	});
 
 	it('lets Vite serve every mapped file outside fs.allow, as it does files its import analysis resolved', async () => {
 		const ids: Record<string, string> = { hoisted: '/repo/node_modules/hoisted/index.js', 'css-only': '/repo/node_modules/css-only' };
 		const safeModulePaths = new Set<string>();
 		const server = { config: { root: '/app', safeModulePaths }, environments: { client: { pluginContainer: { resolveId: async (spec: string) => ({ id: ids[spec] }) } } } } as any;
-		await buildImportMap(server, ['hoisted', 'css-only'], TRUSTED_ORIGIN);
+		await buildImportMap(server, ['hoisted', 'css-only']);
 		expect([...safeModulePaths]).toEqual(['/repo/node_modules/hoisted/index.js']);
 	});
 
@@ -247,7 +227,7 @@ describe('buildImportMap', () => {
 		const resolveId = vi.fn(async (spec: string, _importer: string, options?: { scan?: boolean }) => ({ id: `/app/node_modules/${spec}/index.js${options?.scan ? '' : '?v=abcd'}` }));
 		const depsOptimizer = { options: { exclude: ['excluded'] }, metadata: { optimized: {}, discovered: {}, chunks: {} }, isOptimizedDepFile: () => false };
 		const server = { config: { root: '/app' }, environments: { client: { depsOptimizer, pluginContainer: { resolveId } } } } as any;
-		expect(await buildImportMap(server, ['excluded', 'unscanned'], TRUSTED_ORIGIN)).toEqual({ excluded: `${TRUSTED_ORIGIN}/node_modules/excluded/index.js?v=abcd` });
+		expect(await buildImportMap(server, ['excluded', 'unscanned'])).toEqual({ excluded: `/node_modules/excluded/index.js?v=abcd` });
 		expect(resolveId.mock.calls.filter(([spec, , options]) => spec === 'unscanned' && !options?.scan)).toEqual([]);
 	});
 });

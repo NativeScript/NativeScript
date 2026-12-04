@@ -87,6 +87,11 @@
 			"ios",
 			"visionos",
 			"android"
+		],
+		"devServerFile": [
+			"ios",
+			"visionos",
+			"android"
 		]
 	},
 	"keywords": [

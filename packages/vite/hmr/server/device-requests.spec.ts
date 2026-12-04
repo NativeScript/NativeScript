@@ -5,10 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-
-const ORIGIN = 'http://192.168.1.2:5173';
-vi.mock('./server-origin.js', () => ({ getServerOrigin: () => ORIGIN }));
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { nativescriptBuiltinModules } from '../../helpers/builtin-modules.js';
 import { getServedModules } from './served-modules.js';
@@ -129,7 +126,7 @@ describe('device requests on a real Vite server', () => {
 
 	it('serves the dev client bootstrap through Vite, every import written by import analysis', async () => {
 		const session = JSON.parse(/^export default ([\s\S]*);\n$/.exec((await get('/__ns_dev__/session.mjs')).body)![1]);
-		expect(session.clientUrl).toBe(`${ORIGIN}${NS_DEV_CLIENT_DEVICE_PATH}`);
+		expect(session.clientPath).toBe(NS_DEV_CLIENT_DEVICE_PATH);
 
 		const { status, type, body } = await get(NS_DEV_CLIENT_DEVICE_PATH);
 		expect(status).toBe(200);
@@ -137,8 +134,18 @@ describe('device requests on a real Vite server', () => {
 		expect(body).toContain(`from "/@fs${packageDir}/hmr/shared/runtime/dev-globals.ts"`);
 		expect(body).toContain(`import("/@fs${packageDir}/hmr/client/index.ts")`);
 		expect(body).not.toMatch(/["']@nativescript\//);
-		const start = JSON.parse(body.match(/const startOptions = (.*);/)![1]);
-		expect(start).toEqual({ wsUrl: session.wsUrl, wsProtocol: 'vite-hmr', entryUrl: `${ORIGIN}/src/main.js`, origin: ORIGIN, root });
+		expect(body).toContain('export function startDevClient(');
+		expect(JSON.parse(body.match(/const serverOptions = (.*);/)![1])).toEqual({ root });
+	});
+
+	it('serves the session and the dev client without an origin or the token', async () => {
+		const session = (await get('/__ns_dev__/session.mjs')).body;
+		const client = (await get(NS_DEV_CLIENT_DEVICE_PATH)).body;
+		for (const body of [session, client]) {
+			expect(body).not.toMatch(/(?:https?|wss?):\/\//);
+			expect(body).not.toContain('token');
+			expect(body).not.toContain(server.config.webSocketToken);
+		}
 	});
 
 	function headers(url: string, extra: Record<string, string> = {}): Promise<{ status: number; headers: http.IncomingHttpHeaders }> {

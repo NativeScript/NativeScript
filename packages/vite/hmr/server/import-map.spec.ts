@@ -21,7 +21,7 @@ function setAppPackageJson(pkg: Record<string, unknown>) {
 }
 
 function collect(strategy?: FrameworkServerStrategy) {
-	return collectImportMapSpecifiers({ origin: ORIGIN, flavor: strategy?.flavor ?? 'typescript', projectRoot: APP, strategy });
+	return collectImportMapSpecifiers({ flavor: strategy?.flavor ?? 'typescript', projectRoot: APP, strategy });
 }
 
 describe('collectImportMapSpecifiers', () => {

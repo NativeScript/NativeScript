@@ -4,11 +4,18 @@ import { loadNsRuntimeDevHostApi } from './runtime-host.js';
 import { ensureHmrDevOverlayRuntimeInstalled } from './dev-overlay.js';
 import { formatBootTimeline, type BootTrace } from './boot-timeline.js';
 import { nsDev } from './dev-globals.js';
+import { devServerWsUrl, importMapOnOrigin, type DevServerLocation } from './dev-server-urls.js';
+import type { NsDevClientStartOptions } from '../../client/index.js';
 
-/** Where the dev boot module loads the session from; both are served as modules. */
-export interface DevSessionUrls {
-	sessionUrl: string;
-	importMapUrl: string;
+/** The dev server the device booted from, and where on it the session and loader config are; both are served as modules. */
+export interface DevSessionSource extends DevServerLocation {
+	sessionPath: string;
+	importMapPath: string;
+}
+
+/** What the served dev client bootstrap (`virtual:ns-dev-client`) exports. */
+export interface DevClientModule {
+	startDevClient(options: NsDevClientStartOptions): void;
 }
 
 /** Why the dev boot failed before the app entry launched the app; `bundle.mjs` shows it. */
@@ -25,7 +32,7 @@ function describeError(error: unknown) {
 	return error instanceof Error ? error.message : String(error);
 }
 
-function configureLoaderImportMap(config: NsRuntimeConfigurePayload, runtimeApi: NsRuntimeDevHostApi) {
+function configureLoaderImportMap(config: NsRuntimeConfigurePayload, origin: string, runtimeApi: NsRuntimeDevHostApi) {
 	const configureLoader = runtimeApi.configureLoader;
 	if (typeof configureLoader !== 'function') {
 		// Not verbose-gated: without the import map every bare specifier the
@@ -37,7 +44,7 @@ function configureLoaderImportMap(config: NsRuntimeConfigurePayload, runtimeApi:
 		throw new Error('Invalid NativeScript import map payload');
 	}
 	configureLoader({
-		importMap: config.importMap,
+		importMap: importMapOnOrigin(config.importMap, origin),
 		volatilePatterns: Array.isArray(config.volatilePatterns) ? config.volatilePatterns : [],
 		// The canonicalization vocabulary is server policy; runtimes that
 		// predate the field ignore it.
@@ -84,32 +91,36 @@ function completeBootOnLaunch(verbose?: boolean): () => void {
  * Resolves the failure when the boot failed before the entry called `run`,
  * so the caller can launch something that shows it.
  */
-export async function startBrowserRuntimeSession(urls: DevSessionUrls, verbose?: boolean, deps: BrowserRuntimeSessionDeps = {}): Promise<DevBootFailure | undefined> {
+export async function startBrowserRuntimeSession(source: DevSessionSource, verbose?: boolean, deps: BrowserRuntimeSessionDeps = {}): Promise<DevBootFailure | undefined> {
 	const importModule = deps.importModule ?? ((url: string) => import(/* @vite-ignore */ url));
 	ensureHmrDevOverlayRuntimeInstalled(verbose);
 	const trace: BootTrace = { t0: Date.now() };
 	stamp(verbose, 'session start');
 	let cancelBootComplete = () => {};
+	const { origin, token } = source;
 	try {
 		// Modules, not `fetch`: the local main module's settle window services
 		// module fetches but not the run loop `fetch` completes on.
-		const [sessionModule, configModule] = (await Promise.all([importModule(urls.sessionUrl), importModule(urls.importMapUrl)])) as [{ default: NsDevSessionDescriptor }, { default: NsRuntimeConfigurePayload }];
+		const [sessionModule, configModule] = (await Promise.all([importModule(origin + source.sessionPath), importModule(origin + source.importMapPath)])) as [{ default: NsDevSessionDescriptor }, { default: NsRuntimeConfigurePayload }];
 		const session = sessionModule.default;
 		assertNsDevSessionDescriptor(session);
 		trace.session = { ok: true, ms: Date.now() - trace.t0, meta: { sessionId: session.sessionId } };
 
 		const tImap = Date.now();
-		configureLoaderImportMap(configModule.default, await loadNsRuntimeDevHostApi());
+		configureLoaderImportMap(configModule.default, origin, await loadNsRuntimeDevHostApi());
 		trace.importMap = { ok: true, ms: Date.now() - tImap };
-		nsDev().httpOrigin = session.origin;
+		nsDev().httpOrigin = origin;
 		stamp(verbose, 'session ready');
 
 		const tBoot = Date.now();
+		const entryUrl = origin + session.entryPath;
 		// The dev client goes first: it schedules the HMR client for after launch.
-		await importModule(session.clientUrl);
+		const devClient = (await importModule(origin + session.clientPath)) as Partial<DevClientModule>;
+		if (typeof devClient?.startDevClient !== 'function') throw new Error(`${session.clientPath} exports no startDevClient`);
+		devClient.startDevClient({ wsUrl: devServerWsUrl(origin, session, token), wsProtocol: session.wsProtocol, entryUrl, origin });
 		cancelBootComplete = completeBootOnLaunch(verbose);
 		stamp(verbose, 'importing entry');
-		await importModule(session.entryUrl);
+		await importModule(entryUrl);
 		trace.entry = { ok: true, ms: Date.now() - tBoot };
 		stamp(verbose, 'entry evaluated');
 		return undefined;

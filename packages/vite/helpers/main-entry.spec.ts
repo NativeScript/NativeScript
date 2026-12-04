@@ -32,10 +32,11 @@ describe('strict global require flag', () => {
 });
 
 describe('dev boot module', () => {
-	it('awaits the session and exports its failure for bundle.mjs, with no placeholder', () => {
+	it('exports bootDevSession, which starts the session from the dev server bundle.mjs read, with no origin or placeholder', () => {
 		const code = generateDevBootCode({ platform: 'ios', verbose: false, flavor: 'typescript' });
-		expect(code).toContain('export const bootFailure = await startBrowserRuntimeSession({"sessionUrl":"/__ns_dev__/session.mjs","importMapUrl":"/__ns_dev__/import-map.mjs"}, __nsVerboseLog);');
-		expect(code).not.toMatch(/placeholder/i);
+		expect(code).toContain('export function bootDevSession(server) {\n\treturn startBrowserRuntimeSession({ ...server, ...{"sessionPath":"/__ns_dev__/session.mjs","importMapPath":"/__ns_dev__/import-map.mjs"} }, __nsVerboseLog);\n}\n');
+		expect(code).not.toMatch(/https?:\/\//);
+		expect(code).not.toMatch(/placeholder|token/i);
 	});
 });
 

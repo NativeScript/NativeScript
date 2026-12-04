@@ -24,8 +24,6 @@ function isDeviceImportMapPackage(name: string): boolean {
 }
 
 export interface ImportMapOptions {
-	/** Origin of the Vite dev server (e.g. "http://192.168.1.5:5173"). */
-	origin: string;
 	/** Framework flavor (vue, angular, solid, typescript) — framework identity. */
 	flavor: string;
 	/** Directory holding the app's `package.json`. */

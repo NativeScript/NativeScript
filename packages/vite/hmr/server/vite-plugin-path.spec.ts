@@ -1,51 +1,69 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('./server-origin.js', () => ({ getServerOrigin: () => 'http://192.168.1.5:5173' }));
+import { allowDeviceHost, allowServedDirs, corePackageDir, createNsDevClientModuleCode, createNsDevSessionDescriptor, nsViteClientPlugin, resolveViteHmrWsEndpoint, type ViteHmrWsConfig } from './vite-plugin.js';
 
-import { allowDeviceHost, allowServedDirs, corePackageDir, createNsDevClientModuleCode, createNsDevSessionDescriptor, nsViteClientPlugin, pinWebSocketToken, resolveViteHmrWsUrl, type ViteHmrWsConfig } from './vite-plugin.js';
-
-function wsConfig(server: Partial<ViteHmrWsConfig['server']> & { ws?: unknown }, extra: Partial<Pick<ViteHmrWsConfig, 'base' | 'webSocketToken'>> = {}): ViteHmrWsConfig {
-	return { base: '/', webSocketToken: 'tok-1', ...extra, server: { port: 5173, hmr: undefined, ...server } } as ViteHmrWsConfig;
+function wsConfig(server: Partial<ViteHmrWsConfig['server']> & { ws?: unknown }, extra: Partial<Pick<ViteHmrWsConfig, 'base'>> = {}): ViteHmrWsConfig {
+	return { base: '/', ...extra, server: { port: 5173, hmr: undefined, ...server } } as ViteHmrWsConfig;
 }
 
-describe('resolveViteHmrWsUrl', () => {
-	it('joins base and the ws path on the server origin, with the token', () => {
-		expect(resolveViteHmrWsUrl('http://192.168.1.5:5173', wsConfig({ ws: { path: '/vite-hmr' } }))).toBe('ws://192.168.1.5:5173/vite-hmr?token=tok-1');
-		expect(resolveViteHmrWsUrl('http://192.168.1.5:5173', wsConfig({ ws: { path: 'vite-hmr' } }, { base: '/app/' }))).toBe('ws://192.168.1.5:5173/app/vite-hmr?token=tok-1');
+describe('resolveViteHmrWsEndpoint', () => {
+	it('joins base and the ws path', () => {
+		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: '/vite-hmr' } }))).toEqual({ wsPath: '/vite-hmr' });
+		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: 'vite-hmr' } }, { base: '/app/' }))).toEqual({ wsPath: '/app/vite-hmr' });
+		expect(resolveViteHmrWsEndpoint(wsConfig({}))).toEqual({ wsPath: '/' });
 	});
 
 	it('reads server.hmr when server.ws is not an options object (Vite 8.0)', () => {
-		expect(resolveViteHmrWsUrl('http://10.0.2.2:5173', wsConfig({ hmr: { path: '/vite-hmr' } }))).toBe('ws://10.0.2.2:5173/vite-hmr?token=tok-1');
+		expect(resolveViteHmrWsEndpoint(wsConfig({ hmr: { path: '/vite-hmr' } }))).toEqual({ wsPath: '/vite-hmr' });
 	});
 
-	it('uses wss for an https origin and the ws port when it differs from the server port', () => {
-		expect(resolveViteHmrWsUrl('https://dev.example.com:8443', wsConfig({ port: 8443, ws: { path: '/vite-hmr', port: 24678 } }))).toBe('wss://dev.example.com:24678/vite-hmr?token=tok-1');
-		expect(resolveViteHmrWsUrl('http://127.0.0.1:5173', wsConfig({ ws: { path: '/vite-hmr', port: 5173 } }))).toBe('ws://127.0.0.1:5173/vite-hmr?token=tok-1');
-	});
-
-	it('URL-encodes the token and falls back to the base path', () => {
-		expect(resolveViteHmrWsUrl('http://127.0.0.1:5173', wsConfig({}, { webSocketToken: 'a+b/c=' }))).toBe('ws://127.0.0.1:5173/?token=a%2Bb%2Fc%3D');
+	it('names the ws port only when it differs from the server port', () => {
+		expect(resolveViteHmrWsEndpoint(wsConfig({ port: 8443, ws: { path: '/vite-hmr', port: 24678 } }))).toEqual({ wsPath: '/vite-hmr', wsPort: 24678 });
+		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: '/vite-hmr', clientPort: 24679, port: 24678 } }))).toEqual({ wsPath: '/vite-hmr', wsPort: 24679 });
+		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: '/vite-hmr', port: 5173 } }))).toEqual({ wsPath: '/vite-hmr' });
 	});
 });
 
 describe('pinWebSocketToken', () => {
-	it("keeps the process's first token for every later config, and publishes it each time", () => {
+	async function freshPin() {
+		// The pinned token is module state.
+		vi.resetModules();
+		return (await import('./vite-plugin.js')).pinWebSocketToken;
+	}
+
+	it("keeps the process's first token for every later config", async () => {
+		const pinWebSocketToken = await freshPin();
 		const first = { webSocketToken: 'first' };
 		const restarted = { webSocketToken: 'minted-on-restart' };
-		const publish = vi.fn();
-		pinWebSocketToken(first, publish);
-		pinWebSocketToken(restarted, publish);
+		pinWebSocketToken(first, {});
+		pinWebSocketToken(restarted, {});
+		expect(first.webSocketToken).toBe('first');
 		expect(restarted.webSocketToken).toBe('first');
-		expect(publish.mock.calls).toEqual([['first'], ['first']]);
+	});
+
+	it('pins the token the CLI hands in as NS_HMR_TOKEN, across restarts', async () => {
+		const pinWebSocketToken = await freshPin();
+		const first = { webSocketToken: 'random-1' };
+		const restarted = { webSocketToken: 'random-2' };
+		pinWebSocketToken(first, { NS_HMR_TOKEN: 'from-cli' });
+		pinWebSocketToken(restarted, { NS_HMR_TOKEN: 'from-cli' });
+		expect(first.webSocketToken).toBe('from-cli');
+		expect(restarted.webSocketToken).toBe('from-cli');
+	});
+
+	it('keeps the random token when NS_HMR_TOKEN is empty', async () => {
+		const pinWebSocketToken = await freshPin();
+		const config = { webSocketToken: 'random-1' };
+		pinWebSocketToken(config, { NS_HMR_TOKEN: '' });
+		expect(config.webSocketToken).toBe('random-1');
 	});
 });
 
 describe('createNsDevSessionDescriptor', () => {
-	it('builds the descriptor from the given origin and Vite HMR socket', () => {
+	it('describes the session with root-relative paths only', () => {
 		const descriptor = createNsDevSessionDescriptor({
 			projectRoot: '/Users/test/app',
-			origin: 'http://192.168.1.5:5173/',
-			wsUrl: 'ws://192.168.1.5:5173/vite-hmr?token=tok-1',
+			ws: { wsPath: '/vite-hmr' },
 			platform: 'ios',
 			sessionId: 'session-123',
 			mainEntryPathname: '/src/main.ts',
@@ -53,19 +71,22 @@ describe('createNsDevSessionDescriptor', () => {
 
 		expect(descriptor).toEqual({
 			sessionId: 'session-123',
-			origin: 'http://192.168.1.5:5173',
-			entryUrl: 'http://192.168.1.5:5173/src/main.ts',
-			clientUrl: 'http://192.168.1.5:5173/@id/__x00__virtual:ns-dev-client',
-			wsUrl: 'ws://192.168.1.5:5173/vite-hmr?token=tok-1',
+			entryPath: '/src/main.ts',
+			clientPath: '/@id/__x00__virtual:ns-dev-client',
+			wsPath: '/vite-hmr',
 			wsProtocol: 'vite-hmr',
 			platform: 'ios',
-			runtimeConfigUrl: 'http://192.168.1.5:5173/__ns_dev__/import-map.mjs',
+			runtimeConfigPath: '/__ns_dev__/import-map.mjs',
 			hostModules: ['ns-host://runtime', 'ns-host://style-adapter'],
 			features: {
 				fullReload: true,
 				cssHmr: true,
 			},
 		});
+	});
+
+	it('carries a separate ws port', () => {
+		expect(createNsDevSessionDescriptor({ projectRoot: '/app', ws: { wsPath: '/vite-hmr', wsPort: 24678 }, platform: 'android', sessionId: 's', mainEntryPathname: '/src/main.ts' })).toMatchObject({ wsPath: '/vite-hmr', wsPort: 24678 });
 	});
 });
 
@@ -79,18 +100,14 @@ describe('corePackageDir', () => {
 	});
 });
 
-const ORIGIN = 'http://192.168.1.5:5173';
-const START = {
-	wsUrl: 'ws://192.168.1.5:5173/vite-hmr?token=tok-1',
-	wsProtocol: 'vite-hmr',
-	entryUrl: `${ORIGIN}/src/main.ts`,
-	origin: ORIGIN,
-};
+const SERVER_OPTIONS = { root: '/Users/test/app' };
 
 describe('createNsDevClientModuleCode', () => {
-	it('starts the HMR client with the server-baked options once boot completes', () => {
-		const code = createNsDevClientModuleCode(START);
-		expect(code).toContain(`const startOptions = ${JSON.stringify(START)};`);
+	it("exports startDevClient, which starts the HMR client with the device's options and the server's once boot completes", () => {
+		const code = createNsDevClientModuleCode(SERVER_OPTIONS);
+		expect(code).toContain(`const serverOptions = ${JSON.stringify(SERVER_OPTIONS)};`);
+		expect(code).toContain('export function startDevClient(deviceOptions) {');
+		expect(code).toContain('const startOptions = { ...serverOptions, ...deviceOptions };');
 		expect(code).toContain("import('@nativescript/vite/hmr/client/index.js')");
 		expect(code).toContain('.then((mod) => mod.start(startOptions))');
 		expect(code).toContain('if (!nsDev().bootComplete) {');
@@ -98,22 +115,20 @@ describe('createNsDevClientModuleCode', () => {
 	});
 
 	it('starts the HMR client once booted, with no launch-notification replay and no stylesheet', () => {
-		const code = createNsDevClientModuleCode(START);
+		const code = createNsDevClientModuleCode(SERVER_OPTIONS);
 		expect(code).toContain('startHmrClientAfterBoot();\n');
 		expect(code).not.toContain('LaunchNotification');
 		expect(code).not.toContain('Css');
 	});
 
 	it('names every import by bare specifier, for import analysis to write its URL', () => {
-		const code = createNsDevClientModuleCode(START);
+		const code = createNsDevClientModuleCode(SERVER_OPTIONS);
 		const specifiers = [...code.matchAll(/\bfrom '([^']+)'|import\('([^']+)'\)/g)].map((m) => m[1] ?? m[2]);
 		expect(specifiers).toEqual(['@nativescript/vite/hmr/shared/runtime/dev-globals.js', '@nativescript/vite/hmr/client/index.js']);
 	});
 });
 
 describe('nsHmrClientVitePlugin middleware', () => {
-	const SERVER_ORIGIN = 'http://192.168.1.5:5173';
-
 	async function serve(pathname: string) {
 		// A fresh module instance: the pinned webSocketToken is module state.
 		vi.resetModules();
@@ -140,12 +155,13 @@ describe('nsHmrClientVitePlugin middleware', () => {
 		return body;
 	}
 
-	it('builds the session from the server origin, not the Host header', async () => {
-		const session = JSON.parse(/^export default ([\s\S]*);\n$/.exec(await serve('/__ns_dev__/session.mjs'))![1]);
-		expect(session.origin).toBe(SERVER_ORIGIN);
-		expect(session.entryUrl).toBe(`${SERVER_ORIGIN}/src/app.ts`);
-		expect(session.wsUrl).toBe('ws://192.168.1.5:5173/vite-hmr?token=tok-1');
-		expect(session.wsProtocol).toBe('vite-hmr');
+	it('serves the session with paths only: no origin, no Host header, no token', async () => {
+		const body = await serve('/__ns_dev__/session.mjs');
+		const session = JSON.parse(/^export default ([\s\S]*);\n$/.exec(body)![1]);
+		expect(session).toMatchObject({ entryPath: '/src/app.ts', clientPath: '/@id/__x00__virtual:ns-dev-client', wsPath: '/vite-hmr', wsProtocol: 'vite-hmr', runtimeConfigPath: '/__ns_dev__/import-map.mjs' });
+		expect(body).not.toMatch(/(?:https?|wss?):\/\//);
+		expect(body).not.toContain('evil.example');
+		expect(body).not.toContain('tok-1');
 	});
 });
 

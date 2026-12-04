@@ -306,7 +306,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// the framework package (hoisted to the workspace root).
 			...(flavor === 'typescript' || flavor === 'javascript' ? [createUiRegistrationPlugin(flavor as 'typescript' | 'javascript')] : []),
 			// Ensure globals and Android activity are included early via virtual entry
-			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, useHttps, flavor }),
+			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor }),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
@@ -349,14 +349,14 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// physical devices over the LAN, AND an iPhone over the USB
 					// tunnel, whose host-side address is IPv6. `true` leaves the
 					// address to Node: dual-stack `::`, or `0.0.0.0` where IPv6
-					// can't bind. The host devices are told to use is decided
-					// separately by `resolveDeviceReachableHost` (`NS_HMR_HOST`
-					// sets that, never this bind).
+					// can't bind. The CLI tells each device the origin to use in
+					// its `dev-server.json` (`NS_HMR_HOST` sets that, never this
+					// bind).
 					host: true,
 					// The CLI picks a free port per platform session and hands
-					// it in as `NS_HMR_PORT`; that same port is baked into
-					// `bundle.mjs` and tunnelled with `adb reverse`, so Vite
-					// must not silently move off it — bind it or fail loudly.
+					// it in as `NS_HMR_PORT`; that same port is in every device's
+					// origin and tunnelled with `adb reverse`, so Vite must not
+					// silently move off it — bind it or fail loudly.
 					port: hmrPort,
 					strictPort: true,
 					https: useHttps

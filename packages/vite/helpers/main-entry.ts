@@ -7,9 +7,6 @@ import { getProjectFlavor } from './flavor.js';
 import { getProjectAppVirtualPath, resolveProjectGlobalCssPath } from './utils.js';
 import { getResolvedAppComponents, getServedAppComponents } from './app-components.js';
 import { toStaticImportSpecifier } from './import-specifier.js';
-import { resolveDeviceReachableOrigin } from './dev-host.js';
-import { devWsTokenFile, devWsTokenForBundle } from './dev-ws-token.js';
-import { devServerAddressOf, waitForDevServerListening } from './ns-cli-plugins.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
 import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID, devBootLoaderOptions } from './dev-boot-bundle.js';
@@ -121,7 +118,7 @@ function appComponentImports(opts: Pick<BootCodeOptions, 'platform' | 'verbose'>
 
 // The boot sequence: the non-HMR bundle.mjs, or under HMR the served dev
 // boot module, whose bare specifiers Vite's import analysis rewrites.
-function generateBootCode(opts: BootCodeOptions, bootOrigin: string): string {
+function generateBootCode(opts: BootCodeOptions): string {
 	const { projectRoot, mainEntry, mainEntryRelPosix, mainEntryImportSpecifier, polyfillsExists, polyfillsImportSpecifier } = getProjectEntry();
 	let imports = '';
 	// Before anything else in the boot graph evaluates.
@@ -296,10 +293,11 @@ function generateBootCode(opts: BootCodeOptions, bootOrigin: string): string {
 		if (opts.verbose) {
 			imports += `console.info('[ns-entry] including deterministic dev session bootstrap', { platform: ${JSON.stringify(opts.platform)}, mainRel: ${JSON.stringify(mainEntryRelPosix)} });\n`;
 		}
-		const sessionUrls = { sessionUrl: bootOrigin + NS_DEV_SESSION_PATH, importMapUrl: bootOrigin + IMPORT_MAP_PATH };
+		const sessionPaths = { sessionPath: NS_DEV_SESSION_PATH, importMapPath: IMPORT_MAP_PATH };
 		imports += "import { startBrowserRuntimeSession } from '@nativescript/vite/hmr/shared/runtime/session-bootstrap.js';\n";
-		// `bundle.mjs` awaits this module and shows a failure itself.
-		imports += `export const bootFailure = await startBrowserRuntimeSession(${JSON.stringify(sessionUrls)}, __nsVerboseLog);\n`;
+		// `bundle.mjs` calls it with its `dev-server.json` (`DevBootModule` in
+		// `runtime/dev-boot-loader.ts`) and shows a failure itself.
+		imports += `export function bootDevSession(server) {\n\treturn startBrowserRuntimeSession({ ...server, ...${JSON.stringify(sessionPaths)} }, __nsVerboseLog);\n}\n`;
 		if (opts.verbose) {
 			imports += `console.info('[ns-entry] deterministic dev session bootstrap appended');\n`;
 		}
@@ -325,48 +323,27 @@ function generateBootCode(opts: BootCodeOptions, bootOrigin: string): string {
 	return imports;
 }
 
-/** The HMR dev boot module's code, as the dev server serves it (origin aside). */
+/** The HMR dev boot module's code, as the dev server serves it. */
 export function generateDevBootCode(opts: Omit<BootCodeOptions, 'isDevMode' | 'hmrActive'>): string {
-	return generateBootCode({ ...opts, isDevMode: true, hmrActive: true }, '');
+	return generateBootCode({ ...opts, isDevMode: true, hmrActive: true });
 }
 
-export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'; isDevMode: boolean; verbose: boolean; hmrActive: boolean; useHttps: boolean; flavor?: string }) {
+export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
 	let resolvedConfig: ResolvedConfig;
 	// Prefer the flavor the active config DECLARES (threaded from baseConfig)
 	// over deps-based detection: in workspaces whose app package.json doesn't
 	// list the framework package (hoisted to the root), detection falls through
 	// to 'typescript', whose entry imports ts-only virtual modules.
 	const effectiveFlavor = opts.flavor || (getProjectFlavor() as string);
-	// The dev server origin the device reaches (wildcard binds and Android
-	// loopback are remapped), computed the same way for the HMR build and the
-	// dev server: the runtime keys an HTTP module by its URL.
-	const resolveBootOrigin = (): string => {
-		let origin = '';
-		try {
-			origin = resolveDeviceReachableOrigin({
-				host: resolvedConfig.server.host,
-				platform: opts.platform,
-				protocol: resolvedConfig.server.https || opts.useHttps ? 'https' : 'http',
-				port: Number(resolvedConfig.server.port || 5173),
-			}).origin;
-		} catch (error: any) {
-			throw new Error(`[ns-entry] cannot resolve a device-reachable dev server origin for bundle.mjs: ${error?.message || error}`);
-		}
-		if (!origin) {
-			throw new Error('[ns-entry] cannot resolve a device-reachable dev server origin for bundle.mjs');
-		}
-		return origin;
-	};
 
 	const bootOptions: BootCodeOptions = { ...opts, flavor: effectiveFlavor };
 
 	// bundle.mjs under HMR: the bundled dev boot loader, which imports the
 	// served graph dynamically so an unreachable dev server can be shown
-	// instead of failing the main module's link. It runs before
-	// session-bootstrap's `configureLoader` installs the import map, so it
-	// names absolute URLs only.
-	const generateHmrBundleEntry = (bootOrigin: string, token: string): string => {
-		return `import { bootFromDevServer } from '@nativescript/vite/runtime/dev-boot-loader.js';\nawait bootFromDevServer(${JSON.stringify(devBootLoaderOptions(bootOrigin, token, opts.verbose))});\n`;
+	// instead of failing the main module's link. The same loader `vite serve`
+	// writes as bundle.mjs itself (`hmr/server/dev-output.ts`).
+	const generateHmrBundleEntry = (): string => {
+		return `import { bootFromDevServer } from '@nativescript/vite/runtime/dev-boot-loader.js';\nawait bootFromDevServer(${JSON.stringify(devBootLoaderOptions(opts.verbose))});\n`;
 	};
 
 	return {
@@ -455,19 +432,11 @@ export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'
 				};
 			}
 			if (id === DEV_BOOT_RESOLVED) {
-				return { code: generateBootCode(bootOptions, resolveBootOrigin()), moduleType: 'js' };
+				return { code: generateBootCode(bootOptions), moduleType: 'js' };
 			}
 			if (id !== RESOLVED) return null;
-			if (opts.hmrActive) {
-				const token = await devWsTokenForBundle({
-					file: devWsTokenFile(resolvedConfig.root, devServerAddressOf(resolvedConfig.server).port),
-					underCli: typeof process.send === 'function',
-					waitForServer: () => waitForDevServerListening(devServerAddressOf(resolvedConfig.server)),
-					warn: (message) => console.warn(message),
-				});
-				return { code: generateHmrBundleEntry(resolveBootOrigin(), token), moduleType: 'js' };
-			}
-			return { code: generateBootCode(bootOptions, ''), moduleType: 'js' };
+			if (opts.hmrActive) return { code: generateHmrBundleEntry(), moduleType: 'js' };
+			return { code: generateBootCode(bootOptions), moduleType: 'js' };
 		},
 	};
 }

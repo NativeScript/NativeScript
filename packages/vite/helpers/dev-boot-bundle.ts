@@ -19,9 +19,12 @@ export const DEV_BOOT_DEVICE_PATH = deviceUrlForGraphUrl(DEV_BOOT_RESOLVED);
  */
 export const BOOT_TIMER_PRELUDE = [`typeof globalThis !== 'undefined' && typeof globalThis.setTimeout === 'undefined' && typeof globalThis.__ns__setTimeout === 'function' && (`, `  globalThis.setTimeout = globalThis.__ns__setTimeout,`, `  globalThis.setInterval = globalThis.__ns__setInterval,`, `  globalThis.clearTimeout = globalThis.__ns__clearTimeout,`, `  globalThis.clearInterval = globalThis.__ns__clearInterval`, `);`].join('\n');
 
-/** What the dev `bundle.mjs` passes `bootFromDevServer` for the dev server at `origin`. */
-export function devBootLoaderOptions(origin: string, token: string, verbose: boolean): DevBootLoaderOptions {
-	return { origin, bootUrl: origin + DEV_BOOT_DEVICE_PATH, token, verbose };
+/**
+ * What the dev `bundle.mjs` passes `bootFromDevServer`. No origin and no
+ * token: the device reads both from the `dev-server.json` the CLI writes for it.
+ */
+export function devBootLoaderOptions(verbose: boolean): DevBootLoaderOptions {
+	return { bootPath: DEV_BOOT_DEVICE_PATH, verbose };
 }
 
 /**

@@ -6,7 +6,7 @@ export const NS_HOST_RUNTIME_MODULE_ID = 'ns-host://runtime' as const;
 export const NS_HOST_STYLE_ADAPTER_MODULE_ID = 'ns-host://style-adapter' as const;
 export const NS_DEFAULT_HOST_MODULES = [NS_HOST_RUNTIME_MODULE_ID, NS_HOST_STYLE_ADAPTER_MODULE_ID] as const satisfies readonly NsHostModuleId[];
 
-export const NS_DEV_SESSION_REQUIRED_FIELDS = ['sessionId', 'origin', 'entryUrl', 'clientUrl', 'wsUrl', 'wsProtocol', 'platform'] as const;
+export const NS_DEV_SESSION_REQUIRED_FIELDS = ['sessionId', 'entryPath', 'clientPath', 'wsPath', 'wsProtocol', 'platform'] as const;
 
 /** WebSocket subprotocol Vite's HMR server accepts upgrades for. */
 export const VITE_HMR_WS_PROTOCOL = 'vite-hmr' as const;
@@ -23,23 +23,30 @@ export const NS_DEFAULT_DEV_FEATURE_FLAGS: Readonly<Required<Pick<NsDevFeatureFl
 	cssHmr: true,
 };
 
+/**
+ * The dev session as the dev server describes it. Every URL is a
+ * root-relative path: the device prefixes it with the origin it booted from.
+ */
 export interface NsDevSessionDescriptor {
 	sessionId: string;
-	origin: string;
-	entryUrl: string;
-	clientUrl: string;
-	/** Vite's HMR WebSocket (`base` + `server.ws.path`), with `?token=<webSocketToken>`. */
-	wsUrl: string;
-	/** Subprotocol to open {@link wsUrl} with. */
+	entryPath: string;
+	clientPath: string;
+	/** Vite's HMR WebSocket path (`base` + `server.ws.path`). */
+	wsPath: string;
+	/** The HMR WebSocket's port, when it differs from the dev server's. */
+	wsPort?: number;
+	/** Subprotocol to open the HMR WebSocket with. */
 	wsProtocol: typeof VITE_HMR_WS_PROTOCOL;
 	platform: NsDevPlatform;
-	runtimeConfigUrl?: string;
+	runtimeConfigPath?: string;
 	hostModules?: NsHostModuleId[];
 	features?: NsDevFeatureFlags;
 }
 
+/** An import map as `configureLoader` takes it; the dev server sends root-relative URLs. */
 export interface NsRuntimeImportMap {
 	imports: Record<string, string>;
+	scopes?: Record<string, Record<string, string>>;
 }
 
 /**
@@ -122,8 +129,12 @@ export function assertNsDevSessionDescriptor(session: unknown): asserts session 
 		}
 	}
 
-	if (candidate.runtimeConfigUrl != null && !isNonEmptyString(candidate.runtimeConfigUrl)) {
-		throw new Error('Invalid dev session runtimeConfigUrl');
+	if (candidate.runtimeConfigPath != null && !isNonEmptyString(candidate.runtimeConfigPath)) {
+		throw new Error('Invalid dev session runtimeConfigPath');
+	}
+
+	if (candidate.wsPort != null && (typeof candidate.wsPort !== 'number' || !Number.isInteger(candidate.wsPort) || candidate.wsPort <= 0)) {
+		throw new Error('Invalid dev session wsPort');
 	}
 
 	if (candidate.features != null) {

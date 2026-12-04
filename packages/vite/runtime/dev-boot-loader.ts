@@ -1,6 +1,7 @@
 /**
- * The dev `bundle.mjs` under HMR: loads the app from the dev server and, when
- * that fails before the app launched, launches a minimal screen that says why.
+ * The dev `bundle.mjs` under HMR: loads the app from the dev server named in
+ * the `dev-server.json` next to it and, when that fails before the app
+ * launched, launches a minimal screen that says why.
  *
  * Imports nothing: the dev server writes this file's compiled output into
  * `bundle.mjs` as is (`helpers/dev-boot-bundle.ts`), and it must not depend on
@@ -9,19 +10,31 @@
  */
 
 export interface DevBootLoaderOptions {
-	/** The dev server origin the device reaches. */
-	origin: string;
-	/** The served dev boot module. */
-	bootUrl: string;
-	/** The dev server's WebSocket token, which its action routes require. */
-	token: string;
+	/** The served dev boot module's root-relative URL. */
+	bootPath: string;
 	verbose?: boolean;
 }
 
-interface DevBootFailure {
+/** What the NativeScript CLI writes into each device's `dev-server.json`. */
+export interface DevServerFile {
+	/** Used verbatim: the runtimes key a module by its URL as written. */
+	origin: string;
+	/** The dev server's WebSocket token, which its action routes require. */
+	token: string;
+}
+
+/** What the served dev boot module exports. */
+export interface DevBootModule {
+	bootDevSession(server: DevServerFile): Promise<DevBootFailure | undefined>;
+}
+
+export interface DevBootFailure {
 	message: string;
 	stack?: string;
 }
+
+/** Relative to `bundle.mjs`, which this module's code is inlined into. */
+export const DEV_SERVER_FILE = './dev-server.json';
 
 // Short enough that the fallback screen is up well inside the iOS launch
 // watchdog (about 20 s on a device); an unroutable host otherwise takes the
@@ -67,13 +80,33 @@ function describe(error: unknown): DevBootFailure {
 	return { message: String(error) };
 }
 
-/** Loads `/@vite/env` and the dev boot module; never rejects on iOS and Android. */
+function readDevServerFile(module: any): DevServerFile {
+	const data = module && typeof module === 'object' && 'default' in module ? module.default : module;
+	if (!data || typeof data.origin !== 'string' || !data.origin || typeof data.token !== 'string' || !data.token) {
+		throw new Error(`${DEV_SERVER_FILE} has no origin and token`);
+	}
+	return { origin: data.origin, token: data.token };
+}
+
+/**
+ * Reads `dev-server.json`, then loads `/@vite/env` and the dev boot module
+ * from the dev server it names; never rejects on iOS and Android.
+ */
 export async function bootFromDevServer(options: DevBootLoaderOptions, importModule: ImportModule = (url) => import(/* @vite-ignore */ url)): Promise<void> {
 	const startedAt = Date.now();
+	let server: DevServerFile;
+	try {
+		server = readDevServerFile(await importModule(DEV_SERVER_FILE));
+	} catch (error) {
+		const platform = fallbackPlatform();
+		if (!platform) throw error;
+		showDevServerFileMissing(describe(error), platform);
+		return;
+	}
 	if (fallbackPlatform() === 'android') {
-		const unreachable = probeAndroidDevServer(options.origin, ANDROID_PROBE_TIMEOUT_MS);
+		const unreachable = probeAndroidDevServer(server.origin, ANDROID_PROBE_TIMEOUT_MS);
 		if (unreachable) {
-			showDevServerUnreachable(options, unreachable, startedAt, 'android', importModule);
+			showDevServerUnreachable(server, unreachable, startedAt, 'android', importModule);
 			return;
 		}
 	}
@@ -81,24 +114,25 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 		// `/@vite/env` installs `config.define` on globalThis (Vite's client
 		// environment does no define substitution in served modules), so it
 		// evaluates before the boot module's graph.
-		await withTimeout(importModule(`${options.origin}/@vite/env`), REACHABILITY_TIMEOUT_MS, `no answer within ${REACHABILITY_TIMEOUT_MS / 1000} s`);
+		await withTimeout(importModule(`${server.origin}/@vite/env`), REACHABILITY_TIMEOUT_MS, `no answer within ${REACHABILITY_TIMEOUT_MS / 1000} s`);
 	} catch (error) {
 		const platform = fallbackPlatform();
 		if (!platform) throw error;
-		showDevServerUnreachable(options, describe(error), startedAt, platform, importModule);
+		showDevServerUnreachable(server, describe(error), startedAt, platform, importModule);
 		return;
 	}
 	let failure: DevBootFailure | undefined;
 	try {
-		const bootModule: { bootFailure?: DevBootFailure } = await importModule(options.bootUrl);
-		failure = bootModule.bootFailure;
+		const bootModule: Partial<DevBootModule> = await importModule(server.origin + options.bootPath);
+		if (typeof bootModule.bootDevSession !== 'function') throw new Error(`${options.bootPath} exports no bootDevSession`);
+		failure = await bootModule.bootDevSession({ origin: server.origin, token: server.token });
 	} catch (error) {
 		failure = describe(error);
 	}
 	if (!failure) return;
 	const platform = fallbackPlatform();
 	if (!platform) throw new Error(failure.message);
-	showBootFailure(options, failure, platform, importModule);
+	showBootFailure(server, failure, platform, importModule);
 }
 
 /**
@@ -136,21 +170,28 @@ function showFallback(platform: FallbackPlatform, content: { title: string; text
 	return platform === 'ios' ? launchFallback(content) : showAndroidFallback(content);
 }
 
-function showDevServerUnreachable(options: DevBootLoaderOptions, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform, importModule: ImportModule): void {
-	console.error(`[ns-entry] the dev server at ${options.origin} is unreachable: ${failure.message}`);
-	const text = `The app can't reach the dev server at ${options.origin} (${failure.message}).\n\nStart it with \`ns run\`, or check that this device is on the same network. The app restarts once the server answers.`;
+// No dev server to poll: `ns run` restarts the app once it synced the file.
+function showDevServerFileMissing(failure: DevBootFailure, platform: FallbackPlatform): void {
+	console.error(`[ns-entry] no dev server to boot from: ${failure.message}`);
+	const text = `This app boots from the dev server named in ${DEV_SERVER_FILE.slice(2)}, which \`ns run\` writes when it syncs the app (${failure.message}).\n\nIf \`ns run\` is still syncing, it restarts the app once it is done. Otherwise this @nativescript/vite needs a newer NativeScript CLI: update it and run again.`;
+	showFallback(platform, { title: 'Waiting for ns run', text });
+}
+
+function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform, importModule: ImportModule): void {
+	console.error(`[ns-entry] the dev server at ${server.origin} is unreachable: ${failure.message}`);
+	const text = `The app can't reach the dev server at ${server.origin} (${failure.message}).\n\nStart it with \`ns run\`, or check that this device is on the same network. The app restarts once the server answers.`;
 	showFallback(platform, { title: 'Dev server unreachable', text, alert: true });
 	// The fallback owns the app's launch now, so the app can't boot in this
 	// process: the dev server restarts it. It compares `age` with its own uptime.
 	const reconnect = () => {
 		// Polling an unroutable host through the module loader would pile up
 		// fetches that each wait out the runtime's timeout.
-		if (platform === 'android' && probeAndroidDevServer(options.origin, ANDROID_RECONNECT_PROBE_TIMEOUT_MS)) {
+		if (platform === 'android' && probeAndroidDevServer(server.origin, ANDROID_RECONNECT_PROBE_TIMEOUT_MS)) {
 			setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 			return;
 		}
-		const query = `reason=${encodeURIComponent('the dev server is reachable again')}&age=${Date.now() - startedAt}&token=${encodeURIComponent(options.token)}`;
-		requestRoute(platform, importModule, `${options.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
+		const query = `reason=${encodeURIComponent('the dev server is reachable again')}&age=${Date.now() - startedAt}&token=${encodeURIComponent(server.token)}`;
+		requestRoute(platform, importModule, `${server.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
 			if (!ok) setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 			else console.info('[ns-entry] the dev server is reachable again; it restarts the app');
 		});
@@ -158,10 +199,10 @@ function showDevServerUnreachable(options: DevBootLoaderOptions, failure: DevBoo
 	setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 }
 
-function showBootFailure(options: DevBootLoaderOptions, failure: DevBootFailure, platform: FallbackPlatform, importModule: ImportModule): void {
+function showBootFailure(server: DevServerFile, failure: DevBootFailure, platform: FallbackPlatform, importModule: ImportModule): void {
 	const details = failure.stack && failure.stack.indexOf(failure.message) === -1 ? `${failure.message}\n\n${failure.stack}` : failure.stack || failure.message;
 	const screen = showFallback(platform, { title: 'The app failed to boot', text: `${details}\n\nFix the error and save: the app restarts.` });
-	requestRoute(platform, importModule, `${options.origin}${BOOT_FAILED_PATH}?reason=${encodeURIComponent(failure.message)}&token=${encodeURIComponent(options.token)}`, 5, (ok, answer) => {
+	requestRoute(platform, importModule, `${server.origin}${BOOT_FAILED_PATH}?reason=${encodeURIComponent(failure.message)}&token=${encodeURIComponent(server.token)}`, 5, (ok, answer) => {
 		const serverError = ok && answer ? answer.serverError : undefined;
 		if (typeof serverError === 'string' && serverError) screen.setText(`${serverError}\n\n${details}\n\nFix the error and save: the app restarts.`);
 	});

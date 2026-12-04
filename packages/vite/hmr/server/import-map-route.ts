@@ -5,7 +5,6 @@ import { isExcludedSpecifier } from '../../helpers/optimize-deps.js';
 import { getFrameworkServerStrategy } from '../framework-flavors.js';
 import type { FrameworkServerStrategy } from './framework-strategy.js';
 import { buildRuntimeConfig } from './import-map.js';
-import { getServerOrigin } from './server-origin.js';
 import { viteUrlForFile } from './vite-url.js';
 
 import { IMPORT_MAP_PATH } from './dev-routes.js';
@@ -13,18 +12,17 @@ import { IMPORT_MAP_PATH } from './dev-routes.js';
 export { IMPORT_MAP_PATH };
 
 /**
- * Device import map: each bare specifier points at the URL Vite's import
- * analysis writes for it in served code, on the origin — the Vite URL of the
+ * Device import map: each bare specifier points at the root-relative URL
+ * Vite's import analysis writes for it in served code — the Vite URL of the
  * file the client resolver picks plus the resolver's own query (the `?v=` of
  * an optimized or version-stamped dependency), so a module reached both ways
- * is one module. No prefix (`pkg/`) entries: a prefix cannot apply
- * platform-suffix or `index` resolution, so it would mint URLs that no served
- * module uses.
+ * is one module. The device puts them on its own origin. No prefix (`pkg/`)
+ * entries: a prefix cannot apply platform-suffix or `index` resolution, so it
+ * would mint URLs that no served module uses.
  */
-export async function buildImportMap(server: ViteDevServer, specifiers: Iterable<string>, origin: string, options: { verbose?: boolean } = {}): Promise<Record<string, string>> {
+export async function buildImportMap(server: ViteDevServer, specifiers: Iterable<string>, options: { verbose?: boolean } = {}): Promise<Record<string, string>> {
 	const root = server.config.root;
 	const importer = path.join(root, 'index.html');
-	const base = origin.replace(/\/+$/, '');
 	const depsOptimizer = server.environments.client.depsOptimizer;
 	const skip = (spec: string, reason: string) => {
 		if (options.verbose) console.info(`[import-map] no entry for ${spec}: ${reason}`);
@@ -56,7 +54,7 @@ export async function buildImportMap(server: ViteDevServer, specifiers: Iterable
 				continue;
 			}
 			markSafeModule(server, file);
-			out[spec] = `${base}${viteUrlForFile(file, root)}${query}`;
+			out[spec] = `${viteUrlForFile(file, root)}${query}`;
 		} catch (error: any) {
 			skip(spec, error?.message || String(error));
 		}
@@ -123,19 +121,14 @@ export function registerImportMapRoute(server: ViteDevServer, options: RegisterI
 				return;
 			}
 
-			// Never the request's `Host` header: the server binds every interface, so a
-			// spoofed Host would rewrite the origin of every device module URL.
-			const origin = getServerOrigin(server);
-
 			const strategy = getStrategy();
 			const runtimeConfig = buildRuntimeConfig({
-				origin,
 				flavor: strategy?.flavor || 'typescript',
 				projectRoot: server.config.root,
 				strategy,
 			});
 
-			const importMap = { imports: await buildImportMap(server, runtimeConfig.specifiers, origin, { verbose }) };
+			const importMap = { imports: await buildImportMap(server, runtimeConfig.specifiers, { verbose }) };
 
 			// A module, so the device loads it through the module loader during boot.
 			res.setHeader('Content-Type', 'application/javascript');
