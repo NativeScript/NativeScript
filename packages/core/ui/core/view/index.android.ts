@@ -19,7 +19,7 @@ import { topmost } from '../../frame/frame-stack';
 import { Screen } from '../../../platform';
 import { AndroidActivityBackPressedEventData } from '../../../application/application-interfaces';
 import { isAppInBackground, updateA11yPropertiesCallback } from '../../../application/helpers-common';
-import { updateContentDescription } from '../../../application/helpers';
+import { setupAccessibleView, updateContentDescription } from '../../../application/helpers';
 import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilityHintProperty, accessibilityIdentifierProperty, accessibilityLabelProperty, accessibilityLiveRegionProperty, accessibilityMediaSessionProperty, accessibilityRoleProperty, accessibilityStateProperty, accessibilityValueProperty } from '../../../accessibility/accessibility-properties';
 import { AccessibilityLiveRegion, AccessibilityRole, AndroidAccessibilityEvent, AccessibilityState } from '../../../accessibility';
 import * as Utils from '../../../utils';
@@ -797,6 +797,7 @@ export class View extends ViewCommon {
 		this._manager = null;
 		this._rootManager = null;
 		super.onLoaded();
+		setupAccessibleView(this);
 		this.setOnTouchListener();
 	}
 
@@ -892,6 +893,7 @@ export class View extends ViewCommon {
 		if (this.insetListenerIsSet) {
 			this.clearInsetListener();
 		}
+		this['_hasAppliedContentDescription'] = false;
 		super.disposeNativeView();
 	}
 
@@ -1450,6 +1452,10 @@ export class View extends ViewCommon {
 
 		if (this.testID && this.testID !== value) this.testID = value;
 		if (this.accessibilityIdentifier !== value) this.accessibilityIdentifier = value;
+
+		if (value != null) {
+			updateA11yPropertiesCallback(this);
+		}
 	}
 
 	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {
