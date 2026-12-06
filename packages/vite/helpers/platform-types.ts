@@ -86,14 +86,10 @@ export function platformExtensions(platform: Platform, bases: readonly string[])
 	return out;
 }
 
-/** Platform CSS variant extensions, most specific first (Xbox falls back to Windows' variant). */
-export function platformCssExts(platform: string | undefined | null): string[] {
-	return platform === 'xbox' ? ['.xbox.css', '.windows.css'] : [platformCssExt(platform)];
-}
-
 /** The platform variant of `file.css` that exists (`file.<platform>.css`), else null. */
 export function findPlatformCss(cssPath: string, platform: string | undefined | null, exists: (p: string) => boolean): string | null {
-	for (const ext of platformCssExts(platform)) {
+	const exts = platform === 'xbox' ? ['.xbox.css', '.windows.css'] : [platformCssExt(platform)];
+	for (const ext of exts) {
 		const alt = cssPath.replace(/\.css$/, ext);
 		if (exists(alt)) return alt;
 	}
