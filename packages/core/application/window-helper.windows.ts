@@ -289,7 +289,7 @@ export function getCurrentWindowScale(preferredElement?: FrameworkElementLike | 
 	if (XAML_NS === 'Windows.UI.Xaml') {
 		try {
 			const raw = Windows.Graphics.Display.DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
-			if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+			if (Number.isFinite(raw) && raw > 0) {
 				return raw;
 			}
 		} catch {
