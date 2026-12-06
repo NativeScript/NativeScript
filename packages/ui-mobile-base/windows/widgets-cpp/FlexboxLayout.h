@@ -35,32 +35,32 @@ namespace winrt::NativeScript::Widgets::implementation
         winrt::Windows::Foundation::Size ArrangeOverride(winrt::Windows::Foundation::Size const& finalSize);
 
         // Attached properties (per child): static accessors used by JS
-        static int32_t GetOrder(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetOrder(winrt::Microsoft::UI::Xaml::UIElement const& e, int32_t v);
-        static double GetFlexGrow(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetFlexGrow(winrt::Microsoft::UI::Xaml::UIElement const& e, double v);
-        static double GetFlexShrink(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetFlexShrink(winrt::Microsoft::UI::Xaml::UIElement const& e, double v);
-        static int32_t GetAlignSelf(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetAlignSelf(winrt::Microsoft::UI::Xaml::UIElement const& e, int32_t v);
-        static double GetFlexBasisPercent(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetFlexBasisPercent(winrt::Microsoft::UI::Xaml::UIElement const& e, double v);
-        static bool GetWrapBefore(winrt::Microsoft::UI::Xaml::UIElement const& e);
-        static void SetWrapBefore(winrt::Microsoft::UI::Xaml::UIElement const& e, bool v);
+        static int32_t GetOrder(winrt::xaml::UIElement const& e);
+        static void SetOrder(winrt::xaml::UIElement const& e, int32_t v);
+        static double GetFlexGrow(winrt::xaml::UIElement const& e);
+        static void SetFlexGrow(winrt::xaml::UIElement const& e, double v);
+        static double GetFlexShrink(winrt::xaml::UIElement const& e);
+        static void SetFlexShrink(winrt::xaml::UIElement const& e, double v);
+        static int32_t GetAlignSelf(winrt::xaml::UIElement const& e);
+        static void SetAlignSelf(winrt::xaml::UIElement const& e, int32_t v);
+        static double GetFlexBasisPercent(winrt::xaml::UIElement const& e);
+        static void SetFlexBasisPercent(winrt::xaml::UIElement const& e, double v);
+        static bool GetWrapBefore(winrt::xaml::UIElement const& e);
+        static void SetWrapBefore(winrt::xaml::UIElement const& e, bool v);
 
     private:
         // Lazily-registered attached DependencyProperties (one-time, thread-safe via function-local
         // statics). Not projected: internal storage + change notification only.
-        static winrt::Microsoft::UI::Xaml::DependencyProperty OrderProperty();
-        static winrt::Microsoft::UI::Xaml::DependencyProperty FlexGrowProperty();
-        static winrt::Microsoft::UI::Xaml::DependencyProperty FlexShrinkProperty();
-        static winrt::Microsoft::UI::Xaml::DependencyProperty AlignSelfProperty();
-        static winrt::Microsoft::UI::Xaml::DependencyProperty FlexBasisPercentProperty();
-        static winrt::Microsoft::UI::Xaml::DependencyProperty WrapBeforeProperty();
+        static winrt::xaml::DependencyProperty OrderProperty();
+        static winrt::xaml::DependencyProperty FlexGrowProperty();
+        static winrt::xaml::DependencyProperty FlexShrinkProperty();
+        static winrt::xaml::DependencyProperty AlignSelfProperty();
+        static winrt::xaml::DependencyProperty FlexBasisPercentProperty();
+        static winrt::xaml::DependencyProperty WrapBeforeProperty();
 
         // When a child's flex attached property changes, re-measure the owning FlexboxLayout.
-        static void OnChildPropertyChanged(winrt::Microsoft::UI::Xaml::DependencyObject const& d,
-                                           winrt::Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const& e);
+        static void OnChildPropertyChanged(winrt::xaml::DependencyObject const& d,
+                                           winrt::xaml::DependencyPropertyChangedEventArgs const& e);
 
         int32_t m_flexDirection{ 0 };  // row
         int32_t m_flexWrap{ 0 };       // nowrap
@@ -74,7 +74,7 @@ namespace winrt::NativeScript::Widgets::implementation
 
         struct FlexItem
         {
-            winrt::Microsoft::UI::Xaml::UIElement Element{ nullptr };
+            winrt::xaml::UIElement Element{ nullptr };
             int32_t OriginalIndex{ 0 };
             int32_t Order{ 1 };            // cached from DependencyProperty: avoids per-comparison WinRT reads
             double FlexGrow{ 0.0 };

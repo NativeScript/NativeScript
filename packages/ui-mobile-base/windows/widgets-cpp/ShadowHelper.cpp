@@ -11,9 +11,9 @@
 
 using namespace winrt;
 using namespace winrt::Windows::Graphics::Imaging;
-using namespace winrt::Microsoft::UI::Xaml::Controls;
-using namespace winrt::Microsoft::UI::Xaml::Media;
-using namespace winrt::Microsoft::UI::Xaml::Media::Imaging;
+using namespace winrt::xaml::Controls;
+using namespace winrt::xaml::Media;
+using namespace winrt::xaml::Media::Imaging;
 
 // THREADING: synchronous by design. JS calls these on the UI/V8 thread, so the SoftwareBitmap /
 // SoftwareBitmapSource / Image are created inline on that thread. The blur is a small element-sized

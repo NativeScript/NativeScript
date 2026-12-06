@@ -12,7 +12,7 @@ using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Storage;
 using namespace winrt::Windows::Storage::Streams;
 using namespace winrt::Windows::Graphics::Imaging;
-using BitmapImage = winrt::Microsoft::UI::Xaml::Media::Imaging::BitmapImage;
+using BitmapImage = winrt::xaml::Media::Imaging::BitmapImage;
 
 // THREADING: these deliberately do NOT resume_background(). The NativeScript Windows
 // runtime hosts V8 on the UI thread and only marshals WinRT async `Completed` callbacks back into

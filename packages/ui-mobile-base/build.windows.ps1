@@ -21,8 +21,19 @@
     Native DLLs are per-architecture (no "universal" fat binary on Windows), so we
     build x64 and ARM64 separately.
 
+    -Xbox builds the same sources against UWP's system XAML instead (NsXamlFlavor=UWP,
+    see windows\widgets-cpp\XamlNamespace.h), x64 only, into the Xbox payload:
+
+        packages/core/platforms/xbox/x64/NativeScript.Widgets.{dll,winmd}
+
+    The CLI copies those into the staged Xbox app and registers the component's
+    activatable classes in its AppxManifest.xml (read from the winmd).
+
 .PARAMETER SkipArm64
     Build x64 only (faster local iteration).
+
+.PARAMETER Xbox
+    Build the UWP flavor for Xbox (x64 only, no typings) into platforms/xbox.
 
 .PARAMETER SkipTypings
     Skip regenerating types-minimal/.../NativeScript.Widgets.d.ts from the winmd.
@@ -33,6 +44,7 @@
 param(
     [switch]$SkipArm64,
     [switch]$SkipTypings,
+    [switch]$Xbox,
     [ValidateSet("Release", "Debug")]
     [string]$Configuration = "Release"
 )
@@ -43,7 +55,13 @@ Set-StrictMode -Version Latest
 $ScriptDir   = $PSScriptRoot
 $WidgetsProj = Join-Path $ScriptDir "windows\widgets-cpp\NativeScript.Widgets.vcxproj"
 $WidgetsDir  = Split-Path $WidgetsProj
-$CoreWindows = (Resolve-Path (Join-Path $ScriptDir "..\core\platforms\windows")).Path
+$PlatformDir = if ($Xbox) { "xbox" } else { "windows" }
+$CoreWindows = Join-Path $ScriptDir "..\core\platforms\$PlatformDir"
+New-Item -ItemType Directory -Force $CoreWindows | Out-Null
+$CoreWindows = (Resolve-Path $CoreWindows).Path
+# Xbox: UWP system XAML, x64 consoles only. The typings describe the WinUI build.
+$Flavor = if ($Xbox) { "UWP" } else { "WinUI" }
+if ($Xbox) { $SkipArm64 = $true; $SkipTypings = $true }
 
 if (-not (Test-Path $WidgetsProj)) {
     Write-Error "Widgets project not found: $WidgetsProj"
@@ -79,6 +97,7 @@ if (-not $MSBuild) {
 Write-Host "MSBuild     : $MSBuild"
 Write-Host "Widgets proj: $WidgetsProj"
 Write-Host "Core output : $CoreWindows"
+Write-Host "XAML flavor : $Flavor"
 
 # --- Build targets ----------------------------------------------------------
 # MSBuild Platform name -> shipped per-arch folder name under platforms/windows.
@@ -94,12 +113,13 @@ foreach ($t in $Targets) {
     $arch     = $t.Arch
 
     Write-Host "`n=== Building NativeScript.Widgets ($Configuration|$platform) ===" -ForegroundColor Cyan
-    & $MSBuild $WidgetsProj /t:Restore /p:Configuration=$Configuration /p:Platform=$platform /nologo /v:minimal
+    & $MSBuild $WidgetsProj /t:Restore /p:Configuration=$Configuration /p:Platform=$platform /p:NsXamlFlavor=$Flavor /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { Write-Error "MSBuild Restore failed ($platform)"; exit 1 }
-    & $MSBuild $WidgetsProj /t:Rebuild /p:Configuration=$Configuration /p:Platform=$platform /nologo /v:minimal
+    & $MSBuild $WidgetsProj /t:Rebuild /p:Configuration=$Configuration /p:Platform=$platform /p:NsXamlFlavor=$Flavor /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { Write-Error "MSBuild Rebuild failed ($platform)"; exit 1 }
 
-    $outDir = Join-Path $WidgetsDir "$platform\$Configuration"
+    # The UWP flavor builds into its own bin\uwp tree (NativeScript.Widgets.vcxproj).
+    $outDir = if ($Xbox) { Join-Path $WidgetsDir "bin\uwp\$platform\$Configuration" } else { Join-Path $WidgetsDir "$platform\$Configuration" }
     $destDir = Join-Path $CoreWindows $arch
     New-Item -ItemType Directory -Force $destDir | Out-Null
 

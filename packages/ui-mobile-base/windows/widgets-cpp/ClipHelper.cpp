@@ -42,13 +42,13 @@ namespace
 namespace winrt::NativeScript::Widgets::implementation
 {
     void ClipHelper::ApplyRoundedRectClip(
-        winrt::Microsoft::UI::Xaml::UIElement const& element,
+        winrt::xaml::UIElement const& element,
         double offsetX, double offsetY,
         double width, double height,
         double cornerRadiusX, double cornerRadiusY)
     {
         if (!element) return;
-        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
+        auto visual = winrt::xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
         if (!visual) return;
 
         auto compositor = visual.Compositor();
@@ -108,12 +108,12 @@ namespace winrt::NativeScript::Widgets::implementation
     }
 
     void ClipHelper::ApplyPolygonClip(
-        winrt::Microsoft::UI::Xaml::UIElement const& element,
+        winrt::xaml::UIElement const& element,
         double elementWidth, double elementHeight,
         winrt::hstring const& rule, double density)
     {
         if (!element) return;
-        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
+        auto visual = winrt::xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
         if (!visual) return;
 
         auto pts = ParsePolygonRule(rule,
@@ -146,16 +146,16 @@ namespace winrt::NativeScript::Widgets::implementation
         // Wrap the D2D geometry in the WinRT interop shim and hand it to CompositionPath.
         auto geoSrc = winrt::make<GeoSource>(path.as<ID2D1Geometry>());
         auto compositor = visual.Compositor();
-        auto compPath = winrt::Microsoft::UI::Composition::CompositionPath(geoSrc);
+        auto compPath = winrt::xaml_composition::CompositionPath(geoSrc);
         auto geometry = compositor.CreatePathGeometry(compPath);
         auto clip = compositor.CreateGeometricClip(geometry);
         visual.Clip(clip);
     }
 
-    void ClipHelper::ClearClip(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    void ClipHelper::ClearClip(winrt::xaml::UIElement const& element)
     {
         if (!element) return;
-        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
+        auto visual = winrt::xaml::Hosting::ElementCompositionPreview::GetElementVisual(element);
         if (!visual) return;
         visual.Clip(nullptr);
     }

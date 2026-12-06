@@ -15,6 +15,14 @@
     <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
     <AppContainerApplication>false</AppContainerApplication>
     <Desktop>true</Desktop>
+    <!-- XAML stack: WinUI (Windows App SDK, for Windows) or UWP (system Windows.UI.Xaml, for Xbox).
+         Same sources (see XamlNamespace.h); the UWP build goes to its own Int/Out dirs. -->
+    <NsXamlFlavor Condition="'$(NsXamlFlavor)'==''">WinUI</NsXamlFlavor>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(NsXamlFlavor)'=='UWP'">
+    <IntDir>$(MSBuildProjectDirectory)\obj\uwp\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(MSBuildProjectDirectory)\bin\uwp\$(Platform)\$(Configuration)\</OutDir>
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj\uwp\</BaseIntermediateOutputPath>
   </PropertyGroup>
 
   <ItemGroup Label="ProjectConfigurations">
@@ -42,7 +50,7 @@
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
-    <UseWinUI>true</UseWinUI>
+    <UseWinUI Condition="'$(NsXamlFlavor)'!='UWP'">true</UseWinUI>
     <UseLegacyMallocAlign>false</UseLegacyMallocAlign>
     <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
     <UseDebugLibraries Condition="'$(Configuration)'!='Debug'">false</UseDebugLibraries>
@@ -67,7 +75,12 @@
       <!-- Put the project root on the include path so the cppwinrt-generated files under
            "Generated Files\" (module.g.cpp, *.g.h) can resolve our project-root pch.h. -->
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions Condition="'$(NsXamlFlavor)'=='UWP'">NS_XAML_UWP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <Midl>
+      <PreprocessorDefinitions Condition="'$(NsXamlFlavor)'=='UWP'">NS_XAML_UWP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </Midl>
     <Link>
       <SubSystem>Console</SubSystem>
     </Link>
@@ -75,6 +88,7 @@
 
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="XamlNamespace.h" />
     <ClInclude Include="StackLayout.h" />
     <ClInclude Include="FlexboxLayout.h" />
     <ClInclude Include="ImageResult.h" />
@@ -126,7 +140,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CppWinRT" Version="2.0.240111.5" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" Condition="'$(NsXamlFlavor)'!='UWP'" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
   </ItemGroup>
 

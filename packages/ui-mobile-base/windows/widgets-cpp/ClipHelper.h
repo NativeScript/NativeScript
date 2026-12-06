@@ -8,17 +8,17 @@ namespace winrt::NativeScript::Widgets::implementation
         ClipHelper() = default;
 
         static void ApplyRoundedRectClip(
-            winrt::Microsoft::UI::Xaml::UIElement const& element,
+            winrt::xaml::UIElement const& element,
             double offsetX, double offsetY,
             double width, double height,
             double cornerRadiusX, double cornerRadiusY);
 
         static void ApplyPolygonClip(
-            winrt::Microsoft::UI::Xaml::UIElement const& element,
+            winrt::xaml::UIElement const& element,
             double elementWidth, double elementHeight,
             winrt::hstring const& rule, double density);
 
-        static void ClearClip(winrt::Microsoft::UI::Xaml::UIElement const& element);
+        static void ClearClip(winrt::xaml::UIElement const& element);
     };
 }
 
