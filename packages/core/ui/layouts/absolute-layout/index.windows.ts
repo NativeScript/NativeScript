@@ -1,3 +1,4 @@
+import { Xaml } from '../../winui';
 export * from './absolute-layout-common';
 
 import { AbsoluteLayoutBase, leftProperty, topProperty } from './absolute-layout-common';
@@ -9,7 +10,7 @@ import { layout } from '../../../utils';
 // Prefer the static setter; fall back to SetValue(Canvas.*Property) if the runtime doesn't project it.
 function setCanvasAttachedProperty(prop: 'Left' | 'Top', native: any, value: number) {
 	try {
-		const Canvas = Microsoft.UI.Xaml.Controls.Canvas as any;
+		const Canvas = Xaml.Controls.Canvas as any;
 		if (!Canvas || !native) {
 			return;
 		}
@@ -40,8 +41,8 @@ function setCanvasAttachedProperty(prop: 'Left' | 'Top', native: any, value: num
 };
 
 export class AbsoluteLayout extends AbsoluteLayoutBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Canvas;
-	private _windows: Microsoft.UI.Xaml.Controls.Canvas;
+	nativeViewProtected: Xaml.Controls.Canvas;
+	private _windows: Xaml.Controls.Canvas;
 
 	constructor() {
 		super();
@@ -49,7 +50,7 @@ export class AbsoluteLayout extends AbsoluteLayoutBase {
 	}
 
 	public createNativeView() {
-		this._windows = new Microsoft.UI.Xaml.Controls.Canvas();
+		this._windows = new Xaml.Controls.Canvas();
 		return this._windows;
 	}
 	

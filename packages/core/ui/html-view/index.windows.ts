@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 export * from './html-view-common';
 
 import { Color } from '../../color';
@@ -58,23 +59,23 @@ function decodeEntities(s: string): string {
 		.replace(/&nbsp;/g, ' ');
 }
 
-type InlineParent = Microsoft.UI.Xaml.Documents.Paragraph | Microsoft.UI.Xaml.Documents.Span;
+type InlineParent = Xaml.Documents.Paragraph | Xaml.Documents.Span;
 
-function buildParagraphs(html: string, linkColor?: Color): Microsoft.UI.Xaml.Documents.Paragraph[] {
+function buildParagraphs(html: string, linkColor?: Color): Xaml.Documents.Paragraph[] {
 	const tokens = tokenize(html);
-	const paragraphs: Microsoft.UI.Xaml.Documents.Paragraph[] = [];
-	let para = new Microsoft.UI.Xaml.Documents.Paragraph();
+	const paragraphs: Xaml.Documents.Paragraph[] = [];
+	let para = new Xaml.Documents.Paragraph();
 	paragraphs.push(para);
 	const stack: InlineParent[] = [para];
 
 	const top = () => stack[stack.length - 1];
 
-	function appendInline(inline: Microsoft.UI.Xaml.Documents.Inline): void {
+	function appendInline(inline: Xaml.Documents.Inline): void {
 		top().Inlines.Append(inline);
 	}
 
-	function pushSpan(span: Microsoft.UI.Xaml.Documents.Span): void {
-		appendInline(span as unknown as Microsoft.UI.Xaml.Documents.Inline);
+	function pushSpan(span: Xaml.Documents.Span): void {
+		appendInline(span as unknown as Xaml.Documents.Inline);
 		stack.push(span);
 	}
 
@@ -83,7 +84,7 @@ function buildParagraphs(html: string, linkColor?: Color): Microsoft.UI.Xaml.Doc
 			case 'text': {
 				const text = decodeEntities(token.text);
 				if (text) {
-					const run = new Microsoft.UI.Xaml.Documents.Run();
+					const run = new Xaml.Documents.Run();
 					run.Text = text;
 					appendInline(run);
 				}
@@ -91,13 +92,13 @@ function buildParagraphs(html: string, linkColor?: Color): Microsoft.UI.Xaml.Doc
 			}
 			case 'void':
 				if (token.tag === 'br') {
-					appendInline(new Microsoft.UI.Xaml.Documents.LineBreak());
+					appendInline(new Xaml.Documents.LineBreak());
 				}
 				break;
 			case 'open':
 				switch (token.tag) {
 					case 'p': {
-						para = new Microsoft.UI.Xaml.Documents.Paragraph();
+						para = new Xaml.Documents.Paragraph();
 						paragraphs.push(para);
 						stack.length = 1;
 						stack[0] = para;
@@ -105,36 +106,36 @@ function buildParagraphs(html: string, linkColor?: Color): Microsoft.UI.Xaml.Doc
 					}
 					case 'b':
 					case 'strong':
-						pushSpan(new Microsoft.UI.Xaml.Documents.Bold());
+						pushSpan(new Xaml.Documents.Bold());
 						break;
 					case 'i':
 					case 'em':
-						pushSpan(new Microsoft.UI.Xaml.Documents.Italic());
+						pushSpan(new Xaml.Documents.Italic());
 						break;
 					case 'u':
-						pushSpan(new Microsoft.UI.Xaml.Documents.Underline());
+						pushSpan(new Xaml.Documents.Underline());
 						break;
 					case 'a': {
-						const link = new Microsoft.UI.Xaml.Documents.Hyperlink();
+						const link = new Xaml.Documents.Hyperlink();
 						const href = (token as { kind: 'open'; tag: string; attrs: Record<string, string> }).attrs['href'];
 						if (href) {
 							try { link.NavigateUri = new Windows.Foundation.Uri(href); } catch (_) { }
 						}
 						if (linkColor) {
-							link.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(linkColor.windows);
+							link.Foreground = new Xaml.Media.SolidColorBrush(linkColor.windows);
 						}
 						pushSpan(link);
 						break;
 					}
 					case 'span':
-						pushSpan(new Microsoft.UI.Xaml.Documents.Span());
+						pushSpan(new Xaml.Documents.Span());
 						break;
 				}
 				break;
 			case 'close':
 				switch (token.tag) {
 					case 'p': {
-						para = new Microsoft.UI.Xaml.Documents.Paragraph();
+						para = new Xaml.Documents.Paragraph();
 						paragraphs.push(para);
 						stack.length = 1;
 						stack[0] = para;
@@ -159,15 +160,15 @@ function buildParagraphs(html: string, linkColor?: Color): Microsoft.UI.Xaml.Doc
 }
 
 export class HtmlView extends HtmlViewBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.RichTextBlock;
+	declare nativeViewProtected: Xaml.Controls.RichTextBlock;
 
 	public createNativeView() {
-		const nativeView = new Microsoft.UI.Xaml.Controls.RichTextBlock();
+		const nativeView = new Xaml.Controls.RichTextBlock();
 		nativeView.IsTextSelectionEnabled = true;
 		return nativeView;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.RichTextBlock {
+	get windows(): Xaml.Controls.RichTextBlock {
 		return this.nativeViewProtected;
 	}
 
@@ -193,12 +194,12 @@ export class HtmlView extends HtmlViewBase {
 		this.nativeViewProtected.IsTextSelectionEnabled = value;
 	}
 
-	[colorProperty.getDefault](): Microsoft.UI.Xaml.Media.Brush {
+	[colorProperty.getDefault](): Xaml.Media.Brush {
 		return this.nativeViewProtected.Foreground;
 	}
-	[colorProperty.setNative](value: Color | Microsoft.UI.Xaml.Media.Brush) {
+	[colorProperty.setNative](value: Color | Xaml.Media.Brush) {
 		this.nativeViewProtected.Foreground = value instanceof Color
-			? new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows)
+			? new Xaml.Media.SolidColorBrush(value.windows)
 			: value;
 	}
 

@@ -1,3 +1,4 @@
+import { Xaml, Composition, XAML_NS } from '../winui';
 export * from './list-view-common';
 
 import { ListViewBase, itemTemplatesProperty, rowHeightProperty, separatorColorProperty } from './list-view-common';
@@ -18,8 +19,8 @@ const LOAD_MORE_THRESHOLD = 8;
 // event (only per-item or whole-collection Reset), so we defer to a single Reset via refresh() instead.
 const GRANULAR_MAX = 64;
 
-const CHOOSING_TYPE = 'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.ListViewBase,Microsoft.UI.Xaml.Controls.ChoosingItemContainerEventArgs>';
-const CC_TYPE = 'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.ListViewBase,Microsoft.UI.Xaml.Controls.ContainerContentChangingEventArgs>';
+const CHOOSING_TYPE = `Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.ListViewBase,${XAML_NS}.Controls.ChoosingItemContainerEventArgs>`;
+const CC_TYPE = `Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.ListViewBase,${XAML_NS}.Controls.ContainerContentChangingEventArgs>`;
 
 interface Row {
 	header: boolean;
@@ -36,9 +37,9 @@ interface Row {
 // DataTemplate ContentTemplateRoot typing problem. ContainerContentChanging binds each NS view as a ViewHolder.
 // Reusing on rebind, building only on first use or template change.
 export class ListView extends ListViewBase {
-	nativeViewProtected!: Microsoft.UI.Xaml.Controls.ListView;
+	nativeViewProtected!: Xaml.Controls.ListView;
 
-	private _clickDelegate: Microsoft.UI.Xaml.Controls.ItemClickEventHandler | null = null;
+	private _clickDelegate: Xaml.Controls.ItemClickEventHandler | null = null;
 	// Held so their JS wrappers aren't GC'd. If collected, the events fire into dead callbacks and rows never bind.
 	private _choosingDelegate: any = null;
 	private _ccDelegate: any = null;
@@ -57,8 +58,8 @@ export class ListView extends ListViewBase {
 	// Row-separator colour (drawn as a 1px composition line at each container's bottom edge); null = none.
 	private _separatorColor: Windows.UI.Color | null = null;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.ListView {
-		const lv = new Microsoft.UI.Xaml.Controls.ListView();
+	public createNativeView(): Xaml.Controls.ListView {
+		const lv = new Xaml.Controls.ListView();
 		lv.IsItemClickEnabled = true;
 		lv.SelectionMode = 0; // None
 		lv.HorizontalAlignment = 3; // Stretch
@@ -66,7 +67,7 @@ export class ListView extends ListViewBase {
 		lv.VerticalAlignment = 3;
 		// Kill the per-container entrance/reposition animations WinUI runs on realize. Pointless work
 		// per row in a recycling virtualized list.
-		try { lv.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection(); } catch (_e) {}
+		try { lv.ItemContainerTransitions = new Xaml.Media.Animation.TransitionCollection(); } catch (_e) {}
 
 		// ShowsScrollingPlaceholders defaults true: WinUI defers ContainerContentChanging until a fling
 		// settles, leaving blank placeholder rows mid-scroll. Off = realize+bind synchronously as rows
@@ -77,7 +78,7 @@ export class ListView extends ListViewBase {
 		// + reveal brushes we never use, re-evaluated per realized container) with a bare ContentPresenter
 		// so each container is cheap to realize. Tap still works via ItemClick.
 		try {
-			const itemStyle = Microsoft.UI.Xaml.Markup.XamlReader.Load(
+			const itemStyle = Xaml.Markup.XamlReader.Load(
 				'<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ListViewItem">' +
 					'<Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0"/>' +
 					'<Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/>' +
@@ -89,7 +90,7 @@ export class ListView extends ListViewBase {
 					'VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" ' +
 					'Padding="{TemplateBinding Padding}"/>' +
 					'</ControlTemplate></Setter.Value></Setter></Style>',
-			) as Microsoft.UI.Xaml.Style;
+			) as Xaml.Style;
 			if (itemStyle) lv.ItemContainerStyle = itemStyle;
 		} catch (_e) {}
 		return lv;
@@ -117,7 +118,7 @@ export class ListView extends ListViewBase {
 			lv.ContainerContentChanging = this._ccDelegate;
 		} catch (_e) {}
 
-		this._clickDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.ItemClickEventHandler', (_s: any, e: any) => {
+		this._clickDelegate = NSWinRT.asDelegate(`${XAML_NS}.Controls.ItemClickEventHandler`, (_s: any, e: any) => {
 			const owner = ref.deref();
 			if (!owner) return;
 			try {
@@ -296,11 +297,11 @@ export class ListView extends ListViewBase {
 		} catch (_e) {}
 	}
 
-	private _makeContainer(): Microsoft.UI.Xaml.Controls.ListViewItem {
-		const lvi = new Microsoft.UI.Xaml.Controls.ListViewItem();
+	private _makeContainer(): Xaml.Controls.ListViewItem {
+		const lvi = new Xaml.Controls.ListViewItem();
 		lvi.HorizontalContentAlignment = 3; // Stretch
 		lvi.VerticalContentAlignment = 0; // Top
-		lvi.Padding = Microsoft.UI.Xaml.ThicknessHelper.FromUniformLength(0);
+		lvi.Padding = Xaml.ThicknessHelper.FromUniformLength(0);
 		// Reserve a deterministic min height so a recycled container never collapses to 0
 		// before its content re-measures (0-height rows render blank and skew scroll math).
 		lvi.MinHeight = this._effectiveRowHeight && this._effectiveRowHeight > 0 ? this._effectiveRowHeight : 52;
@@ -313,7 +314,7 @@ export class ListView extends ListViewBase {
 	private _applySeparator(container: any): void {
 		if (!container) return;
 		try {
-			const EP = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview;
+			const EP = Xaml.Hosting.ElementCompositionPreview;
 			if (!this._separatorColor) {
 				if (container.__ns_sepVisual) {
 					EP.SetElementChildVisual(container, null as never);
@@ -321,7 +322,7 @@ export class ListView extends ListViewBase {
 				}
 				return;
 			}
-			let sprite = container.__ns_sepVisual as Microsoft.UI.Composition.SpriteVisual;
+			let sprite = container.__ns_sepVisual as Composition.SpriteVisual;
 			if (!sprite) {
 				const N = Windows.Foundation.Numerics;
 				const c = EP.GetElementVisual(container).Compositor;
@@ -334,7 +335,7 @@ export class ListView extends ListViewBase {
 				container.__ns_sepVisual = sprite;
 				EP.SetElementChildVisual(container, sprite);
 			}
-			(sprite.Brush as Microsoft.UI.Composition.CompositionColorBrush).Color = this._separatorColor;
+			(sprite.Brush as Composition.CompositionColorBrush).Color = this._separatorColor;
 		} catch (_e) {}
 	}
 

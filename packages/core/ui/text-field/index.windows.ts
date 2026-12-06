@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './text-field-common';
 
 import { TextFieldBase, secureProperty } from './text-field-common';
@@ -16,35 +17,35 @@ const KEYBOARD_SCOPE: Record<string, number> = {
 	integer: 29,
 };
 
-function applyInputScope(nativeView: Microsoft.UI.Xaml.Controls.TextBox, kbType: string): void {
+function applyInputScope(nativeView: Xaml.Controls.TextBox, kbType: string): void {
 	const scopeValue = KEYBOARD_SCOPE[kbType];
 	if (scopeValue === undefined) {
 		return;
 	}
-	const scope = new Microsoft.UI.Xaml.Input.InputScope();
-	const scopeName = new Microsoft.UI.Xaml.Input.InputScopeName(scopeValue);
+	const scope = new Xaml.Input.InputScope();
+	const scopeName = new Xaml.Input.InputScopeName(scopeValue);
 	// Names is typed as `IVector | array`; the runtime hands back the IVector, so building
 	// the collection can throw across the bridge. Keep this guarded.
 	try {
-		(scope.Names as Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.Input.InputScopeName>).Append(scopeName);
+		(scope.Names as Windows.Foundation.Collections.IVector<Xaml.Input.InputScopeName>).Append(scopeName);
 		nativeView.InputScope = scope;
 	} catch (_e) {}
 }
 
 export class TextField extends TextFieldBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.TextBox | Microsoft.UI.Xaml.Controls.PasswordBox;
+	declare nativeViewProtected: Xaml.Controls.TextBox | Xaml.Controls.PasswordBox;
 	private _isSecure = false;
-	private _keyDownDelegate: Microsoft.UI.Xaml.Input.KeyEventHandler | null = null;
+	private _keyDownDelegate: Xaml.Input.KeyEventHandler | null = null;
 
 	// Declared so TS sees it through the common base; re-attached after the secure view swap.
 	declare _attachTextChangeListener: () => void;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.TextBox | Microsoft.UI.Xaml.Controls.PasswordBox {
+	public createNativeView(): Xaml.Controls.TextBox | Xaml.Controls.PasswordBox {
 		// `secure` is parsed before the native view is created; pick the correct control up-front.
 		if (this.secure != null) {
 			this._isSecure = !!this.secure;
 		}
-		return this._isSecure ? new Microsoft.UI.Xaml.Controls.PasswordBox() : new Microsoft.UI.Xaml.Controls.TextBox();
+		return this._isSecure ? new Xaml.Controls.PasswordBox() : new Xaml.Controls.TextBox();
 	}
 
 	public initNativeView(): void {
@@ -64,7 +65,7 @@ export class TextField extends TextFieldBase {
 			return;
 		}
 		try {
-			const transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush({ A: 0, R: 0, G: 0, B: 0 } as unknown as Windows.UI.Color);
+			const transparent = new Xaml.Media.SolidColorBrush({ A: 0, R: 0, G: 0, B: 0 } as unknown as Windows.UI.Color);
 			for (const key of ['TextControlBackgroundPointerOver', 'TextControlBackgroundFocused', 'TextControlBackgroundDisabled']) {
 				try { nv.Resources.Insert(key, transparent); } catch (_e) {}
 			}
@@ -77,7 +78,7 @@ export class TextField extends TextFieldBase {
 			return;
 		}
 		const ref = new WeakRef(this);
-		this._keyDownDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.Input.KeyEventHandler', (_sender: any, e: Microsoft.UI.Xaml.Input.KeyRoutedEventArgs) => {
+		this._keyDownDelegate = NSWinRT.asDelegate(`${XAML_NS}.Input.KeyEventHandler`, (_sender: any, e: Xaml.Input.KeyRoutedEventArgs) => {
 			if (e.Key === Windows.System.VirtualKey.Enter) {
 				const owner = ref.deref();
 				if (owner) owner.notify({ eventName: TextFieldBase.returnPressEvent, object: owner });
@@ -86,10 +87,10 @@ export class TextField extends TextFieldBase {
 		// handledEventsToo: Enter still arrives when the TextBox handles it. A runtime that can't
 		// box the handler for AddHandler throws; the KeyDown event is the fallback.
 		try {
-			nv.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent, this._keyDownDelegate, true);
+			nv.AddHandler(Xaml.UIElement.KeyDownEvent, this._keyDownDelegate, true);
 		} catch (_e) {
 			try {
-				(nv as Microsoft.UI.Xaml.UIElement).KeyDown = this._keyDownDelegate;
+				(nv as Xaml.UIElement).KeyDown = this._keyDownDelegate;
 			} catch (_e2) {}
 		}
 	}
@@ -105,7 +106,7 @@ export class TextField extends TextFieldBase {
 		// Carry the value across the swap from the JS model (source of truth), not off `prev`.
 		const currentText = this.text ?? '';
 
-		const newView = this._isSecure ? new Microsoft.UI.Xaml.Controls.PasswordBox() : new Microsoft.UI.Xaml.Controls.TextBox();
+		const newView = this._isSecure ? new Xaml.Controls.PasswordBox() : new Xaml.Controls.TextBox();
 
 		// Must swap in the ACTUAL visual parent (not the NS parent's nativeViewProtected).
 		// Using the NS parent's Border missed the real container and the swap silently no-op'd,
@@ -113,7 +114,7 @@ export class TextField extends TextFieldBase {
 		const visualParent = prev?.Parent;
 		let swapped = false;
 		if (visualParent) {
-			const children = (visualParent as Microsoft.UI.Xaml.Controls.Panel).Children;
+			const children = (visualParent as Xaml.Controls.Panel).Children;
 			const index = children ? nativeChildIndex(children, prev) : -1;
 			if (index >= 0) {
 				children.RemoveAt(index);
@@ -121,14 +122,14 @@ export class TextField extends TextFieldBase {
 				swapped = true;
 			}
 			if (!swapped) {
-				const contentHost = visualParent as Microsoft.UI.Xaml.Controls.ContentControl;
+				const contentHost = visualParent as Xaml.Controls.ContentControl;
 				if (contentHost.Content === prev) {
 					contentHost.Content = newView;
 					swapped = true;
 				}
 			}
 			if (!swapped) {
-				const borderHost = visualParent as Microsoft.UI.Xaml.Controls.Border;
+				const borderHost = visualParent as Xaml.Controls.Border;
 				if (borderHost.Child === prev) {
 					borderHost.Child = newView;
 					swapped = true;
@@ -137,16 +138,16 @@ export class TextField extends TextFieldBase {
 		}
 		this.nativeViewProtected = newView;
 		if (this._isSecure) {
-			(newView as Microsoft.UI.Xaml.Controls.PasswordBox).Password = currentText;
+			(newView as Xaml.Controls.PasswordBox).Password = currentText;
 		} else {
-			(newView as Microsoft.UI.Xaml.Controls.TextBox).Text = currentText;
+			(newView as Xaml.Controls.TextBox).Text = currentText;
 		}
 		this._attachTextChangeListener();
 		this._attachReturnKeyListener();
 	}
 
 	[hintProperty.setNative](value: string) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.PlaceholderText !== 'undefined') {
 			nativeView.PlaceholderText = value ?? '';
 		}
@@ -154,7 +155,7 @@ export class TextField extends TextFieldBase {
 
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[editableProperty.setNative](value: boolean) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.IsReadOnly !== 'undefined') {
 			nativeView.IsReadOnly = !value;
 		}
@@ -162,7 +163,7 @@ export class TextField extends TextFieldBase {
 
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[maxLengthProperty.setNative](value: number) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.MaxLength !== 'undefined') {
 			nativeView.MaxLength = value ?? 0;
 		}
@@ -171,13 +172,13 @@ export class TextField extends TextFieldBase {
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[keyboardTypeProperty.setNative](value: CoreTypes.KeyboardInputType) {
 		if (this.nativeViewProtected) {
-			applyInputScope(this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox, value);
+			applyInputScope(this.nativeViewProtected as Xaml.Controls.TextBox, value);
 		}
 	}
 
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[autocapitalizationTypeProperty.setNative](value: CoreTypes.AutocapitalizationInputType) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.CharacterCasing !== 'undefined') {
 			nativeView.CharacterCasing = value === 'allcharacters' ? 1 : 0;
 		}
@@ -187,7 +188,7 @@ export class TextField extends TextFieldBase {
 	[colorProperty.setNative](value: Color | null) {
 		const nativeView = this.nativeViewProtected;
 		if (nativeView && value instanceof Color) {
-			nativeView.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+			nativeView.Foreground = new Xaml.Media.SolidColorBrush(value.windows);
 		}
 	}
 }

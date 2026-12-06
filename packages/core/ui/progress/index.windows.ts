@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 import { maxValueProperty, ProgressBase, valueProperty } from './progress-common';
 import { Color } from '../../color';
 import { colorProperty, backgroundColorProperty, backgroundInternalProperty } from '../styling/style-properties';
@@ -8,24 +9,24 @@ export * from './progress-common';
 // ProgressBar is not WinRT-activatable in this WinAppSDK build: `new ProgressBar()` throws E_NOTIMPL (0x80004001).
 // Create via XamlReader instead; attempt `new` only until first failure, then go straight to XamlReader.
 let _progressBarActivatable: boolean | undefined;
-function createProgressBar(): Microsoft.UI.Xaml.Controls.ProgressBar {
+function createProgressBar(): Xaml.Controls.ProgressBar {
 	if (_progressBarActivatable !== false) {
 		try {
-			const pb = new Microsoft.UI.Xaml.Controls.ProgressBar();
+			const pb = new Xaml.Controls.ProgressBar();
 			_progressBarActivatable = true;
 			return pb;
 		} catch (_e) {
 			_progressBarActivatable = false;
 		}
 	}
-	return Microsoft.UI.Xaml.Markup.XamlReader.Load('<ProgressBar xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />') as Microsoft.UI.Xaml.Controls.ProgressBar;
+	return Xaml.Markup.XamlReader.Load('<ProgressBar xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />') as Xaml.Controls.ProgressBar;
 }
 
 export class Progress extends ProgressBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.ProgressBar;
-	private _windows: Microsoft.UI.Xaml.Controls.ProgressBar;
+	nativeViewProtected: Xaml.Controls.ProgressBar;
+	private _windows: Xaml.Controls.ProgressBar;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.ProgressBar {
+	public createNativeView(): Xaml.Controls.ProgressBar {
 		this._windows = createProgressBar();
 		return this._windows;
 	}
@@ -49,7 +50,7 @@ export class Progress extends ProgressBase {
 	}
 	[colorProperty.setNative](value: Color | number) {
 		if (value instanceof Color) {
-			this.nativeViewProtected.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+			this.nativeViewProtected.Foreground = new Xaml.Media.SolidColorBrush(value.windows);
 		} else {
 			this.nativeViewProtected.Foreground = null;
 		}
@@ -60,7 +61,7 @@ export class Progress extends ProgressBase {
 	}
 	[backgroundColorProperty.setNative](value: Color | number) {
 		if (value instanceof Color) {
-			this.nativeViewProtected.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+			this.nativeViewProtected.Background = new Xaml.Media.SolidColorBrush(value.windows);
 		} else {
 			this.nativeViewProtected.Background = null;
 		}

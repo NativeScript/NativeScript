@@ -1,27 +1,28 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './time-picker-common';
 
 import { TimePickerBase, hourProperty, minuteProperty, timeProperty } from './time-picker-common';
 
 export class TimePicker extends TimePickerBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.TimePicker;
-	private _windows: Microsoft.UI.Xaml.Controls.TimePicker;
+	nativeViewProtected: Xaml.Controls.TimePicker;
+	private _windows: Xaml.Controls.TimePicker;
 	private _timeChangedHandler: any = null;
 	// Guards the SelectedTimeChanged feedback loop when we set the value programmatically.
 	private _suppressChange = false;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.TimePicker {
-		this._windows = new Microsoft.UI.Xaml.Controls.TimePicker();
+	public createNativeView(): Xaml.Controls.TimePicker {
+		this._windows = new Xaml.Controls.TimePicker();
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.TimePicker {
+	get windows(): Xaml.Controls.TimePicker {
 		return this._windows;
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
 		const that = new WeakRef(this);
-		const handler = (_sender: Microsoft.UI.Xaml.Controls.TimePicker, args: Microsoft.UI.Xaml.Controls.TimePickerSelectedValueChangedEventArgs) => {
+		const handler = (_sender: Xaml.Controls.TimePicker, args: Xaml.Controls.TimePickerSelectedValueChangedEventArgs) => {
 			const owner = that.deref();
 			if (!owner || owner._suppressChange) return;
 			const raw = args.NewTime as any; // System.Nullable<System.TimeSpan>
@@ -37,7 +38,7 @@ export class TimePicker extends TimePickerBase {
 			owner.notify({ eventName: TimePickerBase.timeChangeEvent, object: owner, value: { hour, minute } });
 		};
 		this._timeChangedHandler = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.TimePicker,Microsoft.UI.Xaml.Controls.TimePickerSelectedValueChangedEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.TimePicker,${XAML_NS}.Controls.TimePickerSelectedValueChangedEventArgs>`,
 			handler
 		);
 		this._windows.SelectedTimeChanged = this._timeChangedHandler;

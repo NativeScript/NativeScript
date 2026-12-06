@@ -1,3 +1,4 @@
+import { Xaml, Composition, UIText, XAML_NS } from '../winui';
 export * from './text-base-common';
 
 import { TextBaseCommon, textProperty, formattedTextProperty, textTransformProperty, textAlignmentProperty, whiteSpaceProperty, resetSymbol, textShadowProperty, letterSpacingProperty, lineHeightProperty, textDecorationProperty } from './text-base-common';
@@ -19,9 +20,9 @@ function toDip(value: CoreTypes.LengthType, auto = 0): number {
 	return auto;
 }
 
-function makeThickness(options: { Left?: number; Top?: number; Right?: number; Bottom?: number }, def: Microsoft.UI.Xaml.Thickness): Microsoft.UI.Xaml.Thickness {
+function makeThickness(options: { Left?: number; Top?: number; Right?: number; Bottom?: number }, def: Xaml.Thickness): Xaml.Thickness {
 	const { Left, Top, Right, Bottom } = options;
-	return Microsoft.UI.Xaml.ThicknessHelper.FromLengths(Left ?? def.Left, Top ?? def.Top, Right ?? def.Right, Bottom ?? def.Bottom);
+	return Xaml.ThicknessHelper.FromLengths(Left ?? def.Left, Top ?? def.Top, Right ?? def.Right, Bottom ?? def.Bottom);
 }
 
 // Microsoft.UI.Text.FontWeights resolves in WinUI3; guarded so a future projection gap degrades gracefully.
@@ -30,17 +31,17 @@ function toFontWeight(value: FontWeightType): any {
 		switch (value) {
 			case '700':
 			case 'bold':
-				return Microsoft.UI.Text.FontWeights.Bold;
+				return UIText.FontWeights.Bold;
 			case '400':
 			case 'normal':
-				return Microsoft.UI.Text.FontWeights.Normal;
-			case '100': return Microsoft.UI.Text.FontWeights.Thin;
-			case '200': return Microsoft.UI.Text.FontWeights.ExtraLight;
-			case '300': return Microsoft.UI.Text.FontWeights.Light;
-			case '500': return Microsoft.UI.Text.FontWeights.Medium;
-			case '600': return Microsoft.UI.Text.FontWeights.SemiBold;
-			case '800': return Microsoft.UI.Text.FontWeights.ExtraBold;
-			case '900': return Microsoft.UI.Text.FontWeights.Black;
+				return UIText.FontWeights.Normal;
+			case '100': return UIText.FontWeights.Thin;
+			case '200': return UIText.FontWeights.ExtraLight;
+			case '300': return UIText.FontWeights.Light;
+			case '500': return UIText.FontWeights.Medium;
+			case '600': return UIText.FontWeights.SemiBold;
+			case '800': return UIText.FontWeights.ExtraBold;
+			case '900': return UIText.FontWeights.Black;
 			default:
 				return null;
 		}
@@ -51,23 +52,23 @@ function toFontWeight(value: FontWeightType): any {
 
 function fromFontWeight(value: any): FontWeightType {
 	switch (value) {
-		case Microsoft.UI.Text.FontWeights.Bold:
+		case UIText.FontWeights.Bold:
 			return '700';
-		case Microsoft.UI.Text.FontWeights.Normal:
+		case UIText.FontWeights.Normal:
 			return '400';
-		case Microsoft.UI.Text.FontWeights.Thin:
+		case UIText.FontWeights.Thin:
 			return '100';
-		case Microsoft.UI.Text.FontWeights.ExtraLight:
+		case UIText.FontWeights.ExtraLight:
 			return '200';
-		case Microsoft.UI.Text.FontWeights.Light:
+		case UIText.FontWeights.Light:
 			return '300';
-		case Microsoft.UI.Text.FontWeights.Medium:
+		case UIText.FontWeights.Medium:
 			return '500';
-		case Microsoft.UI.Text.FontWeights.SemiBold:
+		case UIText.FontWeights.SemiBold:
 			return '600';
-		case Microsoft.UI.Text.FontWeights.ExtraBold:
+		case UIText.FontWeights.ExtraBold:
 			return '800';
-		case Microsoft.UI.Text.FontWeights.Black:
+		case UIText.FontWeights.Black:
 			return '900';
 		default:
 			return '400';
@@ -127,7 +128,7 @@ function toTextDecorations(value: CoreTypes.TextDecorationType): number {
 	return flags;
 }
 
-const HYPERLINK_CLICK_TYPE = 'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Documents.Hyperlink,Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs>';
+const HYPERLINK_CLICK_TYPE = `Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Documents.Hyperlink,${XAML_NS}.Documents.HyperlinkClickEventArgs>`;
 
 // Build TextBlock.Inlines from a NativeScript FormattedString, applying per-span font/color/
 // decoration. Falls back to plain text for views without an Inlines property (TextBox, Button).
@@ -141,7 +142,7 @@ function _buildFormattedInlines(formattedText: any, inlines: any): void {
 
 	for (let i = 0; i < spans.length; i++) {
 		const span = spans.getItem(i);
-		const run = new Microsoft.UI.Xaml.Documents.Run();
+		const run = new Xaml.Documents.Run();
 		const spanText = span.text ?? '';
 		run.Text = textTransform && textTransform !== 'none' ? getTransformedText(spanText, textTransform) : spanText;
 
@@ -159,7 +160,7 @@ function _buildFormattedInlines(formattedText: any, inlines: any): void {
 			if (fw !== null) run.FontWeight = fw;
 		}
 		if (span.color) {
-			try { run.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush((span.color as any).windows); } catch (_e) {}
+			try { run.Foreground = new Xaml.Media.SolidColorBrush((span.color as any).windows); } catch (_e) {}
 		}
 
 		// Span-level decoration only: host-level decoration is set on the TextBlock itself and
@@ -174,10 +175,10 @@ function _buildFormattedInlines(formattedText: any, inlines: any): void {
 		// it isn't GC'd while only the native Click holds it.
 		if (span.tappable) {
 			try {
-				const link = new Microsoft.UI.Xaml.Documents.Hyperlink();
+				const link = new Xaml.Documents.Hyperlink();
 				try { link.UnderlineStyle = 0 as never; } catch (_e) {}
 				if (span.color) {
-					try { link.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush((span.color as any).windows); } catch (_e) {}
+					try { link.Foreground = new Xaml.Media.SolidColorBrush((span.color as any).windows); } catch (_e) {}
 				}
 				const del = NSWinRT.asDelegate(HYPERLINK_CLICK_TYPE, () => span._emit('linkTap'));
 				(span as any).__winLinkDelegate = del;
@@ -199,7 +200,7 @@ const _fgBrushCache = new Map<number, any>(); // argb → SolidColorBrush
 const _FG_BRUSH_MAX = 32;
 
 export class TextBase extends TextBaseCommon {
-	nativeViewProtected!: Microsoft.UI.Xaml.Controls.TextBox | Microsoft.UI.Xaml.Controls.TextBlock | Microsoft.UI.Xaml.Controls.PasswordBox | Microsoft.UI.Xaml.Controls.Button;
+	nativeViewProtected!: Xaml.Controls.TextBox | Xaml.Controls.TextBlock | Xaml.Controls.PasswordBox | Xaml.Controls.Button;
 
 	[textProperty.getDefault](): symbol {
 		return resetSymbol;
@@ -213,8 +214,8 @@ export class TextBase extends TextBaseCommon {
 		this._setNativeText(reset);
 	}
 
-	private _textShadowVisual: Microsoft.UI.Composition.SpriteVisual | null = null;
-	private _wrapTextBlock: Microsoft.UI.Xaml.Controls.TextBlock | null = null;
+	private _textShadowVisual: Composition.SpriteVisual | null = null;
+	private _wrapTextBlock: Xaml.Controls.TextBlock | null = null;
 	// Active text-shadow for a TextBox (TextField/TextView). The C++ glyph mask is a snapshot, so we
 	// remember the value and rebuild it when the text changes. null when no shadow / not a TextBox.
 	private _textBoxShadow: ShadowCSSValues | null = null;
@@ -252,7 +253,7 @@ export class TextBase extends TextBaseCommon {
 			if (typeof nv.GetAlphaMask !== 'function') {
 				if (typeof nv.Content !== 'undefined' && typeof nv.TextWrapping === 'undefined') {
 					if (!this._wrapTextBlock) {
-						const tb = new Microsoft.UI.Xaml.Controls.TextBlock();
+						const tb = new Xaml.Controls.TextBlock();
 						tb.Text = getTransformedText(this.text ?? '', this.textTransform);
 						nv.Content = tb;
 						this._wrapTextBlock = tb;
@@ -267,11 +268,11 @@ export class TextBase extends TextBaseCommon {
 					return;
 				}
 			}
-			const host = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tv);
+			const host = Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tv);
 			const compositor = host.Compositor;
 
 			if (this._textShadowVisual) {
-				Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tv, null as never);
+				Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tv, null as never);
 				this._textShadowVisual = null;
 			}
 			if (!value || !value.color || typeof tv.GetAlphaMask !== 'function') {
@@ -296,12 +297,12 @@ export class TextBase extends TextBaseCommon {
 			// from the TextBlock itself).
 			sprite.Shadow = drop;
 
-			Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tv, sprite);
+			Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(tv, sprite);
 			this._textShadowVisual = sprite;
 		} catch (_e) {}
 	}
 
-	[colorProperty.getDefault](): Microsoft.UI.Xaml.Media.Brush | null {
+	[colorProperty.getDefault](): Xaml.Media.Brush | null {
 		const nativeView = this.nativeTextViewProtected;
 		return nativeView?.Foreground ?? null;
 	}
@@ -316,7 +317,7 @@ export class TextBase extends TextBaseCommon {
 					const argb = (value as any).argb as number;
 					brush = _fgBrushCache.get(argb) ?? null;
 					if (!brush) {
-						brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+						brush = new Xaml.Media.SolidColorBrush(value.windows);
 						if (_fgBrushCache.size >= _FG_BRUSH_MAX) {
 							_fgBrushCache.delete(_fgBrushCache.keys().next().value as number);
 						}
@@ -325,9 +326,9 @@ export class TextBase extends TextBaseCommon {
 				} else if (value != null) {
 					//@ts-ignore
 					if (value instanceof Windows.UI.Color) {
-						brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(value as any);
+						brush = new Xaml.Media.SolidColorBrush(value as any);
 					} else {
-						brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(new Color(value as never).windows);
+						brush = new Xaml.Media.SolidColorBrush(new Color(value as never).windows);
 					}
 				}
 				if (brush) {
@@ -421,7 +422,7 @@ export class TextBase extends TextBaseCommon {
 			if (typeof nativeView.Inlines === 'undefined' && typeof nativeView.Content !== 'undefined') {
 				// Button: no Inlines on the control itself. Host the spans in a TextBlock Content.
 				if (!this._wrapTextBlock) {
-					this._wrapTextBlock = new Microsoft.UI.Xaml.Controls.TextBlock();
+					this._wrapTextBlock = new Xaml.Controls.TextBlock();
 					nativeView.Content = this._wrapTextBlock;
 					// The Button itself has no TextDecorations. Carry the host-level value over
 					// to the freshly created TextBlock.
@@ -521,7 +522,7 @@ export class TextBase extends TextBaseCommon {
 		if (typeof nativeView.TextWrapping === 'undefined' && typeof nativeView.Content !== 'undefined') {
 			if (value !== 'nowrap') {
 				if (!this._wrapTextBlock) {
-					const tb = new Microsoft.UI.Xaml.Controls.TextBlock();
+					const tb = new Xaml.Controls.TextBlock();
 					// Read the text from the model, not nativeView.Content: a Button's Content getter does
 				// NOT return a JS string after boxing (it's an IInspectable wrapper), so the old
 				// `=== 'string'` check failed and the TextBlock was created empty → blank Button.
@@ -578,7 +579,7 @@ export class TextBase extends TextBaseCommon {
 		if (host.TextDecorations === undefined && flags && typeof nativeView.Content !== 'undefined') {
 			// Button: string Content can't render decorations. Hoist it into a TextBlock.
 			if (!this._wrapTextBlock) {
-				const tb = new Microsoft.UI.Xaml.Controls.TextBlock();
+				const tb = new Xaml.Controls.TextBlock();
 				// Read the text from the model, not nativeView.Content: a Button's Content getter does
 				// NOT return a JS string after boxing (it's an IInspectable wrapper), so the old
 				// `=== 'string'` check failed and the TextBlock was created empty → blank Button.
