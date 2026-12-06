@@ -6,8 +6,8 @@
  * stay unit-testable without a device.
  */
 
-import { type HmrOverlayPosition, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
-import { asColor, formatStatusText, HMR_OVERLAY_POSITION, getOverlayGlobal, getRuntimeState, MAX_CODE_LINES, resolveCoreExport, runOverlayAction, type LiveOverlayRefs } from './dev-overlay-shared.js';
+import { type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { asColor, formatStatusText, getOverlayGlobal, getRuntimeState, MAX_CODE_LINES, resolveCoreExport, runOverlayAction, type LiveOverlayRefs } from './dev-overlay-shared.js';
 
 function resolveActivePage(): any {
 	try {
@@ -130,20 +130,16 @@ export function readAndroidSafeAreaInsets(): AndroidSafeAreaInsets | null {
  * now the norm rather than the exception).
  *
  * This pure helper folds the system-bar safe-area insets into the chip's
- * margin so the toast always clears the status bar (top position) /
- * navigation bar (bottom position). It is deterministic and free of
- * native deps so the rules stay unit-testable — the runtime reads the
- * live insets via `readAndroidSafeAreaInsets()` and forwards them here.
- *
- *   - 'top':    margin.top    = baseVerticalInset + safeInsets.top
- *   - 'bottom': margin.bottom = baseVerticalInset + safeInsets.bottom
- *   - 'center': fixed `centerMargin` all around (vertically centered, so
- *               it never approaches the system bars on normal viewports).
+ * margin so the toast always clears the status bar
+ * (`margin.top = baseVerticalInset + safeInsets.top`). It is deterministic
+ * and free of native deps so the rules stay unit-testable — the runtime
+ * reads the live insets via `readAndroidSafeAreaInsets()` and forwards
+ * them here.
  *
  * Horizontal margins always include the relevant safe-area inset so a
  * landscape display cutout / gesture pill doesn't clip the chip edge.
  */
-export function computeAndroidToastMargin(input: { position: HmrOverlayPosition; safeInsets?: AndroidSafeAreaInsets | null; baseVerticalInset?: number; baseHorizontalInset?: number; centerMargin?: number }): AndroidToastMargin {
+export function computeAndroidToastMargin(input: { safeInsets?: AndroidSafeAreaInsets | null; baseVerticalInset?: number; baseHorizontalInset?: number }): AndroidToastMargin {
 	// Clamp to a finite, non-negative number; fall back to `fallback`
 	// for missing/NaN input so a glitched measurement can't produce a
 	// negative or NaN margin (which NativeScript would silently drop).
@@ -160,20 +156,8 @@ export function computeAndroidToastMargin(input: { position: HmrOverlayPosition;
 	};
 	const baseVerticalInset = clamp(input.baseVerticalInset, 8);
 	const baseHorizontalInset = clamp(input.baseHorizontalInset, 16);
-	const centerMargin = clamp(input.centerMargin, 24);
-
-	if (input.position === 'center') {
-		return { top: centerMargin, right: centerMargin, bottom: centerMargin, left: centerMargin };
-	}
-
 	const left = Math.round(baseHorizontalInset + safe.left);
 	const right = Math.round(baseHorizontalInset + safe.right);
-
-	if (input.position === 'bottom') {
-		return { top: 0, right, bottom: Math.round(baseVerticalInset + safe.bottom), left };
-	}
-
-	// 'top' (and any unexpected value) hugs the status-bar safe area.
 	return { top: Math.round(baseVerticalInset + safe.top), right, bottom: 0, left };
 }
 
@@ -191,19 +175,15 @@ function buildLiveOverlayView(snapshot: HmrOverlaySnapshot): Omit<LiveOverlayRef
 	overlay.height = '100%';
 	overlay.horizontalAlignment = 'stretch';
 	overlay.verticalAlignment = 'stretch';
-	// Toast mode lets touches reach the underlying app. We flip
-	// isUserInteractionEnabled in applySnapshotToLiveRefs based on
-	// the resolved position, but keep it false here as a safe default
-	// (the panel itself is purely informational).
+	// Touches reach the underlying app; applySnapshotToLiveRefs enables
+	// interaction only while an action button is shown.
 	try {
 		overlay.isUserInteractionEnabled = false;
 	} catch {}
 
 	const panel = new StackLayout();
 	panel.horizontalAlignment = 'center';
-	// Vertical alignment is overridden in applySnapshotToLiveRefs
-	// based on HMR_OVERLAY_POSITION; 'middle' is the default
-	panel.verticalAlignment = 'middle';
+	panel.verticalAlignment = 'top';
 	panel.width = 320;
 	panel.margin = 24;
 	panel.padding = 16;
@@ -241,7 +221,6 @@ function buildLiveOverlayView(snapshot: HmrOverlaySnapshot): Omit<LiveOverlayRef
 		statusLabel,
 		codeLabel,
 		wasVisible: false,
-		currentPosition: HMR_OVERLAY_POSITION,
 	};
 
 	const Button = resolveCoreExport('Button');
@@ -319,7 +298,7 @@ export function ensureLiveOverlayRefs(snapshot: HmrOverlaySnapshot): LiveOverlay
 	return state.liveRefs;
 }
 
-export function applySnapshotToLiveRefs(refs: Pick<LiveOverlayRefs, 'overlay' | 'titleLabel' | 'statusLabel'> & Partial<Pick<LiveOverlayRefs, 'wasVisible' | 'currentPosition' | 'codeLabel' | 'actionButton' | 'currentAction'>>, snapshot: HmrOverlaySnapshot): void;
+export function applySnapshotToLiveRefs(refs: Pick<LiveOverlayRefs, 'overlay' | 'titleLabel' | 'statusLabel'> & Partial<Pick<LiveOverlayRefs, 'wasVisible' | 'codeLabel' | 'actionButton' | 'currentAction'>>, snapshot: HmrOverlaySnapshot): void;
 export function applySnapshotToLiveRefs(refs: null, snapshot: HmrOverlaySnapshot): void;
 export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot): void {
 	if (!refs) {
@@ -327,13 +306,9 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 	}
 	// 'update' mode shares the live (in-tree) overlay chrome with
 	// 'connection'. Both render a small panel inside the page; only
-	// the colours, text, and (now) panel position change with the
-	// snapshot's tone and the configured overlay position.
+	// the colours and text change with the snapshot's tone.
 	const visible = snapshot.visible && (snapshot.mode === 'connection' || snapshot.mode === 'update');
 	const wasVisible = !!refs.wasVisible;
-	const position = HMR_OVERLAY_POSITION;
-	const previousPosition: HmrOverlayPosition = refs.currentPosition || position;
-	const isToast = position !== 'center';
 
 	refs.titleLabel.text = snapshot.title;
 	refs.statusLabel.text = formatStatusText(snapshot);
@@ -353,25 +328,12 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 		refs.actionButton.visibility = hasAction ? 'visible' : 'collapse';
 	}
 
-	// Backdrop tints (centered modal only). Toast modes use a fully
-	// transparent backdrop so the rest of the app stays visible AND
+	// A fully transparent backdrop so the rest of the app stays visible AND
 	// reachable; the panel itself carries enough colour to stand out.
-	if (isToast) {
-		refs.overlay.backgroundColor = asColor('transparent');
-	} else {
-		// Original wash-by-tone for centered:
-		//   error   → red wash (matches existing UX)
-		//   success → richer green wash so the apply event is visible
-		//             on bright app backgrounds
-		//   default → warm orange (existing connection-overlay look)
-		const overlayBg = snapshot.tone === 'error' ? '#b4181068' : snapshot.tone === 'success' ? '#1f883d80' : '#a1771683';
-		refs.overlay.backgroundColor = asColor(overlayBg);
-	}
+	refs.overlay.backgroundColor = asColor('transparent');
 
-	// Panel chrome — toast and centered share the same chip look,
-	// just position differs. We keep the slightly richer green tint
-	// for the HMR success state so it pops without needing the
-	// backdrop wash.
+	// The slightly richer green tint for the HMR success state makes it pop
+	// without a backdrop wash.
 	let panel: any = null;
 	try {
 		panel = refs.titleLabel.parent;
@@ -384,24 +346,16 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 				panel.borderRadius = 12;
 			} catch {}
 
-			// Position-aware alignment. The wrapper GridLayout fills the
-			// page content area. NativeScript runs every Android activity
-			// edge-to-edge, so that area extends under the status bar and
-			// navigation bar — we fold the system-bar safe-area insets into
-			// the chip's margin (via computeAndroidToastMargin) so a top
-			// chip clears the status bar and a bottom chip clears the nav
-			// bar instead of being clipped behind them. readAndroidSafeAreaInsets
-			// returns null off-Android, so the margins collapse to their base
-			// values (no behavioural change on iOS's in-tree fallback / tests).
+			// The wrapper GridLayout fills the page content area. NativeScript
+			// runs every Android activity edge-to-edge, so that area extends
+			// under the status bar — the chip's margin folds in the system-bar
+			// safe-area insets so it clears the status bar instead of being
+			// clipped behind it. readAndroidSafeAreaInsets returns null
+			// off-Android, so the margins collapse to their base values.
 			try {
-				if (position === 'top' || position === 'bottom') {
-					const m = computeAndroidToastMargin({ position, safeInsets: readAndroidSafeAreaInsets() });
-					panel.verticalAlignment = position;
-					panel.margin = `${m.top} ${m.right} ${m.bottom} ${m.left}`;
-				} else {
-					panel.verticalAlignment = 'middle';
-					panel.margin = 24;
-				}
+				const m = computeAndroidToastMargin({ safeInsets: readAndroidSafeAreaInsets() });
+				panel.verticalAlignment = 'top';
+				panel.margin = `${m.top} ${m.right} ${m.bottom} ${m.left}`;
 			} catch {}
 
 			// Force a tight re-measure so the StackLayout panel hugs the
@@ -419,22 +373,20 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 		}
 	} catch {}
 
-	// Touch passthrough for toast; centered mode keeps the
-	// blocking modal so the dim backdrop is meaningful.
-	// A shown button needs the overlay interactive; on iOS the full-page
-	// overlay then also takes the touches around the panel until the stage changes.
+	// Touches pass through, except that a shown button needs the overlay
+	// interactive; on iOS the full-page overlay then also takes the touches
+	// around the panel until the stage changes.
 	try {
-		refs.overlay.isUserInteractionEnabled = !isToast || hasAction;
+		refs.overlay.isUserInteractionEnabled = hasAction;
 	} catch {}
 
-	const positionChanged = previousPosition !== position;
-	const justAppeared = visible && (!wasVisible || positionChanged);
+	const justAppeared = visible && !wasVisible;
 	const justDismissed = !visible && wasVisible;
 
 	if (justAppeared) {
 		refs.overlay.visibility = 'visible';
-		if (isToast && panel && typeof panel.animate === 'function') {
-			animateLivePanelIn(panel, position);
+		if (panel && typeof panel.animate === 'function') {
+			animateLivePanelIn(panel);
 		} else if (panel) {
 			try {
 				panel.translateY = 0;
@@ -442,8 +394,8 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 			} catch {}
 		}
 	} else if (justDismissed) {
-		if (isToast && panel && typeof panel.animate === 'function') {
-			animateLivePanelOut(panel, previousPosition, () => {
+		if (panel && typeof panel.animate === 'function') {
+			animateLivePanelOut(panel, () => {
 				try {
 					refs.overlay.visibility = 'collapse';
 				} catch {}
@@ -467,7 +419,6 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
 	}
 
 	if (typeof refs.wasVisible !== 'undefined') refs.wasVisible = visible;
-	if (typeof refs.currentPosition !== 'undefined') refs.currentPosition = position;
 }
 
 /**
@@ -479,11 +430,10 @@ export function applySnapshotToLiveRefs(refs: any, snapshot: HmrOverlaySnapshot)
  * 320ms ease-out which feels close to a UIView spring without needing
  * platform-specific APIs.
  */
-function animateLivePanelIn(panel: any, position: HmrOverlayPosition): void {
+function animateLivePanelIn(panel: any): void {
 	if (!panel || typeof panel.animate !== 'function') return;
 	try {
-		const startY = position === 'bottom' ? 80 : -80;
-		panel.translateY = startY;
+		panel.translateY = -80;
 		panel.opacity = 0;
 		const result = panel.animate({
 			translate: { x: 0, y: 0 },
@@ -507,15 +457,14 @@ function animateLivePanelIn(panel: any, position: HmrOverlayPosition): void {
 	}
 }
 
-function animateLivePanelOut(panel: any, position: HmrOverlayPosition, onComplete: () => void): void {
+function animateLivePanelOut(panel: any, onComplete: () => void): void {
 	if (!panel || typeof panel.animate !== 'function') {
 		onComplete();
 		return;
 	}
 	try {
-		const targetY = position === 'bottom' ? 80 : -80;
 		const result = panel.animate({
-			translate: { x: 0, y: targetY },
+			translate: { x: 0, y: -80 },
 			opacity: 0,
 			duration: 220,
 			curve: 'easeIn',

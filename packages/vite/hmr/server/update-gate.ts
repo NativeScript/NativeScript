@@ -36,11 +36,10 @@ interface JsUpdateLike {
  * from it whose current `?t=` URL the device hasn't loaded yet. Import
  * analysis gives a module `?t=<lastHMRTimestamp>`, so that URL is new to the
  * device exactly when the stamp was never served; everything else is a cache
- * hit. Without `served`, a module re-runs when it carries the update's own
- * stamp. Vite also stamps importers above a boundary that stops early (a
- * template accepted in place), so the stamp alone over-counts.
+ * hit. Vite also stamps importers above a boundary that stops early (a
+ * template accepted in place), so the update's own stamp alone over-counts.
  */
-export function collectRerunUrls(moduleGraph: GraphLike, updates: readonly JsUpdateLike[], served?: Pick<ServedModules, 'has'>): string[] {
+export function collectRerunUrls(moduleGraph: GraphLike, updates: readonly JsUpdateLike[], served: Pick<ServedModules, 'has'>): string[] {
 	// Templates are graph nodes (watch files of their component) but never device modules.
 	const urls = new Set<string>();
 	const seen = new Set<GraphNodeLike>();
@@ -56,8 +55,7 @@ export function collectRerunUrls(moduleGraph: GraphLike, updates: readonly JsUpd
 			if (node.id && node.type === 'js' && !isTemplateFile(node.file)) urls.add(node.url);
 			for (const imported of node.importedModules) {
 				const stamp = imported.lastHMRTimestamp;
-				const reruns = served ? stamp > 0 && !served.has(imported.url, stamp) : stamp === update.timestamp;
-				if (reruns) pending.push(imported);
+				if (stamp > 0 && !served.has(imported.url, stamp)) pending.push(imported);
 			}
 		}
 	}

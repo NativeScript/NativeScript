@@ -13,7 +13,8 @@ import type { ConnectedPayload, CustomPayload, ErrorPayload, FullReloadPayload, 
 import { Queue, type HMRClient, type ModuleNamespace } from './hmr-client.js';
 import { clearEntryBoundary, getEntryBoundarySettled, hmrClient } from './hot-state.js';
 import { createViteSocketTransport, waitForSuccessfulPing, type ViteSocketTransport, type WebSocketFactory } from './vite-transport.js';
-import { overlayDriver, type HmrOverlayDriver, type HmrOverlayInfo } from './overlay-driver.js';
+import { overlayDriver, type HmrOverlayDriver } from './overlay-driver.js';
+import type { HmrOverlayStageInfo } from '../shared/runtime/dev-overlay-snapshots.js';
 import { describeRuntimeError, describeServerError, deviceModuleUrlsInStack, type ErrorOverlayText } from './error-overlay.js';
 import { NS_AFTER_REBOOT_EVENT, NS_BEFORE_REBOOT_EVENT, NS_BEFORE_RERUN_EVENT, NS_BEFORE_RESTART_EVENT, NS_RESTART_EVENT, NS_RESTART_REQUIRED_EVENT, NS_UPDATE_RERUN_EVENT, type BeforeRerunEventData, type RebootEventData, type RestartEventData, type UpdateRerunEventData } from '../shared/protocol.js';
 import { createUpdateModules, viteUrlCandidates, type UpdateModules } from '../shared/update-modules.js';
@@ -150,7 +151,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	const restartAction = { label: RESTART_ACTION_LABEL, onTap: () => void requestRestart('requested from the error overlay') };
 
 	function showFailed(text: ErrorOverlayText): void {
-		const info: HmrOverlayInfo = { detail: text.detail, action: restartAction };
+		const info: HmrOverlayStageInfo = { detail: text.detail, action: restartAction };
 		if (text.code) info.code = text.code;
 		overlay.setUpdateStage('failed', info);
 	}
@@ -532,5 +533,3 @@ export function start(options: NsHmrStartOptions): NsHmrRuntime {
 	void active.connect();
 	return active;
 }
-
-export default start;

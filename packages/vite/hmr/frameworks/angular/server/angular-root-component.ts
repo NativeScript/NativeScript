@@ -120,12 +120,6 @@ export function toExtensionlessModuleRel(rel: string): string {
 	return normalized.replace(SOURCE_EXTENSION_RE, '');
 }
 
-/** True when two project-relative paths refer to the same module (ignoring extension). */
-export function isSameAngularModuleRel(a: string | null | undefined, b: string | null | undefined): boolean {
-	if (!a || !b) return false;
-	return toExtensionlessModuleRel(a) === toExtensionlessModuleRel(b);
-}
-
 /**
  * Resolves the bootstrap root component from a dev-server entry module's
  * source. Returns `null` when the bootstrap shape can't be statically

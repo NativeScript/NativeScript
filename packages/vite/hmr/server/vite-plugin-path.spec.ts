@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { allowDeviceHost, allowServedDirs, corePackageDir, createNsDevClientModuleCode, createNsDevSessionDescriptor, nsViteClientPlugin, resolveViteHmrWsEndpoint, type ViteHmrWsConfig } from './vite-plugin.js';
 
 function wsConfig(server: Partial<ViteHmrWsConfig['server']> & { ws?: unknown }, extra: Partial<Pick<ViteHmrWsConfig, 'base'>> = {}): ViteHmrWsConfig {
-	return { base: '/', ...extra, server: { port: 5173, hmr: undefined, ...server } } as ViteHmrWsConfig;
+	return { base: '/', ...extra, server: { port: 5173, ...server } } as ViteHmrWsConfig;
 }
 
 describe('resolveViteHmrWsEndpoint', () => {
@@ -11,10 +11,6 @@ describe('resolveViteHmrWsEndpoint', () => {
 		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: '/vite-hmr' } }))).toEqual({ wsPath: '/vite-hmr' });
 		expect(resolveViteHmrWsEndpoint(wsConfig({ ws: { path: 'vite-hmr' } }, { base: '/app/' }))).toEqual({ wsPath: '/app/vite-hmr' });
 		expect(resolveViteHmrWsEndpoint(wsConfig({}))).toEqual({ wsPath: '/' });
-	});
-
-	it('reads server.hmr when server.ws is not an options object (Vite 8.0)', () => {
-		expect(resolveViteHmrWsEndpoint(wsConfig({ hmr: { path: '/vite-hmr' } }))).toEqual({ wsPath: '/vite-hmr' });
 	});
 
 	it('names the ws port only when it differs from the server port', () => {
@@ -65,28 +61,20 @@ describe('createNsDevSessionDescriptor', () => {
 			projectRoot: '/Users/test/app',
 			ws: { wsPath: '/vite-hmr' },
 			platform: 'ios',
-			sessionId: 'session-123',
 			mainEntryPathname: '/src/main.ts',
 		});
 
 		expect(descriptor).toEqual({
-			sessionId: 'session-123',
 			entryPath: '/src/main.ts',
 			clientPath: '/@id/__x00__virtual:ns-dev-client',
 			wsPath: '/vite-hmr',
 			wsProtocol: 'vite-hmr',
 			platform: 'ios',
-			runtimeConfigPath: '/__ns_dev__/import-map.mjs',
-			hostModules: ['ns-host://runtime', 'ns-host://style-adapter'],
-			features: {
-				fullReload: true,
-				cssHmr: true,
-			},
 		});
 	});
 
 	it('carries a separate ws port', () => {
-		expect(createNsDevSessionDescriptor({ projectRoot: '/app', ws: { wsPath: '/vite-hmr', wsPort: 24678 }, platform: 'android', sessionId: 's', mainEntryPathname: '/src/main.ts' })).toMatchObject({ wsPath: '/vite-hmr', wsPort: 24678 });
+		expect(createNsDevSessionDescriptor({ projectRoot: '/app', ws: { wsPath: '/vite-hmr', wsPort: 24678 }, platform: 'android', mainEntryPathname: '/src/main.ts' })).toMatchObject({ wsPath: '/vite-hmr', wsPort: 24678 });
 	});
 });
 
@@ -135,7 +123,7 @@ describe('nsHmrClientVitePlugin middleware', () => {
 		const { nsHmrClientVitePlugin } = await import('./vite-plugin.js');
 		const middlewares: Array<(req: any, res: any, next: () => void) => unknown> = [];
 		const server: any = {
-			config: { root: '/app', base: '/', webSocketToken: 'tok-1', define: {}, logger: { info: () => {}, warn: () => {}, error: () => {} }, server: { port: 5173, hmr: { path: '/vite-hmr' }, fs: { allow: [] }, allowedHosts: [] } },
+			config: { root: '/app', base: '/', webSocketToken: 'tok-1', define: {}, logger: { info: () => {}, warn: () => {}, error: () => {} }, server: { port: 5173, ws: { path: '/vite-hmr' }, fs: { allow: [] }, allowedHosts: [] } },
 			middlewares: { use: (fn: any) => middlewares.push(fn), stack: [] },
 			watcher: { on: () => {} },
 			ws: { send: () => {} },
@@ -158,7 +146,7 @@ describe('nsHmrClientVitePlugin middleware', () => {
 	it('serves the session with paths only: no origin, no Host header, no token', async () => {
 		const body = await serve('/__ns_dev__/session.mjs');
 		const session = JSON.parse(/^export default ([\s\S]*);\n$/.exec(body)![1]);
-		expect(session).toMatchObject({ entryPath: '/src/app.ts', clientPath: '/@id/__x00__virtual:ns-dev-client', wsPath: '/vite-hmr', wsProtocol: 'vite-hmr', runtimeConfigPath: '/__ns_dev__/import-map.mjs' });
+		expect(session).toMatchObject({ entryPath: '/src/app.ts', clientPath: '/@id/__x00__virtual:ns-dev-client', wsPath: '/vite-hmr', wsProtocol: 'vite-hmr' });
 		expect(body).not.toMatch(/(?:https?|wss?):\/\//);
 		expect(body).not.toContain('evil.example');
 		expect(body).not.toContain('tok-1');

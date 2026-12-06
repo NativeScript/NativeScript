@@ -1,24 +1,19 @@
 // Pure snapshot model for the HMR dev overlay: the stage enums and the
 // factories that turn a stage + info into an immutable `HmrOverlaySnapshot`.
-// No view-tree or platform dependencies live here — rendering is in
-// `dev-overlay.ts`, so these factories are trivially unit-testable.
+// No view-tree or platform dependencies live here — the backends behind
+// `dev-overlay.ts` render it, so these factories are trivially unit-testable.
 
 type HmrOverlayTone = 'info' | 'warn' | 'error' | 'success';
 
 // 'connection' and 'update' share the small live panel; 'hidden' is the resting state.
 type HmrOverlayMode = 'hidden' | 'connection' | 'update';
 
-// Where the live (connection/update) overlay renders. 'top'/'bottom' slide in a
-// safe-area toast chip with a transparent backdrop; 'center' is the dimmed modal.
-export type HmrOverlayPosition = 'top' | 'bottom' | 'center';
+export type HmrConnectionStage = 'reconnecting' | 'offline';
 
-export type HmrConnectionStage = 'connecting' | 'reconnecting' | 'synchronizing' | 'offline' | 'healthy';
-
-// HMR apply stages, in chronological order (received → evicting → reimporting →
-// rebooting → complete, or failed). Progress percentages are deliberately non-linear so the
-// bar keeps moving through the long re-import + reboot tail. 'restart-required' is
-// terminal: the change can only be applied by restarting the app.
-export type HmrUpdateStage = 'received' | 'evicting' | 'reimporting' | 'rebooting' | 'complete' | 'failed' | 'restart-required';
+// HMR apply stages, in chronological order (received → reimporting or
+// rebooting → complete, or failed). 'restart-required' is terminal: the
+// change can only be applied by restarting the app.
+export type HmrUpdateStage = 'received' | 'reimporting' | 'rebooting' | 'complete' | 'failed' | 'restart-required';
 
 /** A button on the panel. Only the `failed` update stage shows one. */
 export type HmrOverlayAction = {
@@ -31,7 +26,6 @@ export type HmrOverlayStageInfo = {
 	/** Preformatted text (a code frame, a stack) drawn in a monospaced font below the detail. */
 	code?: string;
 	action?: HmrOverlayAction;
-	progress?: number | null;
 };
 
 export type HmrOverlaySnapshot = {
@@ -68,23 +62,7 @@ const HMR_UPDATE_FAILED_TITLE = 'HMR update failed';
 const HMR_RESTART_REQUIRED_TITLE = 'Restart required';
 
 export function createConnectionOverlaySnapshot(stage: HmrConnectionStage, info?: HmrOverlayStageInfo): HmrOverlaySnapshot {
-	if (stage === 'healthy') {
-		return { ...DEFAULT_SNAPSHOT };
-	}
-
-	const phaseInfo: Record<Exclude<HmrConnectionStage, 'healthy'>, HmrOverlaySnapshot> = {
-		connecting: {
-			visible: true,
-			mode: 'connection',
-			badge: 'SOCKET',
-			title: 'Waiting for Vite dev server',
-			phase: 'Opening websocket connection',
-			detail: 'Live updates are paused until the connection is healthy.',
-			progress: null,
-			busy: true,
-			blocking: false,
-			tone: 'warn',
-		},
+	const phaseInfo: Record<HmrConnectionStage, HmrOverlaySnapshot> = {
 		reconnecting: {
 			visible: true,
 			mode: 'connection',
@@ -96,18 +74,6 @@ export function createConnectionOverlaySnapshot(stage: HmrConnectionStage, info?
 			busy: true,
 			blocking: false,
 			tone: 'warn',
-		},
-		synchronizing: {
-			visible: true,
-			mode: 'connection',
-			badge: 'SYNC',
-			title: 'HMR connection restored',
-			phase: 'Synchronizing live-update state',
-			detail: 'Finalizing the module graph before dismissing the overlay.',
-			progress: 95,
-			busy: true,
-			blocking: false,
-			tone: 'info',
 		},
 		offline: {
 			visible: true,
@@ -124,11 +90,7 @@ export function createConnectionOverlaySnapshot(stage: HmrConnectionStage, info?
 	};
 
 	const base = phaseInfo[stage];
-	return {
-		...base,
-		detail: info?.detail || base.detail,
-		progress: typeof info?.progress === 'number' || info?.progress === null ? info.progress : base.progress,
-	};
+	return { ...base, detail: info?.detail || base.detail };
 }
 
 export function createUpdateOverlaySnapshot(stage: HmrUpdateStage, info?: HmrOverlayStageInfo): HmrOverlaySnapshot {
@@ -141,18 +103,6 @@ export function createUpdateOverlaySnapshot(stage: HmrUpdateStage, info?: HmrOve
 			phase: 'Preparing update',
 			detail: '',
 			progress: 5,
-			busy: true,
-			blocking: false,
-			tone: 'success',
-		},
-		evicting: {
-			visible: true,
-			mode: 'update',
-			badge: 'HMR',
-			title: HMR_UPDATE_TITLE,
-			phase: 'Invalidating module cache',
-			detail: '',
-			progress: 30,
 			busy: true,
 			blocking: false,
 			tone: 'success',
@@ -220,11 +170,7 @@ export function createUpdateOverlaySnapshot(stage: HmrUpdateStage, info?: HmrOve
 	};
 
 	const base = phaseInfo[stage];
-	const snapshot: HmrOverlaySnapshot = {
-		...base,
-		detail: info?.detail || base.detail,
-		progress: typeof info?.progress === 'number' || info?.progress === null ? info.progress : base.progress,
-	};
+	const snapshot: HmrOverlaySnapshot = { ...base, detail: info?.detail || base.detail };
 	if (stage === 'failed') {
 		if (info?.code) snapshot.code = info.code;
 		if (info?.action && typeof info.action.onTap === 'function') snapshot.action = info.action;

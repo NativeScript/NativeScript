@@ -33,12 +33,6 @@ export interface FrameworkServerStrategy {
 	volatilePatterns?(): string[];
 
 	/**
-	 * Path substrings whose query string is the module identity; the runtime's
-	 * canonical-key function keeps it verbatim (`canonicalization.preserveQueryFor`).
-	 */
-	preserveQueryPaths?(): string[];
-
-	/**
 	 * Without one, an edit that reaches the entry has no HMR boundary: Vite
 	 * sends `full-reload`, which restarts the app.
 	 */
@@ -60,11 +54,10 @@ export interface FrameworkServerStrategy {
 }
 
 // Analog serves recompiled component metadata at `<importer dir>/@ng/component?c=<id>&t=<ts>`;
-// each `t` is a distinct recompile, so the query must never be collapsed.
+// each `t` is a distinct recompile.
 const angularServerStrategy: FrameworkServerStrategy = {
 	flavor: 'angular',
 	volatilePatterns: () => ['/@ng/component'],
-	preserveQueryPaths: () => ['/@ng/component'],
 	entryBoundary: { module: '@nativescript/angular', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' },
 	verifyTransform: (module) => verifyAngularComponentOutput(module),
 	gatedEvents: ['angular:component-update'],

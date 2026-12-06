@@ -24,8 +24,6 @@ function isDeviceImportMapPackage(name: string): boolean {
 }
 
 export interface ImportMapOptions {
-	/** Framework flavor (vue, angular, solid, typescript) — framework identity. */
-	flavor: string;
 	/** Directory holding the app's `package.json`. */
 	projectRoot: string;
 	/**
@@ -80,29 +78,15 @@ export function getVolatilePatterns(strategy?: FrameworkServerStrategy): string[
 }
 
 /**
- * The URL canonicalization vocabulary handed to the runtime via
- * `configureLoader({ canonicalization })`. Device module URLs are Vite's own,
- * keyed exactly as a browser keys them (`t` and `import` are identity), so
- * there is no query-normalizing prefix. `preserveQueryFor` carries the
- * strategy's query-is-identity paths (Angular's `…/@ng/component?c=…&t=…`);
- * the runtime matches them as path substrings, ahead of any prefix.
- */
-export function getCanonicalization(strategy?: FrameworkServerStrategy): { preserveQueryFor: string[] } {
-	return { preserveQueryFor: strategy?.preserveQueryPaths?.() ?? [] };
-}
-
-/**
- * The specifiers, volatile patterns and canonicalization vocabulary behind the
- * config object ns:module `configureLoader()` expects.
+ * The specifiers and volatile patterns behind the config object ns:module
+ * `configureLoader()` expects.
  */
 export function buildRuntimeConfig(options: ImportMapOptions): {
 	specifiers: string[];
 	volatilePatterns: string[];
-	canonicalization: ReturnType<typeof getCanonicalization>;
 } {
 	return {
 		specifiers: collectImportMapSpecifiers(options),
 		volatilePatterns: getVolatilePatterns(options.strategy),
-		canonicalization: getCanonicalization(options.strategy),
 	};
 }

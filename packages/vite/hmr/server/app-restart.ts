@@ -2,13 +2,12 @@ import type { DevEnvironment, HotUpdateOptions, Plugin, ViteDevServer } from 'vi
 import * as path from 'path';
 import { NS_RESTART_EVENT, NS_RESTART_REQUIRED_EVENT, type RestartEventData } from '../shared/protocol.js';
 import { viteUrlForFile } from './vite-url.js';
-import { resolveNonEvictableViteUrlPrefixes } from './vite-plugin.js';
+import { resolveOncePerProcessViteUrlPrefixes } from './vite-plugin.js';
 
 /**
  * IPC message `vite serve` sends its parent (the NativeScript CLI) when a
- * change can only be applied by restarting the app process. A soft full
- * reload re-evaluates app modules in place; it can't replace code that
- * evaluates once per process or undo a half-applied teardown.
+ * change can only be applied by restarting the app process: code that
+ * evaluates once per process, or a full reload Vite asks for.
  */
 export interface NativeScriptRestartMessage {
 	type: 'nativescript:restart';
@@ -229,7 +228,7 @@ export function nsAppRestartPlugin(options: { request?: (reason: string) => void
 				// (macOS FSEvents reports paths it did not walk), and Vite propagates
 				// it like an `update`.
 				if (this.environment.name !== 'client' || ctx.type === 'delete') return;
-				keepPrefixes ??= resolveNonEvictableViteUrlPrefixes(ctx.server).catch(() => []);
+				keepPrefixes ??= resolveOncePerProcessViteUrlPrefixes(ctx.server).catch(() => []);
 				const optimizer = (this.environment as DevEnvironment).depsOptimizer;
 				const isOptimizedDepUrl = optimizer && ((url: string) => optimizer.isOptimizedDepUrl(url));
 				if (!needsAppRestartForEdit(ctx.file, ctx.modules, { root: ctx.server.config.root, keepPrefixes: await keepPrefixes, isOptimizedDepUrl })) return;

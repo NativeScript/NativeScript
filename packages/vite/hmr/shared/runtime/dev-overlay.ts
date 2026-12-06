@@ -18,25 +18,13 @@ import { applySnapshotToAndroidRefs, ensureAndroidOverlayRefs, getAndroidOverlay
 import { resolveOverlayEnabled } from './overlay-flag.js';
 import { nsDev } from './dev-globals.js';
 
-// Re-export the snapshot model and backend pure helpers so existing
-// `./dev-overlay.js` importers keep working.
-export { createConnectionOverlaySnapshot, createUpdateOverlaySnapshot } from './dev-overlay-snapshots.js';
-export type { HmrConnectionStage, HmrOverlayAction, HmrOverlayPosition, HmrOverlaySnapshot, HmrOverlayStageInfo, HmrUpdateStage } from './dev-overlay-snapshots.js';
-export { computeAndroidToastMargin } from './dev-overlay-tree.js';
-export type { AndroidSafeAreaInsets, AndroidToastMargin } from './dev-overlay-tree.js';
-export { computeIosOverlayLayout, computeIosOverlayWindowLevel, iosOverlayCapturesTouch } from './dev-overlay-ios.js';
-export { computeAndroidPanelLayout, getAndroidOverlayHost, hexRgbaToAndroidArgb } from './dev-overlay-android.js';
-export type { AndroidOverlayHost, AndroidPanelLayout } from './dev-overlay-android.js';
-export type { IosOverlayLayout, IosRect, IosSafeInsets } from './dev-overlay-ios.js';
-
 export type HmrOverlayApi = {
 	setConnectionStage: (stage: HmrConnectionStage, info?: HmrOverlayStageInfo) => HmrOverlaySnapshot;
-	// Drive the HMR-applying progress overlay. Callers (e.g., the
-	// angular client) walk: received → evicting → reimporting →
-	// rebooting → complete. Setting 'complete' enqueues a short auto-
-	// hide so the overlay gracefully dismisses without the caller
-	// needing a separate hide() call (it can still call hide() to
-	// dismiss earlier, e.g., on error).
+	// Drive the HMR-applying progress overlay. The HMR client walks:
+	// received → reimporting or rebooting → complete. Setting 'complete'
+	// enqueues a short auto-hide so the overlay gracefully dismisses
+	// without the caller needing a separate hide() call (it can still
+	// call hide() to dismiss earlier, e.g., on error).
 	setUpdateStage: (stage: HmrUpdateStage, info?: HmrOverlayStageInfo) => HmrOverlaySnapshot;
 	hide: (reason?: string) => void;
 	getSnapshot: () => HmrOverlaySnapshot;
@@ -89,11 +77,8 @@ function applyRuntimeSnapshot(snapshot: HmrOverlaySnapshot): HmrOverlaySnapshot 
 }
 
 // How long the 'complete' frame stays on screen before we auto-hide.
-// The original 350ms was too tight: many HMR cycles complete in
-// 50–250ms, so the *total* overlay lifetime (received → complete +
-// 350ms) was often under 500ms, which is faster than the human eye
-// can comfortably register. 600ms gives the user time to read the
-// "Total Xms" line and confirm visually that something happened.
+// Many HMR cycles complete in 50–250ms; 600ms gives the user time to
+// read the frame and confirm visually that something happened.
 const UPDATE_AUTO_HIDE_MS = 600;
 
 // Minimum perceptible duration for an entire update overlay cycle
@@ -151,12 +136,10 @@ function logUpdateStageTransition(state: HmrOverlayRuntimeState, stage: HmrUpdat
 	if (!state.verbose) return;
 	try {
 		const detail = info?.detail || '';
-		const progress = typeof info?.progress === 'number' ? info.progress : null;
-		const progressTag = progress !== null ? ` (${Math.round(progress)}%)` : '';
 		// Single-line breadcrumb so a developer can correlate
-		// overlay frames with the [ns-hmr][angular] timing log when
+		// overlay frames with the HMR client's log when
 		// debugging "I don't see the overlay" reports.
-		console.info(`[ns-hmr-overlay] update stage=${stage}${progressTag}${detail ? ` detail=${detail}` : ''}`);
+		console.info(`[ns-hmr-overlay] update stage=${stage}${detail ? ` detail=${detail}` : ''}`);
 	} catch {}
 }
 
@@ -253,22 +236,4 @@ export function ensureHmrDevOverlayRuntimeInstalled(verbose?: boolean): HmrOverl
 		dev.overlay = resolveOverlayEnabled() ? createOverlayApi() : createNoopOverlayApi();
 	}
 	return dev.overlay;
-}
-
-export function setHmrConnectionStage(stage: HmrConnectionStage, info?: HmrOverlayStageInfo): HmrOverlaySnapshot {
-	return ensureHmrDevOverlayRuntimeInstalled().setConnectionStage(stage, info);
-}
-
-// Public entry point for driving the HMR-applying overlay. Callers
-// walk through stages (received → evicting → reimporting → rebooting
-// → complete); 'complete' auto-hides after a short interval.
-// Soft-fails (no-op) if the runtime overlay was never installed
-// (e.g., production builds, test environments).
-export function setHmrUpdateStage(stage: HmrUpdateStage, info?: HmrOverlayStageInfo): HmrOverlaySnapshot {
-	return ensureHmrDevOverlayRuntimeInstalled().setUpdateStage(stage, info);
-}
-
-export function hideHmrDevOverlay(reason?: string): void {
-	void reason;
-	ensureHmrDevOverlayRuntimeInstalled().hide(reason);
 }

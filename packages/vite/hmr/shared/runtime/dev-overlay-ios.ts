@@ -10,8 +10,8 @@
  * simulator — see `dev-overlay.spec.ts`.
  */
 
-import { type HmrOverlayPosition, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
-import { formatStatusText, HMR_OVERLAY_POSITION, getOverlayGlobal, getRuntimeState, type HmrOverlayRuntimeState, type IosOverlayRefs, MAX_CODE_LINES, runOverlayAction } from './dev-overlay-shared.js';
+import { type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { formatStatusText, getOverlayGlobal, getRuntimeState, type HmrOverlayRuntimeState, type IosOverlayRefs, MAX_CODE_LINES, runOverlayAction } from './dev-overlay-shared.js';
 
 /**
  * Returns the UIWindow level we use for the live/connection overlay. We lift
@@ -51,19 +51,11 @@ const ACTION_BUTTON_HEIGHT = 36;
 /**
  * Layout math for the live overlay when it runs inside its own UIWindow.
  * Pure, deterministic and independent of UIKit so we can verify the rules
- * (max panel width, position-aware placement, safe-area clamping, sane
- * defaults) from tests.
- *
- * `position` controls where the panel sits vertically:
- *   - 'top':    hugs `safeInsets.top + toastVerticalInset` so the chip
- *               sits just below the notch / Dynamic Island.
- *   - 'bottom': hugs `viewHeight - safeInsets.bottom - panelHeight -
- *               toastVerticalInset` so the chip sits just above the
- *               home indicator / nav bar.
- *   - 'center': original modal placement (vertically centered, clamped
- *               so it never crosses the top safe-area inset).
+ * (max panel width, safe-area clamping, sane defaults) from tests. The
+ * panel hugs `safeInsets.top + toastVerticalInset`, just below the notch /
+ * Dynamic Island.
  */
-export function computeIosOverlayLayout(input: { viewWidth: number; viewHeight: number; safeInsets?: IosSafeInsets | null; titleHeight: number; statusHeight: number; codeHeight?: number; actionHeight?: number; maxPanelWidth?: number; horizontalMargin?: number; panelPadding?: number; interLabelSpacing?: number; minTopInset?: number; position?: HmrOverlayPosition; toastVerticalInset?: number }): IosOverlayLayout {
+export function computeIosOverlayLayout(input: { viewWidth: number; viewHeight: number; safeInsets?: IosSafeInsets | null; titleHeight: number; statusHeight: number; codeHeight?: number; actionHeight?: number; maxPanelWidth?: number; horizontalMargin?: number; panelPadding?: number; interLabelSpacing?: number; toastVerticalInset?: number }): IosOverlayLayout {
 	const viewWidth = Math.max(0, Number(input.viewWidth) || 0);
 	const viewHeight = Math.max(0, Number(input.viewHeight) || 0);
 	const safeInsets: IosSafeInsets = {
@@ -80,12 +72,7 @@ export function computeIosOverlayLayout(input: { viewWidth: number; viewHeight: 
 	const maxPanelWidth = Math.max(0, Number(input.maxPanelWidth ?? 340));
 	const panelPadding = Math.max(0, Number(input.panelPadding ?? 16));
 	const interLabelSpacing = Math.max(0, Number(input.interLabelSpacing ?? 10));
-	const minTopInset = Math.max(0, Number(input.minTopInset ?? 20));
-	// The runtime call site (layoutIosOverlayRefs) always passes
-	// `HMR_OVERLAY_POSITION`.
-	const position: HmrOverlayPosition = input.position ?? 'center';
-	// Distance between the panel and the safe-area edge in toast
-	// modes. 8pt mirrors the typical iOS notification chip inset and
+	// Distance between the panel and the safe-area edge. 8pt mirrors the typical iOS notification chip inset and
 	// keeps the chip from hugging the notch / home indicator.
 	const toastVerticalInset = Math.max(0, Number(input.toastVerticalInset ?? 8));
 
@@ -101,24 +88,7 @@ export function computeIosOverlayLayout(input: { viewWidth: number; viewHeight: 
 	const panelHeight = actionY + actionHeight + panelPadding;
 	const panelX = Math.max(0, (viewWidth - panelWidth) / 2);
 
-	let panelY: number;
-	if (position === 'top') {
-		// Pin to the top safe-area inset (just below notch / Dynamic
-		// Island). Clamp non-negative for fully-NaN input.
-		panelY = Math.max(0, safeInsets.top + toastVerticalInset);
-	} else if (position === 'bottom') {
-		// Pin to the bottom safe-area inset (just above home indicator
-		// / nav bar). If the panel can't fit between the safe-area
-		// insets we fall back to the top safe-area edge so the chip is
-		// always visible (rather than getting clipped off-screen).
-		const desired = viewHeight - safeInsets.bottom - panelHeight - toastVerticalInset;
-		panelY = Math.max(safeInsets.top + minTopInset, desired);
-	} else {
-		// Center vertically, but never cross the top safe-area inset
-		// (notch/Dynamic Island). Original modal placement.
-		const centered = (viewHeight - panelHeight) / 2;
-		panelY = Math.max(safeInsets.top + minTopInset, centered);
-	}
+	const panelY = Math.max(0, safeInsets.top + toastVerticalInset);
 
 	return {
 		backdrop: { x: 0, y: 0, width: viewWidth, height: viewHeight },
@@ -136,12 +106,11 @@ export function computeIosOverlayLayout(input: { viewWidth: number; viewHeight: 
 }
 
 /**
- * Whether the overlay window takes a touch at `point` (window coordinates).
- * The centered overlay blocks the app; a toast takes touches only on its
- * action button, so everything around the chip still reaches the app.
+ * Whether the overlay window takes a touch at `point` (window coordinates):
+ * only on the action button, so everything around the chip still reaches
+ * the app.
  */
-export function iosOverlayCapturesTouch(point: { x: number; y: number } | null | undefined, input: { blocking: boolean; actionHitRect: IosRect | null }): boolean {
-	if (input.blocking) return true;
+export function iosOverlayCapturesTouch(point: { x: number; y: number } | null | undefined, input: { actionHitRect: IosRect | null }): boolean {
 	const rect = input.actionHitRect;
 	if (!rect || !point) return false;
 	const x = Number(point.x);
@@ -221,7 +190,7 @@ function getPassThroughWindowClass(UIWindow: any): any {
 				{
 					pointInsideWithEvent(point: { x: number; y: number }) {
 						const refs = getRuntimeState().iosRefs;
-						return !!refs && iosOverlayCapturesTouch(point, { blocking: HMR_OVERLAY_POSITION === 'center', actionHitRect: refs.actionHitRect });
+						return !!refs && iosOverlayCapturesTouch(point, { actionHitRect: refs.actionHitRect });
 					},
 				},
 				{ name: 'NSViteHmrOverlayWindow' },
@@ -354,9 +323,7 @@ function buildIosOverlayRefs(state: HmrOverlayRuntimeState): IosOverlayRefs | nu
 		}
 
 		// Subtle drop-shadow so the toast chip reads against light app
-		// content (white-on-white is invisible). The error / centered
-		// branches still get the dim backdrop, so the shadow is mostly
-		// a no-op for them — but it's a one-time setup.
+		// content (white-on-white is invisible).
 		try {
 			panel.layer.shadowColor = UIColor.blackColor.CGColor;
 			panel.layer.shadowOpacity = 0.18;
@@ -365,7 +332,7 @@ function buildIosOverlayRefs(state: HmrOverlayRuntimeState): IosOverlayRefs | nu
 			panel.layer.masksToBounds = false;
 		} catch {}
 
-		// `wasVisible` / `currentPosition` are mutated by
+		// `wasVisible` is mutated by
 		// applySnapshotToIosRefs when the snapshot triggers a slide-in
 		// or slide-out. They start in the "hidden" state so the very
 		// first visible snapshot animates in cleanly.
@@ -382,7 +349,6 @@ function buildIosOverlayRefs(state: HmrOverlayRuntimeState): IosOverlayRefs | nu
 			actionHitRect: null,
 			passThrough: !!WindowClass,
 			wasVisible: false,
-			currentPosition: HMR_OVERLAY_POSITION,
 		};
 		refsHolder.refs = refs;
 		return refs;
@@ -406,7 +372,7 @@ export function ensureIosOverlayRefs(state: HmrOverlayRuntimeState): IosOverlayR
 	return state.iosRefs;
 }
 
-function layoutIosOverlayRefs(refs: IosOverlayRefs, position: HmrOverlayPosition): IosOverlayLayout | null {
+function layoutIosOverlayRefs(refs: IosOverlayRefs): IosOverlayLayout | null {
 	try {
 		const bounds = refs.controller.view.bounds;
 		const viewWidth = Number(bounds?.size?.width) || 0;
@@ -444,7 +410,6 @@ function layoutIosOverlayRefs(refs: IosOverlayRefs, position: HmrOverlayPosition
 			maxPanelWidth,
 			horizontalMargin,
 			panelPadding,
-			position,
 		});
 
 		const toCgRect = (rect: IosRect) => ({
@@ -470,12 +435,12 @@ function layoutIosOverlayRefs(refs: IosOverlayRefs, position: HmrOverlayPosition
 
 /**
  * Slide-in animation for the iOS toast panel. Off-screen start frame
- * lives just above (top) or below (bottom) the visible area; the panel
+ * lives just above the visible area; the panel
  * snaps to its target frame with a spring so the motion feels physical
  * without the heavy "settle" overshoot of a hard spring (damping 0.85
  * lands quickly with a small overshoot).
  */
-function animateIosPanelIn(refs: IosOverlayRefs, position: HmrOverlayPosition, layout: IosOverlayLayout): void {
+function animateIosPanelIn(refs: IosOverlayRefs, layout: IosOverlayLayout): void {
 	const g = getOverlayGlobal();
 	const UIView = g?.UIView;
 	if (!UIView) return;
@@ -486,7 +451,7 @@ function animateIosPanelIn(refs: IosOverlayRefs, position: HmrOverlayPosition, l
 		};
 		// Off-screen start: distance includes a small fudge so the
 		// shadow blur tail isn't visible at t=0.
-		const startY = position === 'bottom' ? layout.backdrop.height + 24 : -(layout.panel.height + 24);
+		const startY = -(layout.panel.height + 24);
 		refs.panel.frame = {
 			origin: { x: layout.panel.x, y: startY },
 			size: { width: layout.panel.width, height: layout.panel.height },
@@ -524,10 +489,10 @@ function animateIosPanelIn(refs: IosOverlayRefs, position: HmrOverlayPosition, l
 
 /**
  * Slide-out animation for the iOS toast panel. Mirrors animateIosPanelIn:
- * the panel travels to the nearest off-screen edge while fading out so
+ * the panel travels off the top edge while fading out so
  * the dismissal still feels intentional even on fast HMR cycles.
  */
-function animateIosPanelOut(refs: IosOverlayRefs, position: HmrOverlayPosition, onComplete: () => void): void {
+function animateIosPanelOut(refs: IosOverlayRefs, onComplete: () => void): void {
 	const g = getOverlayGlobal();
 	const UIView = g?.UIView;
 	const currentFrame = refs.panel?.frame;
@@ -536,9 +501,7 @@ function animateIosPanelOut(refs: IosOverlayRefs, position: HmrOverlayPosition, 
 		return;
 	}
 	try {
-		const bounds = refs.controller?.view?.bounds;
-		const viewHeight = Number(bounds?.size?.height) || 0;
-		const targetY = position === 'bottom' ? viewHeight + 24 : -(Number(currentFrame.size?.height) + 24);
+		const targetY = -(Number(currentFrame.size?.height) + 24);
 		const startFrame = currentFrame;
 		const targetFrame = {
 			origin: { x: Number(startFrame.origin?.x) || 0, y: targetY },
@@ -590,20 +553,15 @@ export function applySnapshotToIosRefs(refs: IosOverlayRefs | null, snapshot: Hm
 		// the dev session.
 		const visible = snapshot.visible && (snapshot.mode === 'connection' || snapshot.mode === 'update');
 		const wasVisible = !!refs.wasVisible;
-		const position = HMR_OVERLAY_POSITION;
-		const previousPosition = refs.currentPosition;
-		const isToast = position !== 'center';
 
-		// Touches pass through the overlay window in toast mode so
-		// the user can keep tapping the app while the HMR chip is
-		// shown. In centered mode we keep the blocking
-		// behaviour (the dim backdrop is itself a hint to wait).
+		// Touches pass through the overlay window so the user can keep
+		// tapping the app while the HMR chip is shown.
 		const hasAction = visible && !!snapshot.action && !!refs.actionButton;
 		try {
 			// The pass-through window decides per point (`iosOverlayCapturesTouch`).
 			// A plain UIWindow can only take all touches or none, so it blocks the
 			// app while an action is shown rather than leave the button dead.
-			refs.window.userInteractionEnabled = refs.passThrough ? true : !isToast || hasAction;
+			refs.window.userInteractionEnabled = refs.passThrough ? true : hasAction;
 		} catch {}
 
 		refs.currentAction = hasAction ? snapshot.action : undefined;
@@ -611,10 +569,9 @@ export function applySnapshotToIosRefs(refs: IosOverlayRefs | null, snapshot: Hm
 
 		if (!visible) {
 			// Animate out before hiding the window so the dismissal
-			// has a discoverable motion. Only animate when previously
-			// visible and in toast mode — centered modal hides instantly.
-			if (wasVisible && isToast) {
-				animateIosPanelOut(refs, previousPosition, () => {
+			// has a discoverable motion.
+			if (wasVisible) {
+				animateIosPanelOut(refs, () => {
 					try {
 						refs.window.hidden = true;
 					} catch {}
@@ -623,7 +580,6 @@ export function applySnapshotToIosRefs(refs: IosOverlayRefs | null, snapshot: Hm
 				refs.window.hidden = true;
 			}
 			refs.wasVisible = false;
-			refs.currentPosition = position;
 			return true;
 		}
 
@@ -668,41 +624,20 @@ export function applySnapshotToIosRefs(refs: IosOverlayRefs | null, snapshot: Hm
 					refs.statusLabel.textColor = UIColor.darkGrayColor;
 				}
 
-				// Backdrop dims only in centered mode; toast mode keeps
-				// the rest of the app fully visible/usable. Errors get
-				// a slightly stronger dim in centered mode because the
-				// user MUST notice them.
-				if (isToast) {
-					refs.backdrop.backgroundColor = UIColor.clearColor;
-				} else if (isError) {
-					refs.backdrop.backgroundColor = UIColor.colorWithRedGreenBlueAlpha(0, 0, 0, 0.35);
-				} else if (isSuccess) {
-					refs.backdrop.backgroundColor = UIColor.colorWithRedGreenBlueAlpha(0, 0.15, 0.05, 0.28);
-				} else {
-					refs.backdrop.backgroundColor = UIColor.colorWithRedGreenBlueAlpha(0, 0, 0, 0.35);
-				}
+				// The rest of the app stays fully visible and usable.
+				refs.backdrop.backgroundColor = UIColor.clearColor;
 			} catch {}
 		}
 
-		const layout = layoutIosOverlayRefs(refs, position);
+		const layout = layoutIosOverlayRefs(refs);
 		// Slide-in animation only fires on the actual hidden→visible
-		// transition (or on a position swap — e.g. dev toggling top
-		// to bottom mid-cycle). Subsequent updates within the same
-		// visible cycle just refresh text/colours without re-animating.
-		const positionChanged = previousPosition !== position;
-		const justAppeared = !wasVisible || positionChanged;
-		if (justAppeared && isToast && layout) {
-			animateIosPanelIn(refs, position, layout);
-		} else if (justAppeared && !isToast) {
-			// Centered modal: ensure alpha is reset to 1 in case a
-			// previous toast-mode dismissal left it at 0.
-			try {
-				refs.panel.alpha = 1;
-			} catch {}
+		// transition. Subsequent updates within the same visible cycle
+		// just refresh text/colours without re-animating.
+		if (!wasVisible && layout) {
+			animateIosPanelIn(refs, layout);
 		}
 
 		refs.wasVisible = true;
-		refs.currentPosition = position;
 		return true;
 	} catch (err) {
 		console.warn('[ns-hmr-overlay] iOS overlay apply failed:', (err as any)?.message || err);

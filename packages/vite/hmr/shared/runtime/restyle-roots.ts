@@ -13,42 +13,18 @@
 /** Minimal shape of the core views this touches — the realm rule forbids importing them. */
 interface StyleRoot {
 	_onCssStateChange?: () => void;
-	className?: string;
 	_getRootModalViews?: () => unknown[];
 }
 
-/**
- * Re-trigger styling on one view.
- *
- * The className round-trip is the fallback for a view that predates
- * `_onCssStateChange`: assigning a different value and back invalidates the
- * cached style state through the public property.
- */
 function restyleView(view: StyleRoot | null | undefined): void {
-	if (!view) return;
 	try {
-		if (typeof view._onCssStateChange === 'function') {
-			view._onCssStateChange();
-			return;
-		}
-		const className = view.className || '';
-		view.className = className + ' ';
-		view.className = className;
+		view?._onCssStateChange?.();
 	} catch {}
 }
 
-/**
- * Restyle a root view and every modal presented over it.
- *
- * `seen` lets a caller iterating several Application realms skip roots it has
- * already refreshed; it is populated as roots are visited.
- */
-export function restyleRootAndModals(rootView: unknown, seen?: Set<unknown>): void {
+/** Restyle a root view and every modal presented over it. */
+export function restyleRootAndModals(rootView: unknown): void {
 	if (!rootView) return;
-	if (seen) {
-		if (seen.has(rootView)) return;
-		seen.add(rootView);
-	}
 	const root = rootView as StyleRoot;
 	restyleView(root);
 	let modals: unknown[] = [];
@@ -56,10 +32,6 @@ export function restyleRootAndModals(rootView: unknown, seen?: Set<unknown>): vo
 		modals = typeof root._getRootModalViews === 'function' ? root._getRootModalViews() || [] : [];
 	} catch {}
 	for (const modal of modals) {
-		if (seen) {
-			if (seen.has(modal)) continue;
-			seen.add(modal);
-		}
 		restyleView(modal as StyleRoot);
 	}
 }

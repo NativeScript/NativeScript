@@ -100,7 +100,6 @@ registerFrameworkFlavor({
 | --- | --- | --- |
 | `importMapSpecifiers()` | Bare specifiers the device import map must carry beyond the app's `dependencies`. | Vue: `['nativescript-vue', 'vue']`; Solid: `['solid-js']` |
 | `volatilePatterns()` | URL substrings the runtime drops from its registry before every dynamic import of a matching URL, so each import re-fetches. | Angular: `['/@ng/component']` |
-| `preserveQueryPaths()` | Path substrings whose query string is the module identity, so it is never collapsed. | Angular: `['/@ng/component']` |
 
 ## Checklist
 
@@ -114,5 +113,5 @@ registerFrameworkFlavor({
 
 - `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `getTypeCheckPlugins`; types `FrameworkFlavorDefinition`, `FrameworkServerStrategy`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`.
 - `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy }`, documented in `hmr/framework-flavors.ts`.
-- `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?(); preserveQueryPaths?() }`, documented in `hmr/server/framework-strategy.ts`.
+- `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?() }`, documented in `hmr/server/framework-strategy.ts`.
 - Worked example: [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane).

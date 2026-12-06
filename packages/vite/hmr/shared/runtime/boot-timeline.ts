@@ -8,7 +8,6 @@
 export type BootTraceSegment = {
 	ok?: boolean;
 	ms?: number;
-	meta?: Record<string, unknown>;
 };
 
 export type BootTrace = {

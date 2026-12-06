@@ -38,10 +38,6 @@ export function isComponentUpdatePayload(payload: unknown): payload is CustomPay
 	return !!payload && typeof payload === 'object' && (payload as CustomPayload).type === 'custom' && (payload as CustomPayload).event === ANGULAR_COMPONENT_UPDATE_EVENT;
 }
 
-export function isFullReloadPayload(payload: unknown): payload is FullReloadPayload {
-	return !!payload && typeof payload === 'object' && (payload as FullReloadPayload).type === 'full-reload';
-}
-
 /**
  * Splits Analog's `encodeURIComponent('<relative path>@<ClassName>')` id.
  * Splits on the last `@` because scoped paths may contain `@`.

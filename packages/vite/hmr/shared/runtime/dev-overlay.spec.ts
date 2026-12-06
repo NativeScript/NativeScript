@@ -4,20 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@nativescript/core/application', () => ({}));
 vi.mock('@nativescript/core/color', () => ({}));
 vi.mock('@nativescript/core/ui', () => ({}));
-import { computeAndroidToastMargin, computeIosOverlayLayout, computeIosOverlayWindowLevel, iosOverlayCapturesTouch, createConnectionOverlaySnapshot, createUpdateOverlaySnapshot } from './dev-overlay.js';
-import { applySnapshotToIosRefs } from './dev-overlay-ios.js';
-import { applySnapshotToLiveRefs } from './dev-overlay-tree.js';
+import { createConnectionOverlaySnapshot, createUpdateOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { applySnapshotToIosRefs, computeIosOverlayLayout, computeIosOverlayWindowLevel, iosOverlayCapturesTouch } from './dev-overlay-ios.js';
+import { applySnapshotToLiveRefs, computeAndroidToastMargin } from './dev-overlay-tree.js';
 import { getGlobalScope } from './global-scope.js';
 import { NS_DEV_SYMBOL_KEY, nsDev } from './dev-globals.js';
 
 type DevOverlayModule = typeof import('./dev-overlay.js');
 let ensureHmrDevOverlayRuntimeInstalled: DevOverlayModule['ensureHmrDevOverlayRuntimeInstalled'];
-let setHmrUpdateStage: DevOverlayModule['setHmrUpdateStage'];
 
 // The overlay runtime state is module state: each case gets a fresh instance.
 beforeEach(async () => {
 	vi.resetModules();
-	({ ensureHmrDevOverlayRuntimeInstalled, setHmrUpdateStage } = await import('./dev-overlay.js'));
+	({ ensureHmrDevOverlayRuntimeInstalled } = await import('./dev-overlay.js'));
 });
 
 describe('HMR dev overlay snapshots', () => {
@@ -65,7 +64,7 @@ describe('HMR dev overlay runtime API', () => {
 			badge: 'OFFLINE',
 		});
 
-		api.hide('healthy');
+		api.hide();
 		expect(api.getSnapshot()).toMatchObject({
 			visible: false,
 			mode: 'hidden',
@@ -98,7 +97,7 @@ describe('iOS overlay window level', () => {
 describe('iOS overlay layout', () => {
 	const baseSafe = { top: 47, bottom: 34, left: 0, right: 0 };
 
-	it('centers the panel horizontally and vertically within the view', () => {
+	it('centers the panel horizontally and pins it to safeInsets.top + toastVerticalInset', () => {
 		const layout = computeIosOverlayLayout({
 			viewWidth: 390,
 			viewHeight: 844,
@@ -109,24 +108,32 @@ describe('iOS overlay layout', () => {
 		expect(layout.panel.width).toBe(340);
 		// Centered: (390 - 340) / 2 = 25
 		expect(layout.panel.x).toBe(25);
-		// The panel is well below the top inset so it stays vertically centered.
-		const expectedHeight = 16 * 2 + 20 + 10 + 36;
-		expect(layout.panel.height).toBe(expectedHeight);
-		expect(layout.panel.y).toBeCloseTo((844 - expectedHeight) / 2);
+		expect(layout.panel.height).toBe(16 * 2 + 20 + 10 + 36);
+		// 47 (safe top) + 8 (default toastVerticalInset)
+		expect(layout.panel.y).toBe(47 + 8);
 	});
 
-	it('never crosses the top safe-area inset (notch / Dynamic Island)', () => {
-		// Small viewport where the center-computed Y would overlap the top
-		// inset. We clamp the panel to `top + minTopInset` so the user can
-		// always read the overlay without it tucking behind the notch.
+	it('falls back to a non-negative y when safe insets are 0', () => {
 		const layout = computeIosOverlayLayout({
 			viewWidth: 390,
-			viewHeight: 120,
-			safeInsets: baseSafe,
+			viewHeight: 844,
+			safeInsets: { top: 0, bottom: 0, left: 0, right: 0 },
 			titleHeight: 20,
 			statusHeight: 20,
 		});
-		expect(layout.panel.y).toBe(47 + 20);
+		expect(layout.panel.y).toBe(8);
+	});
+
+	it('honors caller-supplied toastVerticalInset for tighter / looser chips', () => {
+		const layout = computeIosOverlayLayout({
+			viewWidth: 390,
+			viewHeight: 844,
+			safeInsets: baseSafe,
+			titleHeight: 20,
+			statusHeight: 20,
+			toastVerticalInset: 24,
+		});
+		expect(layout.panel.y).toBe(47 + 24);
 	});
 
 	it('shrinks the panel to fit narrower screens and honors horizontal safe-area', () => {
@@ -204,104 +211,6 @@ describe('iOS overlay layout', () => {
 	});
 });
 
-describe('iOS overlay layout — toast positions', () => {
-	const baseSafe = { top: 47, bottom: 34, left: 0, right: 0 };
-
-	it("position='top' pins the panel to safeInsets.top + toastVerticalInset", () => {
-		const layout = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 36,
-			position: 'top',
-		});
-		// 47 (safe top) + 8 (default toastVerticalInset) = 55
-		expect(layout.panel.y).toBe(47 + 8);
-		// X stays centered horizontally — toast affects vertical only.
-		expect(layout.panel.x).toBe((390 - 340) / 2);
-	});
-
-	it("position='bottom' pins the panel above the home-indicator safe area", () => {
-		const layout = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 36,
-			position: 'bottom',
-		});
-		// panelHeight = 16*2 + 20 + 10 + 36 = 98
-		// expected y = 844 - 34 (bottom safe) - 98 (panel) - 8 (inset) = 704
-		expect(layout.panel.y).toBe(844 - 34 - 98 - 8);
-	});
-
-	it("position='top' falls back to a non-negative y when safe insets are 0", () => {
-		const layout = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: { top: 0, bottom: 0, left: 0, right: 0 },
-			titleHeight: 20,
-			statusHeight: 20,
-			position: 'top',
-		});
-		// 0 (safe top) + 8 (default toastVerticalInset) = 8
-		expect(layout.panel.y).toBe(8);
-	});
-
-	it("position='bottom' clamps to top safe-area + minTopInset on too-small viewports", () => {
-		// Tiny viewport where the bottom-anchored desired y would be
-		// negative — we must clamp to the top safe-area + minTopInset
-		// rather than tucking the panel off-screen.
-		const layout = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 100,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 20,
-			position: 'bottom',
-		});
-		expect(layout.panel.y).toBeGreaterThanOrEqual(47 + 20);
-	});
-
-	it("position='center' (default) preserves the original centered layout", () => {
-		const layoutA = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 36,
-			position: 'center',
-		});
-		const layoutB = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 36,
-			// position omitted — must default to 'center' so existing
-			// callers (and the snapshot tests above) keep their
-			// behaviour.
-		});
-		expect(layoutA.panel.y).toBe(layoutB.panel.y);
-		const expectedHeight = 16 * 2 + 20 + 10 + 36;
-		expect(layoutA.panel.y).toBeCloseTo((844 - expectedHeight) / 2);
-	});
-
-	it('honors caller-supplied toastVerticalInset for tighter / looser chips', () => {
-		const layout = computeIosOverlayLayout({
-			viewWidth: 390,
-			viewHeight: 844,
-			safeInsets: baseSafe,
-			titleHeight: 20,
-			statusHeight: 20,
-			position: 'top',
-			toastVerticalInset: 24,
-		});
-		expect(layout.panel.y).toBe(47 + 24);
-	});
-});
-
 // Android in-tree toast margins. NativeScript runs every Android
 // activity edge-to-edge, so the overlay wrapper extends under the
 // status bar / navigation bar; these tests pin the rule that the
@@ -310,8 +219,8 @@ describe('iOS overlay layout — toast positions', () => {
 describe('Android toast margin', () => {
 	const insets = { top: 24, bottom: 48, left: 0, right: 0 };
 
-	it("position='top' adds the status-bar inset to the top margin", () => {
-		const m = computeAndroidToastMargin({ position: 'top', safeInsets: insets });
+	it('adds the status-bar inset to the top margin', () => {
+		const m = computeAndroidToastMargin({ safeInsets: insets });
 		// baseVerticalInset (8) + status bar (24) = 32
 		expect(m.top).toBe(32);
 		expect(m.bottom).toBe(0);
@@ -320,37 +229,19 @@ describe('Android toast margin', () => {
 		expect(m.right).toBe(16);
 	});
 
-	it("position='bottom' adds the navigation-bar inset to the bottom margin", () => {
-		const m = computeAndroidToastMargin({ position: 'bottom', safeInsets: insets });
-		expect(m.top).toBe(0);
-		// baseVerticalInset (8) + nav bar (48) = 56
-		expect(m.bottom).toBe(56);
-		expect(m.left).toBe(16);
-		expect(m.right).toBe(16);
-	});
-
-	it("position='center' keeps a fixed margin and ignores insets", () => {
-		const m = computeAndroidToastMargin({ position: 'center', safeInsets: insets });
-		expect(m).toEqual({ top: 24, right: 24, bottom: 24, left: 24 });
-	});
-
 	it('folds horizontal insets (landscape cutout / gesture pill) into the side margins', () => {
-		const m = computeAndroidToastMargin({ position: 'top', safeInsets: { top: 0, bottom: 0, left: 30, right: 44 } });
+		const m = computeAndroidToastMargin({ safeInsets: { top: 0, bottom: 0, left: 30, right: 44 } });
 		expect(m.left).toBe(16 + 30);
 		expect(m.right).toBe(16 + 44);
 	});
 
 	it('falls back to base margins when no insets are available (null = non-Android)', () => {
-		// readAndroidSafeAreaInsets() returns null off-Android, so the
-		// chip behaves exactly as before this change on iOS / web / tests.
-		const top = computeAndroidToastMargin({ position: 'top', safeInsets: null });
-		expect(top).toEqual({ top: 8, right: 16, bottom: 0, left: 16 });
-		const bottom = computeAndroidToastMargin({ position: 'bottom' });
-		expect(bottom).toEqual({ top: 0, right: 16, bottom: 8, left: 16 });
+		expect(computeAndroidToastMargin({ safeInsets: null })).toEqual({ top: 8, right: 16, bottom: 0, left: 16 });
+		expect(computeAndroidToastMargin({})).toEqual({ top: 8, right: 16, bottom: 0, left: 16 });
 	});
 
 	it('honors caller-supplied base insets', () => {
-		const m = computeAndroidToastMargin({ position: 'top', safeInsets: insets, baseVerticalInset: 12, baseHorizontalInset: 20 });
+		const m = computeAndroidToastMargin({ safeInsets: insets, baseVerticalInset: 12, baseHorizontalInset: 20 });
 		expect(m.top).toBe(12 + 24);
 		expect(m.left).toBe(20);
 		expect(m.right).toBe(20);
@@ -358,7 +249,6 @@ describe('Android toast margin', () => {
 
 	it('guards against NaN / negative insets', () => {
 		const m = computeAndroidToastMargin({
-			position: 'top',
 			safeInsets: { top: Number.NaN, bottom: -10, left: -5, right: Number.POSITIVE_INFINITY },
 		});
 		// NaN top → 0 inset, so just the base vertical inset remains.
@@ -396,13 +286,7 @@ describe('HMR apply overlay snapshots', () => {
 		expect(snapshot.detail).toContain('/src/app/foo.ts');
 	});
 
-	it("walks 'evicting' (30%) → 'reimporting' (60%) → 'rebooting' (90%)", () => {
-		const evicting = createUpdateOverlaySnapshot('evicting');
-		expect(evicting.progress).toBe(30);
-		expect(evicting.phase).toBe('Invalidating module cache');
-		expect(evicting.tone).toBe('success');
-		expect(evicting.busy).toBe(true);
-
+	it("walks 'reimporting' (60%) or 'rebooting' (90%)", () => {
 		const reimporting = createUpdateOverlaySnapshot('reimporting');
 		expect(reimporting.progress).toBe(60);
 		expect(reimporting.phase).toBe('Re-importing entry');
@@ -453,16 +337,16 @@ describe('HMR apply overlay snapshots', () => {
 	// never visually rewinds during a normal HMR cycle. If the
 	// scheduler ever re-orders stages we want the test to fail loudly.
 	it('produces a strictly increasing progress sequence across stages', () => {
-		const stages: Array<'received' | 'evicting' | 'reimporting' | 'rebooting' | 'complete'> = ['received', 'evicting', 'reimporting', 'rebooting', 'complete'];
+		const stages: Array<'received' | 'reimporting' | 'rebooting' | 'complete'> = ['received', 'reimporting', 'rebooting', 'complete'];
 		const progresses = stages.map((s) => createUpdateOverlaySnapshot(s).progress as number);
 		for (let i = 1; i < progresses.length; i++) {
 			expect(progresses[i]).toBeGreaterThan(progresses[i - 1]);
 		}
 	});
 
-	it('honors caller-supplied progress overrides while keeping the stage tone', () => {
-		const snapshot = createUpdateOverlaySnapshot('rebooting', { progress: 73, detail: 'Custom detail' });
-		expect(snapshot.progress).toBe(73);
+	it('takes the caller-supplied detail while keeping the stage tone and progress', () => {
+		const snapshot = createUpdateOverlaySnapshot('rebooting', { detail: 'Custom detail' });
+		expect(snapshot.progress).toBe(90);
 		expect(snapshot.tone).toBe('success');
 		expect(snapshot.detail).toBe('Custom detail');
 	});
@@ -487,9 +371,6 @@ describe('HMR apply overlay runtime API', () => {
 			tone: 'success',
 			progress: 5,
 		});
-
-		api.setUpdateStage('evicting', { detail: 'Invalidating 132 modules' });
-		expect(api.getSnapshot().progress).toBe(30);
 
 		api.setUpdateStage('reimporting');
 		expect(api.getSnapshot().progress).toBe(60);
@@ -603,8 +484,7 @@ describe('HMR apply overlay runtime API', () => {
 			api.setUpdateStage('received', { detail: 'next cycle' });
 			api.setUpdateStage('complete', { detail: 'next cycle' });
 			api.setConnectionStage('reconnecting');
-			api.setConnectionStage('healthy');
-			api.hide('healthy');
+			api.hide();
 			vi.advanceTimersByTime(5000);
 			expect(api.getSnapshot()).toMatchObject({ visible: true, mode: 'update', title: 'Restart required', detail: 'hot.decline() in /src/a.ts' });
 		} finally {
@@ -661,20 +541,6 @@ describe('HMR apply overlay runtime API', () => {
 		} finally {
 			vi.useRealTimers();
 		}
-	});
-
-	it('exposes setHmrUpdateStage as a top-level helper that mirrors the API', () => {
-		// Before any setHmrUpdateStage call, the overlay is hidden.
-		// Calling the top-level helper installs the API on globalThis
-		// and applies the snapshot.
-		const snapshot = setHmrUpdateStage('received', { detail: 'top-level' });
-		expect(snapshot).toMatchObject({
-			visible: true,
-			mode: 'update',
-			tone: 'success',
-			progress: 5,
-		});
-		expect(nsDev().overlay).toBeDefined();
 	});
 
 	// The cycle clock — used by the auto-hide minimum-visible window —
@@ -754,7 +620,7 @@ describe('HMR apply overlay runtime API', () => {
 });
 
 describe('iOS overlay layout — code block and action button', () => {
-	const base = { viewWidth: 390, viewHeight: 844, safeInsets: { top: 47, bottom: 34, left: 0, right: 0 }, titleHeight: 20, statusHeight: 36, position: 'top' as const };
+	const base = { viewWidth: 390, viewHeight: 844, safeInsets: { top: 47, bottom: 34, left: 0, right: 0 }, titleHeight: 20, statusHeight: 36 };
 
 	it('stacks the code block and the button below the status, growing the panel', () => {
 		const layout = computeIosOverlayLayout({ ...base, codeHeight: 60, actionHeight: 36 });
@@ -776,17 +642,13 @@ describe('iOS overlay touch pass-through', () => {
 	const actionHitRect = { x: 41, y: 200, width: 308, height: 36 };
 
 	it('a toast takes touches on its button only', () => {
-		expect(iosOverlayCapturesTouch({ x: 100, y: 210 }, { blocking: false, actionHitRect })).toBe(true);
-		expect(iosOverlayCapturesTouch({ x: 100, y: 150 }, { blocking: false, actionHitRect })).toBe(false);
-		expect(iosOverlayCapturesTouch({ x: 20, y: 210 }, { blocking: false, actionHitRect })).toBe(false);
+		expect(iosOverlayCapturesTouch({ x: 100, y: 210 }, { actionHitRect })).toBe(true);
+		expect(iosOverlayCapturesTouch({ x: 100, y: 150 }, { actionHitRect })).toBe(false);
+		expect(iosOverlayCapturesTouch({ x: 20, y: 210 }, { actionHitRect })).toBe(false);
 	});
 
 	it('a toast without a button lets every touch through', () => {
-		expect(iosOverlayCapturesTouch({ x: 100, y: 210 }, { blocking: false, actionHitRect: null })).toBe(false);
-	});
-
-	it('the centered overlay takes every touch', () => {
-		expect(iosOverlayCapturesTouch({ x: 0, y: 0 }, { blocking: true, actionHitRect: null })).toBe(true);
+		expect(iosOverlayCapturesTouch({ x: 100, y: 210 }, { actionHitRect: null })).toBe(false);
 	});
 });
 
@@ -815,7 +677,6 @@ describe('iOS overlay window — action button', () => {
 			currentAction: undefined as any,
 			passThrough,
 			wasVisible: false,
-			currentPosition: 'top' as const,
 		};
 	}
 
@@ -828,7 +689,7 @@ describe('iOS overlay window — action button', () => {
 		expect(refs.actionButton).toMatchObject({ hidden: false, title: 'Restart app' });
 		expect(refs.codeLabel).toMatchObject({ hidden: false, text: '1 | x(' });
 		expect(refs.currentAction).toBe(action);
-		const layout = computeIosOverlayLayout({ viewWidth: 390, viewHeight: 844, safeInsets: { top: 47, bottom: 34, left: 0, right: 0 }, titleHeight: 20, statusHeight: 20, codeHeight: 20, actionHeight: 36, position: 'top' });
+		const layout = computeIosOverlayLayout({ viewWidth: 390, viewHeight: 844, safeInsets: { top: 47, bottom: 34, left: 0, right: 0 }, titleHeight: 20, statusHeight: 20, codeHeight: 20, actionHeight: 36 });
 		expect(refs.actionHitRect).toEqual({ x: layout.panel.x + layout.action.x, y: layout.panel.y + layout.action.y, width: layout.action.width, height: 36 });
 		expect(refs.window.userInteractionEnabled).toBe(true);
 	});
@@ -864,7 +725,6 @@ describe('in-tree overlay — action button', () => {
 			actionButton: { text: '', visibility: 'collapse' },
 			currentAction: undefined as any,
 			wasVisible: false,
-			currentPosition: 'top' as const,
 		};
 	}
 

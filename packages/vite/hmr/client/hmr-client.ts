@@ -232,16 +232,6 @@ export class HMRClient {
 		});
 	}
 
-	clear(): void {
-		this.hotModulesMap.clear();
-		this.disposeMap.clear();
-		this.pruneMap.clear();
-		this.dataMap.clear();
-		this.customListenersMap.clear();
-		this.ctxToListenersMap.clear();
-		this.declinedPaths.clear();
-	}
-
 	async prunePaths(paths: string[]): Promise<void> {
 		try {
 			await Promise.all(
@@ -318,12 +308,6 @@ export class HMRClient {
 			}
 		};
 	}
-}
-
-/** Runs `handler` for one payload at a time, in arrival order. */
-export function createHMRHandler<T>(handler: (payload: T) => Promise<unknown>): (payload: T) => Promise<unknown> {
-	const queue = new Queue();
-	return (payload) => queue.enqueue(() => handler(payload));
 }
 
 export class Queue {

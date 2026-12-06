@@ -2,9 +2,9 @@ import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'path';
-import { NS_DEFAULT_DEV_FEATURE_FLAGS, NS_DEFAULT_HOST_MODULES, VITE_HMR_WS_PROTOCOL, type NsDevPlatform, type NsDevSessionDescriptor } from '../shared/runtime/browser-runtime-contract.js';
+import { VITE_HMR_WS_PROTOCOL, type NsDevPlatform, type NsDevSessionDescriptor } from '../shared/runtime/browser-runtime-contract.js';
 import { deviceUrlForGraphUrl, viteUrlForFile } from './vite-url.js';
-import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from './dev-routes.js';
+import { NS_DEV_SESSION_PATH } from './dev-routes.js';
 import { registerDevBootRoutes } from './dev-boot-routes.js';
 import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
@@ -34,7 +34,7 @@ export async function resolveCoreEntryFile(server: Pick<ViteDevServer, 'config' 
  * and this package's dev client. An edit under them restarts the app
  * (`hmr/server/app-restart.ts`).
  */
-export async function resolveNonEvictableViteUrlPrefixes(server: ViteDevServer): Promise<string[]> {
+export async function resolveOncePerProcessViteUrlPrefixes(server: ViteDevServer): Promise<string[]> {
 	const root = server.config.root;
 	const coreFile = await resolveCoreEntryFile(server);
 	return [`${viteUrlForFile(corePackageDir(coreFile), root)}/`, `${viteUrlForFile(nsVitePackageDir(), root)}/`];
@@ -64,7 +64,7 @@ export function resolveProjectMainEntryPath(projectRoot: string) {
 
 type WsOptionsLike = { path?: string; port?: number; clientPort?: number };
 
-export type ViteHmrWsConfig = Pick<ResolvedConfig, 'base'> & { server: Pick<ResolvedConfig['server'], 'port' | 'hmr'> & { ws?: unknown } };
+export type ViteHmrWsConfig = Pick<ResolvedConfig, 'base'> & { server: Pick<ResolvedConfig['server'], 'port'> & { ws?: unknown } };
 
 export interface ViteHmrWsEndpoint {
 	wsPath: string;
@@ -74,36 +74,28 @@ export interface ViteHmrWsEndpoint {
 /**
  * Where Vite's HMR WebSocket listens: `base` + the ws path, and the ws port
  * when it differs from the server's. The device adds its own origin and the
- * token. Vite 8.0 reads these options from `server.hmr`; later 8.x releases
- * from `server.ws`.
+ * token. Vite resolves `server.hmr`'s ws options into `server.ws`.
  */
 export function resolveViteHmrWsEndpoint(config: ViteHmrWsConfig): ViteHmrWsEndpoint {
-	const isObject = (value: unknown): value is WsOptionsLike => !!value && typeof value === 'object';
 	const server = config.server;
-	const wsOptions = isObject(server.ws) ? server.ws : isObject(server.hmr) ? server.hmr : undefined;
+	const wsOptions = server.ws && typeof server.ws === 'object' ? (server.ws as WsOptionsLike) : undefined;
 	const wsPort = wsOptions?.clientPort || wsOptions?.port;
 	const wsPath = path.posix.join(config.base || '/', wsOptions?.path || '');
 	return wsPort && wsPort !== server.port ? { wsPath, wsPort } : { wsPath };
 }
-
-export { NS_DEV_SESSION_PATH };
 
 const NS_DEV_CLIENT_ID = 'virtual:ns-dev-client';
 const NS_DEV_CLIENT_RESOLVED = '\0' + NS_DEV_CLIENT_ID;
 /** The root-relative URL the device requests the dev client bootstrap under. */
 export const NS_DEV_CLIENT_DEVICE_PATH = deviceUrlForGraphUrl(NS_DEV_CLIENT_RESOLVED);
 
-export function createNsDevSessionDescriptor(options: { projectRoot: string; ws: ViteHmrWsEndpoint; platform: NsDevPlatform; sessionId: string; mainEntryPathname?: string }): NsDevSessionDescriptor {
+export function createNsDevSessionDescriptor(options: { projectRoot: string; ws: ViteHmrWsEndpoint; platform: NsDevPlatform; mainEntryPathname?: string }): NsDevSessionDescriptor {
 	return {
-		sessionId: options.sessionId,
 		entryPath: options.mainEntryPathname || resolveProjectMainEntryPath(options.projectRoot),
 		clientPath: NS_DEV_CLIENT_DEVICE_PATH,
 		...options.ws,
 		wsProtocol: VITE_HMR_WS_PROTOCOL,
 		platform: options.platform,
-		runtimeConfigPath: IMPORT_MAP_PATH,
-		hostModules: [...NS_DEFAULT_HOST_MODULES],
-		features: { ...NS_DEFAULT_DEV_FEATURE_FLAGS },
 	};
 }
 
@@ -264,7 +256,6 @@ export interface NsHmrClientPluginOptions {
 export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 	let config: ResolvedConfig | undefined;
 	let devServer: ViteDevServer | undefined;
-	const sessionId = new Date().toISOString();
 
 	return {
 		name: 'ns-hmr-client',
@@ -307,7 +298,6 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 						projectRoot: config?.root || process.cwd(),
 						ws: resolveViteHmrWsEndpoint(server.config),
 						platform: opts.platform,
-						sessionId,
 					});
 
 					// A module, so the device loads it through the module loader during boot.

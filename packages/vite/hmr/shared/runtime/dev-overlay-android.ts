@@ -13,8 +13,8 @@
  * its DecorView) is recreated, and fall back to the in-tree host when there is no
  * Activity to attach to (tests, web, early boot).
  */
-import { type HmrOverlayPosition, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
-import { type AndroidOverlayRefs, formatStatusText, HMR_OVERLAY_POSITION, getOverlayGlobal, type HmrOverlayRuntimeState, MAX_CODE_LINES, resolveCoreExport, runOverlayAction } from './dev-overlay-shared.js';
+import { type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { type AndroidOverlayRefs, formatStatusText, getOverlayGlobal, type HmrOverlayRuntimeState, MAX_CODE_LINES, resolveCoreExport, runOverlayAction } from './dev-overlay-shared.js';
 import { type AndroidSafeAreaInsets, computeAndroidToastMargin, readAndroidSafeAreaInsets } from './dev-overlay-tree.js';
 
 export type AndroidOverlayHost = {
@@ -24,7 +24,6 @@ export type AndroidOverlayHost = {
 };
 
 export type AndroidPanelLayout = {
-	position: HmrOverlayPosition;
 	widthPx: number;
 	marginPx: { top: number; right: number; bottom: number; left: number };
 };
@@ -73,9 +72,9 @@ export function hexRgbaToAndroidArgb(value: string): number {
  * the in-tree host's safe-area math (dp) scaled by density; the width is capped by
  * whatever horizontal room the host leaves after those margins.
  */
-export function computeAndroidPanelLayout(input: { position: HmrOverlayPosition; density: number; hostWidthPx?: number; safeInsets?: AndroidSafeAreaInsets | null; maxPanelWidthDp?: number }): AndroidPanelLayout {
+export function computeAndroidPanelLayout(input: { density: number; hostWidthPx?: number; safeInsets?: AndroidSafeAreaInsets | null; maxPanelWidthDp?: number }): AndroidPanelLayout {
 	const density = Number.isFinite(input.density) && input.density > 0 ? input.density : 1;
-	const margin = computeAndroidToastMargin({ position: input.position, safeInsets: input.safeInsets });
+	const margin = computeAndroidToastMargin({ safeInsets: input.safeInsets });
 	const marginPx = {
 		top: Math.round(margin.top * density),
 		right: Math.round(margin.right * density),
@@ -85,7 +84,7 @@ export function computeAndroidPanelLayout(input: { position: HmrOverlayPosition;
 	const maxWidthPx = Math.round((input.maxPanelWidthDp ?? PANEL_MAX_WIDTH_DP) * density);
 	const hostWidthPx = Math.max(0, Number(input.hostWidthPx) || 0);
 	const available = hostWidthPx > 0 ? Math.max(0, hostWidthPx - marginPx.left - marginPx.right) : maxWidthPx;
-	return { position: input.position, widthPx: Math.min(maxWidthPx, available), marginPx };
+	return { widthPx: Math.min(maxWidthPx, available), marginPx };
 }
 
 export function getAndroidOverlayHost(): AndroidOverlayHost | null {
@@ -129,13 +128,6 @@ function sameJavaObject(a: any, b: any): boolean {
 	}
 }
 
-function gravityFor(android: any, position: HmrOverlayPosition): number {
-	const Gravity = android.view.Gravity;
-	if (position === 'top') return Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-	if (position === 'bottom') return Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-	return Gravity.CENTER;
-}
-
 function detachRoot(refs: AndroidOverlayRefs | null): void {
 	if (!refs?.root) return;
 	try {
@@ -146,7 +138,7 @@ function detachRoot(refs: AndroidOverlayRefs | null): void {
 	} catch {}
 }
 
-// The root stays non-clickable in toast mode, so only the button takes
+// The root stays non-clickable, so only the button takes
 // touches and the app keeps receiving the rest.
 function buildActionButton(android: any, activity: any, dp: (value: number) => number, onTap: () => void): any {
 	const Button = android.widget.Button;
@@ -247,7 +239,6 @@ function buildAndroidOverlayRefs(host: AndroidOverlayHost, state: HmrOverlayRunt
 			actionButton: null,
 			density,
 			wasVisible: false,
-			currentPosition: HMR_OVERLAY_POSITION,
 		};
 		refs.actionButton = buildActionButton(android, activity, dp, () => runOverlayAction(refs.currentAction));
 		if (refs.actionButton) panel.addView(refs.actionButton, spaced());
@@ -288,15 +279,14 @@ export function ensureAndroidOverlayRefs(state: HmrOverlayRuntimeState): Android
 	return state.androidRefs;
 }
 
-function slideDistancePx(refs: AndroidOverlayRefs, position: HmrOverlayPosition): number {
-	const px = Math.round(SLIDE_DISTANCE_DP * (refs.density || 1));
-	return position === 'bottom' ? px : -px;
+function slideDistancePx(refs: AndroidOverlayRefs): number {
+	return -Math.round(SLIDE_DISTANCE_DP * (refs.density || 1));
 }
 
-function animateAndroidPanelIn(refs: AndroidOverlayRefs, position: HmrOverlayPosition): void {
+function animateAndroidPanelIn(refs: AndroidOverlayRefs): void {
 	const { panel } = refs;
 	try {
-		panel.setTranslationY(slideDistancePx(refs, position));
+		panel.setTranslationY(slideDistancePx(refs));
 		panel.setAlpha(0);
 		const android = getOverlayGlobal().android;
 		const animator = panel.animate().translationY(0).alpha(1).setDuration(320);
@@ -312,7 +302,7 @@ function animateAndroidPanelIn(refs: AndroidOverlayRefs, position: HmrOverlayPos
 	}
 }
 
-function animateAndroidPanelOut(refs: AndroidOverlayRefs, position: HmrOverlayPosition, onComplete: () => void): void {
+function animateAndroidPanelOut(refs: AndroidOverlayRefs, onComplete: () => void): void {
 	const { panel } = refs;
 	const finish = () => {
 		try {
@@ -331,7 +321,7 @@ function animateAndroidPanelOut(refs: AndroidOverlayRefs, position: HmrOverlayPo
 			finish();
 			return;
 		}
-		const animator = panel.animate().translationY(slideDistancePx(refs, position)).alpha(0).setDuration(220);
+		const animator = panel.animate().translationY(slideDistancePx(refs)).alpha(0).setDuration(220);
 		try {
 			animator.setInterpolator(new android.view.animation.AccelerateInterpolator());
 		} catch {}
@@ -348,19 +338,15 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		const View = android.view.View;
 		const visible = snapshot.visible && (snapshot.mode === 'connection' || snapshot.mode === 'update');
 		const wasVisible = !!refs.wasVisible;
-		const position = HMR_OVERLAY_POSITION;
-		const previousPosition = refs.currentPosition || position;
-		const isToast = position !== 'center';
 
 		if (!visible) {
 			refs.currentAction = undefined;
-			if (wasVisible && isToast) {
-				animateAndroidPanelOut(refs, previousPosition, () => refs.root.setVisibility(View.GONE));
+			if (wasVisible) {
+				animateAndroidPanelOut(refs, () => refs.root.setVisibility(View.GONE));
 			} else {
 				refs.root.setVisibility(View.GONE);
 			}
 			refs.wasVisible = false;
-			refs.currentPosition = position;
 			return true;
 		}
 
@@ -385,21 +371,19 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		try {
 			refs.panelBackground?.setColor(hexRgbaToAndroidArgb(isSuccess ? '#E6F8E9FF' : '#FFFFFFFF'));
 		} catch {}
-		// Toast positions keep the app visible and reachable: transparent, touches
-		// pass through. The centered connection overlay behaves like a scrim.
-		const wash = isToast ? '#00000000' : isError ? '#b4181068' : isSuccess ? '#1f883d80' : '#a1771683';
-		refs.root.setBackgroundColor(hexRgbaToAndroidArgb(wash));
-		refs.root.setClickable(!isToast);
+		// The app stays visible and reachable: transparent, touches pass through.
+		refs.root.setBackgroundColor(hexRgbaToAndroidArgb('#00000000'));
+		refs.root.setClickable(false);
 
 		let hostWidthPx = 0;
 		try {
 			hostWidthPx = Number(refs.decor.getWidth?.()) || 0;
 		} catch {}
-		const layout = computeAndroidPanelLayout({ position, density: refs.density, hostWidthPx, safeInsets: readAndroidSafeAreaInsets() });
+		const layout = computeAndroidPanelLayout({ density: refs.density, hostWidthPx, safeInsets: readAndroidSafeAreaInsets() });
 		try {
 			const FrameLayout = android.widget.FrameLayout;
 			const params = new FrameLayout.LayoutParams(layout.widthPx, WRAP_CONTENT);
-			params.gravity = gravityFor(android, position);
+			params.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
 			params.setMargins(layout.marginPx.left, layout.marginPx.top, layout.marginPx.right, layout.marginPx.bottom);
 			refs.panel.setLayoutParams(params);
 		} catch {}
@@ -409,9 +393,8 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 			refs.root.bringToFront();
 		} catch {}
 
-		const justAppeared = !wasVisible || previousPosition !== position;
-		if (justAppeared && isToast) {
-			animateAndroidPanelIn(refs, position);
+		if (!wasVisible) {
+			animateAndroidPanelIn(refs);
 		} else {
 			try {
 				refs.panel.setTranslationY(0);
@@ -420,7 +403,6 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		}
 
 		refs.wasVisible = true;
-		refs.currentPosition = position;
 		return true;
 	} catch (err) {
 		console.warn('[ns-hmr-overlay] Android overlay apply failed:', (err as any)?.message || err);

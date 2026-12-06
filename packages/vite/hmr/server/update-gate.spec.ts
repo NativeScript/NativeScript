@@ -48,7 +48,7 @@ describe('collectCheckedUrls', () => {
 		const component = node('/src/home.component.ts', { lastHMRTimestamp: 7, importedModules: new Set([template]) });
 		const main = node('/src/main.ts', { importedModules: new Set([component]) });
 		expect(collectRerunUrls(graphOf(main, component, template), [{ type: 'js-update', acceptedPath: '/src/main.ts', timestamp: 7 }], new ServedModules()).sort()).toEqual(['/src/home.component.ts', '/src/main.ts']);
-		expect(collectRerunUrls(graphOf(main, component, template), [{ type: 'js-update', acceptedPath: '/src/home.component.html', timestamp: 7 }])).toEqual([]);
+		expect(collectRerunUrls(graphOf(main, component, template), [{ type: 'js-update', acceptedPath: '/src/home.component.html', timestamp: 7 }], new ServedModules())).toEqual([]);
 	});
 });
 

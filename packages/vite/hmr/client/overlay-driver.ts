@@ -5,22 +5,11 @@
  * or opted out.
  */
 import { nsDev } from '../shared/runtime/dev-globals.js';
-
-export type HmrUpdateOverlayStage = 'received' | 'evicting' | 'reimporting' | 'rebooting' | 'complete' | 'failed' | 'restart-required';
-export type HmrConnectionOverlayStage = 'connecting' | 'reconnecting' | 'synchronizing' | 'offline' | 'healthy';
-/** A button on the overlay panel; the overlay draws it on the `failed` stage only. */
-export type HmrOverlayAction = { label: string; onTap: () => void };
-export type HmrOverlayInfo = {
-	detail?: string;
-	progress?: number | null;
-	/** Preformatted text (a code frame, a stack), monospaced where the overlay supports it. */
-	code?: string;
-	action?: HmrOverlayAction;
-};
+import type { HmrConnectionStage, HmrOverlayStageInfo, HmrUpdateStage } from '../shared/runtime/dev-overlay-snapshots.js';
 
 export interface HmrOverlayDriver {
-	setUpdateStage(stage: HmrUpdateOverlayStage, info?: HmrOverlayInfo): void;
-	setConnectionStage(stage: HmrConnectionOverlayStage, info?: HmrOverlayInfo): void;
+	setUpdateStage(stage: HmrUpdateStage, info?: HmrOverlayStageInfo): void;
+	setConnectionStage(stage: HmrConnectionStage, info?: HmrOverlayStageInfo): void;
 	hide(reason?: string): void;
 }
 

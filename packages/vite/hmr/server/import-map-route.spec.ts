@@ -13,7 +13,8 @@ vi.mock('node:fs', async (importOriginal) => ({
 	},
 }));
 
-import { buildImportMap, IMPORT_MAP_PATH, nsImportMapPlugin, registerImportMapRoute, wouldDiscover, type RegisterImportMapRouteOptions } from './import-map-route.js';
+import { buildImportMap, nsImportMapPlugin, registerImportMapRoute, wouldDiscover, type RegisterImportMapRouteOptions } from './import-map-route.js';
+import { IMPORT_MAP_PATH } from './dev-routes.js';
 
 type FakeRes = {
 	statusCode: number;
@@ -65,7 +66,6 @@ describe('registerImportMapRoute', () => {
 		mockBuildRuntimeConfig.mockReturnValue({
 			specifiers: ['@nativescript/core'],
 			volatilePatterns: ['/@ng/component'],
-			canonicalization: { preserveQueryFor: [] },
 		});
 	});
 
@@ -109,7 +109,7 @@ describe('registerImportMapRoute', () => {
 		const parsed = moduleDefault(res.body);
 		expect(parsed.importMap).toEqual({ imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } });
 		expect(parsed.volatilePatterns).toEqual(['/@ng/component']);
-		expect(parsed.canonicalization).toEqual({ preserveQueryFor: [] });
+		expect(Object.keys(parsed).sort()).toEqual(['importMap', 'volatilePatterns']);
 	});
 
 	it('names no origin: neither its own nor the Host header', async () => {
@@ -121,21 +121,21 @@ describe('registerImportMapRoute', () => {
 		expect(mockBuildRuntimeConfig).toHaveBeenCalledWith(expect.not.objectContaining({ origin: expect.anything() }));
 	});
 
-	it('forwards the injected strategy (and its flavor), defaulting to typescript when none', async () => {
+	it('forwards the injected strategy', async () => {
 		// buildRuntimeConfig consults `strategy.importMapEntries` /
 		// `strategy.volatilePatterns`, so the route must thread the whole strategy
 		// (not just the flavor string).
 		const ng = mount({ getStrategy: () => ({ flavor: 'angular' }) as any });
 		await ng.handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: {} }, makeRes(), vi.fn());
-		expect(mockBuildRuntimeConfig).toHaveBeenLastCalledWith(expect.objectContaining({ flavor: 'angular', strategy: expect.objectContaining({ flavor: 'angular' }) }));
+		expect(mockBuildRuntimeConfig).toHaveBeenLastCalledWith(expect.objectContaining({ strategy: expect.objectContaining({ flavor: 'angular' }) }));
 
 		const none = mount({ getStrategy: () => undefined });
 		await none.handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: {} }, makeRes(), vi.fn());
-		expect(mockBuildRuntimeConfig).toHaveBeenLastCalledWith(expect.objectContaining({ flavor: 'typescript', strategy: undefined }));
+		expect(mockBuildRuntimeConfig).toHaveBeenLastCalledWith(expect.objectContaining({ strategy: undefined }));
 	});
 
 	it("collects the keys from the app's project root and resolves each one on every request", async () => {
-		mockBuildRuntimeConfig.mockReturnValue({ specifiers: ['@nativescript/core', 'missing'], volatilePatterns: [], canonicalization: { preserveQueryFor: [] } });
+		mockBuildRuntimeConfig.mockReturnValue({ specifiers: ['@nativescript/core', 'missing'], volatilePatterns: [] });
 		const { handler, server } = mount();
 		for (let i = 0; i < 2; i++) {
 			const res = makeRes();

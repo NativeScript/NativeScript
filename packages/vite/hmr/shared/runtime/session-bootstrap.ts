@@ -46,9 +46,6 @@ function configureLoaderImportMap(config: NsRuntimeConfigurePayload, origin: str
 	configureLoader({
 		importMap: importMapOnOrigin(config.importMap, origin),
 		volatilePatterns: Array.isArray(config.volatilePatterns) ? config.volatilePatterns : [],
-		// The canonicalization vocabulary is server policy; runtimes that
-		// predate the field ignore it.
-		...(config.canonicalization && typeof config.canonicalization === 'object' ? { canonicalization: config.canonicalization } : {}),
 	});
 }
 
@@ -104,7 +101,7 @@ export async function startBrowserRuntimeSession(source: DevSessionSource, verbo
 		const [sessionModule, configModule] = (await Promise.all([importModule(origin + source.sessionPath), importModule(origin + source.importMapPath)])) as [{ default: NsDevSessionDescriptor }, { default: NsRuntimeConfigurePayload }];
 		const session = sessionModule.default;
 		assertNsDevSessionDescriptor(session);
-		trace.session = { ok: true, ms: Date.now() - trace.t0, meta: { sessionId: session.sessionId } };
+		trace.session = { ok: true, ms: Date.now() - trace.t0 };
 
 		const tImap = Date.now();
 		configureLoaderImportMap(configModule.default, origin, await loadNsRuntimeDevHostApi());

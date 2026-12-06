@@ -10,7 +10,7 @@ vi.mock('fs', () => ({
 	},
 }));
 
-import { collectImportMapSpecifiers, getCanonicalization, getVolatilePatterns } from './import-map.js';
+import { collectImportMapSpecifiers, getVolatilePatterns } from './import-map.js';
 import type { FrameworkServerStrategy } from './framework-strategy.js';
 
 const ORIGIN = 'http://localhost:5173';
@@ -21,7 +21,7 @@ function setAppPackageJson(pkg: Record<string, unknown>) {
 }
 
 function collect(strategy?: FrameworkServerStrategy) {
-	return collectImportMapSpecifiers({ flavor: strategy?.flavor ?? 'typescript', projectRoot: APP, strategy });
+	return collectImportMapSpecifiers({ projectRoot: APP, strategy });
 }
 
 describe('collectImportMapSpecifiers', () => {
@@ -96,20 +96,5 @@ describe('getVolatilePatterns', () => {
 	it("is only the strategy's patterns: a Vite `?v=` URL is one module instance, not a re-fetch", () => {
 		expect(getVolatilePatterns()).toEqual([]);
 		expect(getVolatilePatterns({ flavor: 'angular', volatilePatterns: () => ['/@ng/component'] })).toEqual(['/@ng/component']);
-	});
-});
-
-describe('getCanonicalization', () => {
-	const angular = { flavor: 'angular', preserveQueryPaths: () => ['/@ng/component'] } as FrameworkServerStrategy;
-
-	it("preserves the query of Angular's component-relative /@ng/component URLs (the runtime matches by path substring)", () => {
-		const canon = getCanonicalization(angular);
-		expect(canon.preserveQueryFor).toEqual(['/@ng/component']);
-		const url = `${ORIGIN}/src/app/home/@ng/component?c=src%2Fapp%2Fhome%2Fhome.component.ts%40HomeComponent&t=1700000000000`;
-		expect(canon.preserveQueryFor.some((p) => new URL(url).pathname.includes(p))).toBe(true);
-	});
-
-	it('declares no query-normalizing dev prefix, so the runtime keeps every query as identity', () => {
-		expect(getCanonicalization()).toEqual({ preserveQueryFor: [] });
 	});
 });

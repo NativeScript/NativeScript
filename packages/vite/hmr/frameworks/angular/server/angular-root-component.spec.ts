@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSameAngularModuleRel, resolveBootstrapRootComponent, toExtensionlessModuleRel } from './angular-root-component.js';
+import { resolveBootstrapRootComponent, toExtensionlessModuleRel } from './angular-root-component.js';
 
 const STANDALONE_MAIN = `
 import { bootstrapApplication, runNativeScriptAngularApp } from '@nativescript/angular';
@@ -22,18 +22,6 @@ describe('toExtensionlessModuleRel', () => {
 		expect(toExtensionlessModuleRel('/src/app/app.component.html')).toBe('/src/app/app.component');
 		expect(toExtensionlessModuleRel('\\src\\app\\app.component.scss')).toBe('/src/app/app.component');
 		expect(toExtensionlessModuleRel('//src//app//app.component')).toBe('/src/app/app.component');
-	});
-});
-
-describe('isSameAngularModuleRel', () => {
-	it('matches a template edit against its component regardless of extension', () => {
-		expect(isSameAngularModuleRel('/src/app/app.component.html', '/src/app/app.component.ts')).toBe(true);
-		expect(isSameAngularModuleRel('src/app/app.component', '/src/app/app.component.ts')).toBe(true);
-	});
-	it('does not match different modules or empty inputs', () => {
-		expect(isSameAngularModuleRel('/src/app/app.component.ts', '/src/app/home.component.ts')).toBe(false);
-		expect(isSameAngularModuleRel('', '/src/app/app.component.ts')).toBe(false);
-		expect(isSameAngularModuleRel(null, undefined)).toBe(false);
 	});
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Update } from 'vite';
-import { HMRClient, HMRContext, Queue, createHMRHandler, type ImportUpdatedModule } from './hmr-client.js';
+import { HMRClient, HMRContext, Queue, type ImportUpdatedModule } from './hmr-client.js';
 
 const silentLogger = () => ({ error: vi.fn(), debug: vi.fn() });
 
@@ -21,15 +21,17 @@ const deferred = <T = void>() => {
 	return { promise, resolve };
 };
 
-describe('Queue / createHMRHandler', () => {
+describe('Queue', () => {
 	it('runs one payload at a time, in arrival order', async () => {
 		const log: string[] = [];
 		const gate = deferred();
-		const handle = createHMRHandler(async (name: string) => {
-			log.push(`start ${name}`);
-			if (name === 'a') await gate.promise;
-			log.push(`end ${name}`);
-		});
+		const queue = new Queue();
+		const handle = (name: string) =>
+			queue.enqueue(async () => {
+				log.push(`start ${name}`);
+				if (name === 'a') await gate.promise;
+				log.push(`end ${name}`);
+			});
 		const a = handle('a');
 		const b = handle('b');
 		await Promise.resolve();

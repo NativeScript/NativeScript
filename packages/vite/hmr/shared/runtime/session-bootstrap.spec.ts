@@ -38,7 +38,6 @@ const SOURCE = { origin: ORIGIN, token: 'a+b', sessionPath: '/__ns_dev__/session
 const URLS = { sessionUrl: `${ORIGIN}/__ns_dev__/session.mjs`, importMapUrl: `${ORIGIN}/__ns_dev__/import-map.mjs` };
 
 const SESSION = {
-	sessionId: 'session-1',
 	clientPath: '/@id/__x00__virtual:ns-dev-client',
 	entryPath: '/src/main.ts',
 	wsPath: '/vite-hmr',
@@ -48,7 +47,7 @@ const SESSION = {
 const CLIENT_URL = `${ORIGIN}${SESSION.clientPath}`;
 const ENTRY_URL = `${ORIGIN}${SESSION.entryPath}`;
 
-const LOADER_CONFIG = { importMap: { imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } }, volatilePatterns: ['/@ng/component'], canonicalization: { preserveQueryFor: ['/@ng/component'] } };
+const LOADER_CONFIG = { importMap: { imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } }, volatilePatterns: ['/@ng/component'] };
 
 function stubRuntime(api: Record<string, unknown>) {
 	vi.doMock('ns:module', () => ({ default: api }));
@@ -173,9 +172,9 @@ describe('startBrowserRuntimeSession', () => {
 	it('fails on a session descriptor missing required fields', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		stubRuntime({ configureLoader: vi.fn() });
-		const { imported, importModule } = modules({ [URLS.sessionUrl]: async () => ({ default: { sessionId: 'session-1' } }) });
+		const { imported, importModule } = modules({ [URLS.sessionUrl]: async () => ({ default: { platform: 'ios' } }) });
 		const failure = await startBrowserRuntimeSession(SOURCE, false, { importModule });
-		expect(failure?.message).toMatch(/sessionId|session/i);
+		expect(failure?.message).toMatch(/Missing dev session field/);
 		expect(imported).not.toContain(ENTRY_URL);
 	});
 

@@ -166,7 +166,7 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 
 	const strategy = getFrameworkServerStrategy(flavor);
 	const strategySpecifiers = new Set(strategy?.importMapSpecifiers?.() ?? []);
-	const mapPackages = collectImportMapSpecifiers({ flavor, projectRoot, strategy }).filter((spec) => isBareSpecifier(spec) && (strategySpecifiers.has(spec) || hasJavaScriptEntry(spec, projectRoot)));
+	const mapPackages = collectImportMapSpecifiers({ projectRoot, strategy }).filter((spec) => isBareSpecifier(spec) && (strategySpecifiers.has(spec) || hasJavaScriptEntry(spec, projectRoot)));
 	// Imported by modules the scanner never reads: `virtual:ns-xhr-polyfill` (a boot import) and the
 	// `require` helper `nsModuleRequirePlugin` injects into served modules.
 	const unscannedImports = ['@nativescript/core/xhr', '@nativescript/core/file-system'];

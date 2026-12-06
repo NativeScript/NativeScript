@@ -36,10 +36,8 @@ describe('built-in server strategies', () => {
 		}
 	});
 
-	it("keeps Angular's /@ng/component query as identity and re-fetches it on every import", () => {
-		const angular = getBuiltInServerStrategy('angular');
-		expect(angular?.preserveQueryPaths?.()).toEqual(['/@ng/component']);
-		expect(angular?.volatilePatterns?.()).toEqual(['/@ng/component']);
-		expect(getBuiltInServerStrategy('vue')?.preserveQueryPaths).toBeUndefined();
+	it("re-fetches Angular's /@ng/component on every import", () => {
+		expect(getBuiltInServerStrategy('angular')?.volatilePatterns?.()).toEqual(['/@ng/component']);
+		expect(getBuiltInServerStrategy('vue')?.volatilePatterns).toBeUndefined();
 	});
 });

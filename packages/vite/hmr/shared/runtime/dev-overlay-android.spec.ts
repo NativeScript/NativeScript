@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@nativescript/core/application', () => ({}));
 vi.mock('@nativescript/core/color', () => ({}));
 vi.mock('@nativescript/core/ui', () => ({}));
-import { computeAndroidPanelLayout, hexRgbaToAndroidArgb } from './dev-overlay.js';
+import { computeAndroidPanelLayout, hexRgbaToAndroidArgb } from './dev-overlay-android.js';
 import { getGlobalScope } from './global-scope.js';
 import { NS_DEV_SYMBOL_KEY } from './dev-globals.js';
 
@@ -198,15 +198,15 @@ describe('Android overlay colour packing', () => {
 
 describe('Android overlay panel layout', () => {
 	it('scales the safe-area margins by density and caps the width by the host', () => {
-		const layout = computeAndroidPanelLayout({ position: 'top', density: 2, hostWidthPx: 500, safeInsets: { top: 24, bottom: 0, left: 0, right: 0 } });
+		const layout = computeAndroidPanelLayout({ density: 2, hostWidthPx: 500, safeInsets: { top: 24, bottom: 0, left: 0, right: 0 } });
 		expect(layout.marginPx).toEqual({ top: 64, right: 32, bottom: 0, left: 32 });
 		expect(layout.widthPx).toBe(500 - 64);
 	});
 
 	it('uses the full panel width when the host has not been measured yet', () => {
-		const layout = computeAndroidPanelLayout({ position: 'bottom', density: 3, hostWidthPx: 0 });
+		const layout = computeAndroidPanelLayout({ density: 3, hostWidthPx: 0 });
 		expect(layout.widthPx).toBe(960);
-		expect(layout.marginPx.bottom).toBe(24);
+		expect(layout.marginPx.top).toBe(24);
 	});
 });
 

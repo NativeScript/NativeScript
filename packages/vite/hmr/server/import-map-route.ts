@@ -9,8 +9,6 @@ import { viteUrlForFile } from './vite-url.js';
 
 import { IMPORT_MAP_PATH } from './dev-routes.js';
 
-export { IMPORT_MAP_PATH };
-
 /**
  * Device import map: each bare specifier points at the root-relative URL
  * Vite's import analysis writes for it in served code — the Vite URL of the
@@ -123,7 +121,6 @@ export function registerImportMapRoute(server: ViteDevServer, options: RegisterI
 
 			const strategy = getStrategy();
 			const runtimeConfig = buildRuntimeConfig({
-				flavor: strategy?.flavor || 'typescript',
 				projectRoot: server.config.root,
 				strategy,
 			});
@@ -137,7 +134,6 @@ export function registerImportMapRoute(server: ViteDevServer, options: RegisterI
 					{
 						importMap,
 						volatilePatterns: runtimeConfig.volatilePatterns,
-						canonicalization: runtimeConfig.canonicalization,
 					},
 					null,
 					2,

@@ -10,11 +10,8 @@
 import { Application } from '@nativescript/core/application';
 import { Color } from '@nativescript/core/color';
 import { Frame, GridLayout, Label, StackLayout } from '@nativescript/core/ui';
-import { DEFAULT_SNAPSHOT, type HmrOverlayAction, type HmrOverlayPosition, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { DEFAULT_SNAPSHOT, type HmrOverlayAction, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
 import { getGlobalScope } from './global-scope.js';
-
-/** Where the live overlay renders: the toast chip at the top, with a slide-in and safe-area padding. */
-export const HMR_OVERLAY_POSITION: HmrOverlayPosition = 'top';
 
 export type LiveOverlayRefs = {
 	page: any;
@@ -25,18 +22,15 @@ export type LiveOverlayRefs = {
 	codeLabel?: any;
 	actionButton?: any;
 	currentAction?: HmrOverlayAction;
-	// Previous visibility/position so we only fire the slide-in
-	// animation on hidden→visible transitions or when the position
-	// actually changes (avoids re-animating every progress tick
+	// Previous visibility so we only fire the slide-in animation on
+	// hidden→visible transitions (avoids re-animating every stage
 	// inside a single HMR cycle).
 	wasVisible: boolean;
-	currentPosition: HmrOverlayPosition;
 };
 
 // iOS promotes the live/connection overlay to its own UIWindow so
 // the dev surface never gets obscured by modals, bottom sheets, or any other
 // window presented by the host app.
-// (dev overlay z-order (iOS)").
 export type IosOverlayRefs = {
 	window: any;
 	controller: any;
@@ -49,14 +43,13 @@ export type IosOverlayRefs = {
 	// Keeps the tap handler alive: UIKit holds a button target weakly.
 	actionHandler: any;
 	currentAction?: HmrOverlayAction;
-	// Window coordinates of the button while one is shown; in toast mode the
+	// Window coordinates of the button while one is shown; the
 	// window takes touches only there, so the app stays usable around it.
 	actionHitRect: { x: number; y: number; width: number; height: number } | null;
 	// False when the pass-through window subclass could not be defined.
 	passThrough: boolean;
 	// See LiveOverlayRefs comment — same animation gating semantics.
 	wasVisible: boolean;
-	currentPosition: HmrOverlayPosition;
 };
 
 export type AndroidOverlayRefs = {
@@ -71,7 +64,6 @@ export type AndroidOverlayRefs = {
 	currentAction?: HmrOverlayAction;
 	density: number;
 	wasVisible: boolean;
-	currentPosition: HmrOverlayPosition;
 };
 
 export type HmrOverlayRuntimeState = {
