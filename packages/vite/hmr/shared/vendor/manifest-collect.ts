@@ -22,6 +22,7 @@ const ALWAYS_EXCLUDE = new Set<string>([
 	'@nativescript/ios',
 	'@nativescript/visionos',
 	'@nativescript/windows',
+	'@nativescript/xbox',
 	'@nativescript/linux',
 	'@nativescript/types',
 	'@nativescript/webpack',
@@ -752,6 +753,9 @@ function compiledJsExtensionsForPlatform(platform: string | undefined): string[]
 			break;
 		case 'windows':
 			exts.push('.windows.js');
+			break;
+		case 'xbox':
+			exts.push('.xbox.js', '.windows.js');
 			break;
 		case 'linux':
 			exts.push('.linux.js');

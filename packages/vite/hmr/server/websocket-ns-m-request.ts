@@ -3,6 +3,7 @@ import * as path from 'path';
 
 import { filterExistingNodeModulesTransformCandidates, getBlockedDeviceNodeModulesReason, resolveCandidateFilePath, tryReadRawExplicitJavaScriptModule } from './websocket-module-specifiers.js';
 import { resolvePlatform } from '../../helpers/cli-flags.js';
+import { platformFallbacks } from '../../helpers/platform-types.js';
 import { collapseLegacyNsMTags } from './websocket-ns-m-paths.js';
 
 export interface NsMRequestContext {
@@ -72,7 +73,7 @@ function expandModuleCandidates(spec: string, hasExt: boolean, baseNoExt: string
 	const candidates = hasExt ? [spec] : [];
 	for (const base of [baseNoExt, `${baseNoExt}/index`]) {
 		if (platform) {
-			candidates.push(...MODULE_CANDIDATE_EXTS.map((ext) => `${base}.${platform}.${ext}`));
+			for (const p of platformFallbacks(platform)) candidates.push(...MODULE_CANDIDATE_EXTS.map((ext) => `${base}.${p}.${ext}`));
 		}
 		candidates.push(...MODULE_CANDIDATE_EXTS.map((ext) => `${base}.${ext}`));
 	}

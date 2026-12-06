@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 import path from 'path';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs';
 import { findPackageInNodeModules } from './module-resolution.js';
-import { PLATFORM_SUFFIX_ALT, platformCssExt } from './platform-types.js';
+import { PLATFORM_SUFFIX_ALT, isWindowsPlatform, platformCssExt } from './platform-types.js';
 
 const PLATFORM_CSS_RE = new RegExp(`^(.*)\\.(?:${PLATFORM_SUFFIX_ALT})\\.css$`);
 
@@ -26,10 +26,10 @@ export function getThemeCoreGenericAliases(themeCoreRoot: string | undefined, pl
 	for (const base of bases) {
 		let replacement = path.join(cssDir, base + platformSuffix);
 		if (!existsSync(replacement)) {
-			// theme-core ships only android/ios variants. Elsewhere (Windows, Linux) the generic
+			// theme-core ships only android/ios variants. Elsewhere (Windows, Xbox, Linux) the generic
 			// import would fail the build; resolve it to an empty stylesheet instead of
 			// another platform's theme, whose rules don't fit.
-			if (platform !== 'windows' && platform !== 'linux') continue;
+			if (!isWindowsPlatform(platform) && platform !== 'linux') continue;
 			replacement = emptyStylesheet(themeCoreRoot);
 			missing.push(base + '.css');
 		}

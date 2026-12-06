@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { normalizeModuleId } from './normalize-id.js';
+import { platformFallbacks } from './platform-types.js';
 
 /**
  * Given a resolved package directory and its `package.json` `main` field, return
@@ -27,8 +28,10 @@ export function resolveMainFieldPlatformVariant(packagePath: string, mainField: 
 
 	// Case 1: extensionless main — add platform/.js extensions.
 	if (!mainField.includes('.')) {
-		const platformFile = path.join(packagePath, `${mainField}.${platform}.js`);
-		if (fs.existsSync(platformFile)) return normalizeModuleId(platformFile);
+		for (const p of platformFallbacks(platform)) {
+			const platformFile = path.join(packagePath, `${mainField}.${p}.js`);
+			if (fs.existsSync(platformFile)) return normalizeModuleId(platformFile);
+		}
 		const jsFile = path.join(packagePath, `${mainField}.js`);
 		if (fs.existsSync(jsFile)) return normalizeModuleId(jsFile);
 		return null;
@@ -38,8 +41,10 @@ export function resolveMainFieldPlatformVariant(packagePath: string, mainField: 
 	if (!fs.existsSync(mainFilePath)) {
 		const ext = path.extname(mainField);
 		const baseName = mainField.slice(0, -ext.length);
-		const platformFile = path.join(packagePath, `${baseName}.${platform}${ext}`);
-		if (fs.existsSync(platformFile)) return normalizeModuleId(platformFile);
+		for (const p of platformFallbacks(platform)) {
+			const platformFile = path.join(packagePath, `${baseName}.${p}${ext}`);
+			if (fs.existsSync(platformFile)) return normalizeModuleId(platformFile);
+		}
 		return null;
 	}
 

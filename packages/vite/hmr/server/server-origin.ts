@@ -83,6 +83,7 @@ function detectDevHostPlatform(): DevHostPlatform {
 	try {
 		const flags = (getCliFlags() || {}) as Record<string, unknown>;
 		if (flags.android) return 'android';
+		if (flags.xbox) return 'xbox';
 		if (flags.windows) return 'windows';
 		if (flags.linux) return 'linux';
 		if (flags.visionos) return 'visionos';

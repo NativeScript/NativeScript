@@ -13,7 +13,7 @@ import { setAppCssState } from './app-css-state.js';
 import { createAppCssRefresher } from './app-css-refresh.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { buildGlobalSeedStatements, getRuntimeSeedValues } from './global-defines.js';
-import type { Platform } from './platform-types.js';
+import { isWindowsPlatform, type Platform } from './platform-types.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
 // Switched to runtime modules to avoid fragile string injection and enable TS checks
 const projectRoot = getProjectRootPath();
@@ -670,9 +670,9 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 			}
 
 			// ---- HMR bootstrap prerequisites ----
-			// The Windows and Linux runtimes provide WebSocket natively; the polyfill has
+			// The Windows (and Xbox) and Linux runtimes provide WebSocket natively; the polyfill has
 			// no implementation there and would fail to resolve.
-			if (opts.hmrActive && opts.platform !== 'windows' && opts.platform !== 'linux') {
+			if (opts.hmrActive && !isWindowsPlatform(opts.platform) && opts.platform !== 'linux') {
 				// WebSocket polyfill needed for dev hot reload messaging
 				imports += "import '@valor/nativescript-websockets';\n";
 				if (opts.verbose) {

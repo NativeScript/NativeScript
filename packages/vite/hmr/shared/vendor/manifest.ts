@@ -59,7 +59,7 @@ export const SERVER_MANIFEST_PATH = '/@nativescript/vendor-manifest.json';
 export const DEFAULT_VENDOR_FILENAME = 'ns-vendor.mjs';
 export const DEFAULT_MANIFEST_FILENAME = 'ns-vendor-manifest.json';
 
-const INDEX_ALIAS_SUFFIXES = ['/index', '/index.js', '/index.android.js', '/index.ios.js', '/index.visionos.js', '/index.windows.js', '/index.linux.js'];
+const INDEX_ALIAS_SUFFIXES = ['/index', '/index.js', '/index.android.js', '/index.ios.js', '/index.visionos.js', '/index.windows.js', '/index.xbox.js', '/index.linux.js'];
 
 export function vendorManifestPlugin(options: VendorManifestPluginOptions): Plugin {
 	let cachedResult: VendorBundleResult | null = null;
@@ -678,6 +678,8 @@ function resolveExtensionsForPlatform(platform: string): string[] {
 
 	if (platform === 'android') {
 		['.android.tsx', '.android.jsx', '.android.ts', '.android.js'].forEach((ext) => extensions.add(ext));
+	} else if (platform === 'xbox') {
+		['.xbox.tsx', '.xbox.jsx', '.xbox.ts', '.xbox.js', '.windows.tsx', '.windows.jsx', '.windows.ts', '.windows.js'].forEach((ext) => extensions.add(ext));
 	} else if (platform === 'windows') {
 		['.windows.tsx', '.windows.jsx', '.windows.ts', '.windows.js'].forEach((ext) => extensions.add(ext));
 	} else if (platform === 'linux') {

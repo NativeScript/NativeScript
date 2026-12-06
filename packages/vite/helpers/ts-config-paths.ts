@@ -3,6 +3,7 @@ import path from 'path';
 import type { Plugin } from 'vite';
 import { getProjectFilePath, getProjectRootPath } from './project.js';
 import { normalizeModuleId } from './normalize-id.js';
+import { platformFallbacks } from './platform-types.js';
 
 const projectRoot = getProjectRootPath();
 
@@ -122,7 +123,7 @@ function resolveTsConfigPath(fullPath: string, platform: string, verbose?: boole
 	}
 
 	if (fs.existsSync(fullPath) && fs.statSync(fullPath).isDirectory()) {
-		const platformIndexPatterns = [`index.${platform}.ts`, `index.${platform}.js`, `index.${platform}.mjs`];
+		const platformIndexPatterns = platformFallbacks(platform).flatMap((p) => [`index.${p}.ts`, `index.${p}.js`, `index.${p}.mjs`]);
 		for (const indexFile of platformIndexPatterns) {
 			const indexPath = path.join(fullPath, indexFile);
 			if (fs.existsSync(indexPath)) {
@@ -145,12 +146,14 @@ function resolveTsConfigPath(fullPath: string, platform: string, verbose?: boole
 	}
 
 	for (const ext of ['.ts', '.js', '.mjs']) {
-		const platformPath = `${fullPath}.${platform}${ext}`;
-		if (fs.existsSync(platformPath)) {
-			if (verbose) {
-				console.log(`📁 Found platform-specific file: ${platformPath}`);
+		for (const p of platformFallbacks(platform)) {
+			const platformPath = `${fullPath}.${p}${ext}`;
+			if (fs.existsSync(platformPath)) {
+				if (verbose) {
+					console.log(`📁 Found platform-specific file: ${platformPath}`);
+				}
+				return platformPath;
 			}
-			return platformPath;
 		}
 
 		const basePath = `${fullPath}${ext}`;

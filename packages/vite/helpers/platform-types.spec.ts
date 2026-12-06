@@ -5,11 +5,11 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { shouldExcludePlatformFile } from './bundler-context.js';
 import { getThemeCoreGenericAliases } from './theme-core-plugins.js';
-import { PLATFORMS, PLATFORM_SUFFIX_ALT, isApplePlatform, isOtherPlatformTagged, isPlatform, platformCssExt, platformExtensions, platformSuffixOf, platformSuffixes } from './platform-types.js';
+import { PLATFORMS, PLATFORM_SUFFIX_ALT, findPlatformCss, isApplePlatform, isOtherPlatformTagged, isPlatform, isWindowsPlatform, platformCssExt, platformExtensions, platformFallbacks, platformSuffixOf, platformSuffixes } from './platform-types.js';
 
 describe('platform-types', () => {
 	it('lists every platform, and the suffix alternation covers each one', () => {
-		expect([...PLATFORMS].sort()).toEqual(['android', 'ios', 'linux', 'visionos', 'windows']);
+		expect([...PLATFORMS].sort()).toEqual(['android', 'ios', 'linux', 'visionos', 'windows', 'xbox']);
 		expect(PLATFORM_SUFFIX_ALT.split('|').sort()).toEqual([...PLATFORMS].sort());
 	});
 
@@ -22,6 +22,10 @@ describe('platform-types', () => {
 		expect(isApplePlatform('android')).toBe(false);
 		expect(isApplePlatform('windows')).toBe(false);
 		expect(isApplePlatform(undefined)).toBe(false);
+		expect(isWindowsPlatform('windows')).toBe(true);
+		expect(isWindowsPlatform('xbox')).toBe(true);
+		expect(isWindowsPlatform('linux')).toBe(false);
+		expect(isWindowsPlatform(undefined)).toBe(false);
 	});
 
 	it('platformSuffixes: Apple platforms share files, android/windows only load their own', () => {
@@ -30,6 +34,13 @@ describe('platform-types', () => {
 		expect(platformSuffixes('visionos')).toEqual(['visionos', 'ios']);
 		expect(platformSuffixes('windows')).toEqual(['windows']);
 		expect(platformSuffixes('linux')).toEqual(['linux']);
+		expect(platformSuffixes('xbox')).toEqual(['xbox', 'windows']);
+	});
+
+	it('platformFallbacks: xbox falls back to windows files, Apple platforms stay separate', () => {
+		expect(platformFallbacks('xbox')).toEqual(['xbox', 'windows']);
+		expect(platformFallbacks('windows')).toEqual(['windows']);
+		expect(platformFallbacks('ios')).toEqual(['ios']);
 	});
 
 	it('platformSuffixOf reads only a trailing suffix', () => {
@@ -59,6 +70,11 @@ describe('platform-types', () => {
 		expect(isOtherPlatformTagged('app/foo.ios.ts', 'linux')).toBe(true);
 		expect(isOtherPlatformTagged('app/foo.linux.ts', 'linux')).toBe(false);
 
+		expect(isOtherPlatformTagged('app/foo.windows.ts', 'xbox')).toBe(false);
+		expect(isOtherPlatformTagged('app/foo.xbox.ts', 'xbox')).toBe(false);
+		expect(isOtherPlatformTagged('app/foo.xbox.ts', 'windows')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.ios.ts', 'xbox')).toBe(true);
+
 		// untagged files, and a platform name that is not a `.<tag>.` segment
 		expect(isOtherPlatformTagged('app/foo.ts', 'windows')).toBe(false);
 		expect(isOtherPlatformTagged('app/windows/ios-helper.ts', 'android')).toBe(false);
@@ -71,6 +87,7 @@ describe('platform-types', () => {
 		expect(platformExtensions('visionos', ['.ts'])).toEqual(['.visionos.ts', '.ios.ts', '.ts']);
 		expect(platformExtensions('windows', ['.ts', '.js'])).toEqual(['.windows.ts', '.ts', '.windows.js', '.js']);
 		expect(platformExtensions('linux', ['.ts', '.js'])).toEqual(['.linux.ts', '.ts', '.linux.js', '.js']);
+		expect(platformExtensions('xbox', ['.ts'])).toEqual(['.xbox.ts', '.windows.ts', '.ts']);
 	});
 
 	it('platformCssExt', () => {
@@ -79,7 +96,16 @@ describe('platform-types', () => {
 		expect(platformCssExt('visionos')).toBe('.ios.css');
 		expect(platformCssExt('windows')).toBe('.windows.css');
 		expect(platformCssExt('linux')).toBe('.linux.css');
+		expect(platformCssExt('xbox')).toBe('.xbox.css');
 		expect(platformCssExt(undefined)).toBe('.ios.css');
+	});
+
+	it('findPlatformCss: xbox uses .xbox.css, else .windows.css', () => {
+		const has = (files: string[]) => (p: string) => files.includes(p);
+		expect(findPlatformCss('a.css', 'xbox', has(['a.xbox.css', 'a.windows.css']))).toBe('a.xbox.css');
+		expect(findPlatformCss('a.css', 'xbox', has(['a.windows.css']))).toBe('a.windows.css');
+		expect(findPlatformCss('a.css', 'xbox', has([]))).toBeNull();
+		expect(findPlatformCss('a.css', 'windows', has(['a.xbox.css']))).toBeNull();
 	});
 });
 
@@ -109,6 +135,13 @@ describe('cli-flags platform resolution (windows)', () => {
 		vi.resetModules();
 		const { resolvePlatform } = await import('./cli-flags.js');
 		expect(resolvePlatform()).toBe('windows');
+	});
+
+	it('resolves xbox ahead of windows when both flags are set', async () => {
+		process.env.NATIVESCRIPT_BUNDLER_ENV = JSON.stringify({ windows: true, xbox: true });
+		vi.resetModules();
+		const { resolvePlatform } = await import('./cli-flags.js');
+		expect(resolvePlatform()).toBe('xbox');
 	});
 
 	it('resolves linux from the CLI env flags', async () => {

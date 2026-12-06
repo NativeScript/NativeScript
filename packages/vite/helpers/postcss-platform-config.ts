@@ -1,7 +1,7 @@
 import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { findPackageInNodeModules } from './module-resolution.js';
-import { platformCssExt } from './platform-types.js';
+import { findPlatformCss, platformCssExt } from './platform-types.js';
 
 interface PostCssConfigOptions {
 	platform: string;
@@ -40,9 +40,8 @@ export function createPostCssConfig(opts: PostCssConfigOptions) {
 						const cleanBasedir = basedir ? basedir.split('?')[0] : basedir;
 						const abs = path.resolve(cleanBasedir || '', id);
 						if (!existsSync(abs) && /\.css$/.test(abs)) {
-							const platformExt = platformCssExt(platform);
-							const alt = abs.replace(/\.css$/, platformExt);
-							if (existsSync(alt)) return alt;
+							const alt = findPlatformCss(abs, platform, existsSync);
+							if (alt) return alt;
 						}
 						return abs;
 					}
@@ -68,9 +67,8 @@ export function createPostCssConfig(opts: PostCssConfigOptions) {
 							return readFileSync(clean, 'utf-8');
 						}
 						if (/\.css$/.test(clean)) {
-							const platformExt = platformCssExt(platform);
-							const alt = clean.replace(/\.css$/, platformExt);
-							if (existsSync(alt)) {
+							const alt = findPlatformCss(clean, platform, existsSync);
+							if (alt) {
 								return readFileSync(alt, 'utf-8');
 							}
 						}

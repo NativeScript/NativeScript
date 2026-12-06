@@ -31,7 +31,7 @@ import { vendorManifestPlugin } from '../hmr/shared/vendor/manifest.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
 import { externalConfigsPlugin } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
-import { isApplePlatform, platformExtensions as platformFirstExtensions, type Platform } from '../helpers/platform-types.js';
+import { isApplePlatform, isWindowsPlatform, platformExtensions as platformFirstExtensions, type Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
@@ -102,6 +102,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
 		platform = 'visionos';
+	} else if (cliFlags.xbox) {
+		platform = 'xbox';
 	} else if (cliFlags.windows) {
 		platform = 'windows';
 	} else if (cliFlags.linux) {
@@ -143,7 +145,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	const platformExtensions = (() => {
 		const base = ['.tsx', '.jsx', '.ts', '.js'] as const;
 		const exts: string[] = [];
-		if (platform === 'android' || platform === 'windows' || platform === 'linux') {
+		if (platform === 'android' || isWindowsPlatform(platform) || platform === 'linux') {
 			exts.push(...platformFirstExtensions(platform, base));
 		} else if (isApplePlatform(platform)) {
 			// Treat visionOS like iOS for file resolution
@@ -586,7 +588,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|windows|linux)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|windows|xbox|linux)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

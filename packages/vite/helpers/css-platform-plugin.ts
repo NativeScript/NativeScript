@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite';
 import path from 'path';
 import { existsSync, readFileSync } from 'fs';
-import { platformCssExt } from './platform-types.js';
+import { findPlatformCss, platformCssExt } from './platform-types.js';
 
 /**
  * Vite plugin: ns-css-platform
@@ -35,8 +35,8 @@ export function rewritePlatformCssImports(code: string, dir: string, platform: s
 		if (!(spec.startsWith('.') || spec.startsWith('/'))) return full;
 		const abs = path.isAbsolute(spec) ? spec : path.resolve(dir, spec);
 		if (existsSync(abs)) return full;
-		const alt = abs.replace(/\.css$/, platformExt);
-		if (existsSync(alt)) {
+		const alt = findPlatformCss(abs, platform, existsSync);
+		if (alt) {
 			let rel = path.relative(dir, alt).replace(/\\/g, '/');
 			if (!rel.startsWith('.')) rel = './' + rel;
 			changed = true;
@@ -65,9 +65,8 @@ export function createPlatformCssPlugin(platform: string): Plugin {
 			const baseDir = path.dirname(importerPath);
 			const abs = path.isAbsolute(id) ? id : path.resolve(baseDir, id);
 			if (existsSync(abs)) return null;
-			const platformExt = platformCssExt(platform);
-			const alt = abs.replace(/\.css$/, platformExt);
-			if (existsSync(alt)) {
+			const alt = findPlatformCss(abs, platform, existsSync);
+			if (alt) {
 				return '\0ns-css-platform:' + alt;
 			}
 			return null;

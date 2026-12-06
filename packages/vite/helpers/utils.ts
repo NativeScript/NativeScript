@@ -3,6 +3,7 @@ import fs from 'fs';
 import { transformSync } from 'esbuild';
 import { createRequire } from 'node:module';
 import { getPackageJson, getProjectFilePath, getProjectRootPath } from './project.js';
+import { platformFallbacks } from './platform-types.js';
 
 const require = createRequire(import.meta.url);
 // get the name from the package for the output
@@ -49,10 +50,13 @@ export function resolveNativeScriptPlatformFile(id: string, platform: string): s
  * shipping both `platform.js` and a `platform/` directory gets the file.
  */
 export function resolveNativeScriptPlatformModule(base: string, extensions: readonly string[], platform: string): string | undefined {
+	const platforms = platformFallbacks(platform);
 	for (const ext of extensions) {
-		const platformFile = `${base}.${platform}${ext}`;
-		if (isFile(platformFile)) {
-			return platformFile;
+		for (const p of platforms) {
+			const platformFile = `${base}.${p}${ext}`;
+			if (isFile(platformFile)) {
+				return platformFile;
+			}
 		}
 		if (isFile(base + ext)) {
 			return base + ext;
@@ -60,9 +64,11 @@ export function resolveNativeScriptPlatformModule(base: string, extensions: read
 	}
 	// core uses indices for many barrels
 	for (const ext of extensions) {
-		const platformIndex = `${base}/index.${platform}${ext}`;
-		if (isFile(platformIndex)) {
-			return platformIndex;
+		for (const p of platforms) {
+			const platformIndex = `${base}/index.${p}${ext}`;
+			if (isFile(platformIndex)) {
+				return platformIndex;
+			}
 		}
 	}
 	return undefined;
