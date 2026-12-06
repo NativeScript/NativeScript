@@ -22,7 +22,7 @@ describe('isExcludedSpecifier / excludedSpecifierPattern', () => {
 
 describe('NS_OPTIMIZE_DEPS_EXCLUDE', () => {
 	it('keeps the single-instance packages and the aliased shims external to pre-bundles', () => {
-		expect([...NS_OPTIMIZE_DEPS_EXCLUDE].sort()).toEqual(['@nativescript/core', '@nativescript/vite', 'module', 'node:module', 'set-value']);
+		expect([...NS_OPTIMIZE_DEPS_EXCLUDE].sort()).toEqual(['@nativescript/core', '@nativescript/vite', 'module', 'set-value']);
 	});
 });
 

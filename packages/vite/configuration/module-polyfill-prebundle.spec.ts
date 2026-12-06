@@ -1,16 +1,17 @@
 /**
  * `css-tree/lib/data-patch.js` runs `import { createRequire } from 'module'`.
- * The base config aliases `module` (`aliasCssTree`) and `node:module`
- * (`resolveConfig.alias`) to local polyfills exporting `createRequire`. The
- * dep optimizer applies those aliases too, so a pre-bundle of css-tree would
- * inline its own copy of the polyfill. Both specifiers therefore stay in
- * `NS_OPTIMIZE_DEPS_EXCLUDE`: the pre-bundle keeps a bare import, which
- * import analysis resolves through the alias to the one served polyfill.
+ * The base config aliases `module` (`aliasCssTree`) to a local polyfill
+ * exporting `createRequire`. The dep optimizer applies that alias too, so a
+ * pre-bundle of css-tree would inline its own copy of the polyfill. `module`
+ * therefore stays in `NS_OPTIMIZE_DEPS_EXCLUDE`: the pre-bundle keeps a bare
+ * import, which import analysis resolves through the alias to the one served
+ * polyfill. `node:module` is a runtime builtin (`builtin-modules.ts`).
  */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isBuiltinModuleId } from '../helpers/builtin-modules.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VITE_PKG_ROOT = path.resolve(__dirname, '..');
@@ -43,11 +44,10 @@ function extractArrayLiteral(source: string, name: string): string[] {
 describe('css-tree createRequire polyfill protection', () => {
 	const baseSource = readSource('configuration/base.ts');
 
-	it('keeps bare `module` and `node:module` external to every pre-bundle', () => {
+	it('keeps bare `module` external to every pre-bundle', () => {
 		const optimizeDepsSource = readSource('helpers/optimize-deps.ts');
 		const exclude = extractArrayLiteral(optimizeDepsSource, 'NS_OPTIMIZE_DEPS_EXCLUDE');
 		expect(exclude).toContain('module');
-		expect(exclude).toContain('node:module');
 		// The dev optimizeDeps config must consume the shared constant (not re-list it inline).
 		expect(readSource('helpers/dev-optimize-deps.ts')).toContain('NS_OPTIMIZE_DEPS_EXCLUDE');
 	});
@@ -58,9 +58,9 @@ describe('css-tree createRequire polyfill protection', () => {
 		expect(cssTreeSource).toMatch(/polyfills\/module\.js/);
 	});
 
-	it('aliases `node:module` to the NS runtime shim', () => {
-		expect(baseSource).toMatch(/find:\s*\/\^node:module\$\//);
-		expect(baseSource).toMatch(/shims\/node-module\.js/);
+	it('leaves `node:module` to the runtime', () => {
+		expect(baseSource).not.toMatch(/find:\s*\/\^node:module/);
+		expect(isBuiltinModuleId('node:module')).toBe(true);
 	});
 
 	it('exposes a `createRequire` symbol from the css-tree polyfill', () => {
@@ -70,10 +70,5 @@ describe('css-tree createRequire polyfill protection', () => {
 		// css-tree depends on.
 		const polyfillSource = readSource('polyfills/module.ts');
 		expect(polyfillSource).toMatch(/export\s+function\s+createRequire/);
-	});
-
-	it('exposes a `createRequire` symbol from the node-module shim', () => {
-		const shimSource = readSource('shims/node-module.ts');
-		expect(shimSource).toMatch(/export\s+function\s+createRequire/);
 	});
 });

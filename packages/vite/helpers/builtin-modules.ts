@@ -3,18 +3,22 @@ import type { Plugin } from 'vite';
 export interface NativeScriptBuiltinModulesOptions {
 	/**
 	 * Additional specifiers the NativeScript runtime resolves itself, e.g. the
-	 * `node:` shims a runtime version ships. Every `ns:` specifier is always included.
+	 * `node:` shims a runtime version ships. Every `ns:` specifier and
+	 * `node:module` are always included.
 	 */
 	include?: Array<string | RegExp>;
 }
 
+const DEFAULT_INCLUDES: ReadonlyArray<string | RegExp> = [/^ns:/, 'node:module'];
+
 // Shared by every plugin instance: workers and the HMR server read it too.
-const includes: Array<string | RegExp> = [/^ns:/];
+const includes: Array<string | RegExp> = [...DEFAULT_INCLUDES];
 
 /**
- * Leaves imports of runtime builtin modules (`ns:util`, `ns:worker_threads`, ...)
- * for the NativeScript runtime instead of bundling them. The base config already
- * adds it for `ns:`; add another instance to include more specifiers. To polyfill
+ * Leaves imports of runtime builtin modules (`ns:util`, `ns:worker_threads`,
+ * `node:module`, ...) for the NativeScript runtime instead of bundling them. The
+ * base config already adds it for `ns:` and `node:module`; add another instance
+ * to include more specifiers. To polyfill
  * a builtin instead, point a `resolve.alias` entry at the replacement module.
  *
  * @param options Extra specifiers to keep for the runtime.
@@ -47,7 +51,7 @@ export function nativescriptBuiltinModules(options: NativeScriptBuiltinModulesOp
  */
 export function resetBuiltinModules(): void {
 	includes.length = 0;
-	includes.push(/^ns:/);
+	includes.push(...DEFAULT_INCLUDES);
 }
 
 /**

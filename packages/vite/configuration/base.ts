@@ -170,11 +170,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 						{ find: /^nativescript-theme-core\/(.*)$/, replacement: `${THEME_CORE_ROOT}/$1` },
 					]
 				: []),
-			// Provide a shim for node:module to avoid runtime crashes in NS
-			{
-				find: /^node:module$/,
-				replacement: resolveRelativeToImportMeta(import.meta.url, '../shims/node-module.js'),
-			},
 			// Ensure set-value resolves to an absolute shim to avoid alias warnings and duplication
 			{ find: /^set-value$/, replacement: resolveRelativeToImportMeta(import.meta.url, '../shims/set-value.js') },
 			...aliasCssTree,

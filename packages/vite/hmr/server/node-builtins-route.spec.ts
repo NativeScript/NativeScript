@@ -7,7 +7,7 @@ import { getNodeBuiltinSpecifiers } from './node-builtins-route.js';
 describe('getNodeBuiltinSpecifiers', () => {
 	afterEach(() => resetBuiltinModules());
 
-	it('lists every node: builtin, nested names included, and no bare or prefix forms', () => {
+	it('lists every node: builtin the runtime does not resolve itself, nested names included, and no bare or prefix forms', () => {
 		const specifiers = getNodeBuiltinSpecifiers();
 
 		expect(specifiers).toContain('node:url');
@@ -20,7 +20,8 @@ describe('getNodeBuiltinSpecifiers', () => {
 
 		// Vocabulary is Node's own builtin list — nothing hand-maintained.
 		const unprefixed = builtinModules.filter((name) => !name.startsWith('node:'));
-		expect(specifiers.length).toBe(new Set(unprefixed).size);
+		expect(specifiers).not.toContain('node:module');
+		expect(specifiers.length).toBe(new Set(unprefixed).size - 1);
 	});
 
 	it('drops opted-in node: builtins from the dev import map', () => {

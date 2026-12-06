@@ -10,9 +10,11 @@ describe('builtin modules', () => {
 	afterEach(() => resetBuiltinModules());
 
 	describe('matching', () => {
-		it('matches every ns: specifier by default', () => {
+		it('matches every ns: specifier and node:module by default', () => {
 			expect(isBuiltinModuleId('ns:util')).toBe(true);
 			expect(isBuiltinModuleId('ns:some_future_module')).toBe(true);
+			expect(isBuiltinModuleId('node:module')).toBe(true);
+			expect(isBuiltinModuleId('module')).toBe(false);
 			expect(isBuiltinModuleId('node:worker_threads')).toBe(false);
 			expect(isBuiltinModuleId('worker_threads')).toBe(false);
 		});
@@ -61,6 +63,12 @@ describe('builtin modules', () => {
 			expect(output).toMatch(/from "ns:util"/);
 			expect(output).toMatch(/from "node:worker_threads"/);
 			expect(output).toContain('import("ns:runtime")');
+		});
+
+		it('emits node:module imports verbatim with the default instance', async () => {
+			write('node-module.js', `import { createRequire } from 'node:module';\nconsole.log(createRequire(import.meta.url));`);
+
+			expect(await bundle('node-module.js')).toMatch(/from "node:module"/);
 		});
 
 		it('keeps require() of builtins in CommonJS dependencies', async () => {

@@ -8,12 +8,12 @@ import type { Rolldown } from 'vite';
  *
  * - `@nativescript/core`, `@nativescript/vite`: one instance per app
  *   ({@link getNsOptimizeDepsExclude} pre-bundles an installed core).
- * - `module` / `node:module` / `set-value`: aliased to shims inside this
- *   package (`helpers/css-tree.ts`, `resolveConfig.alias` in
- *   `configuration/base.ts`). The optimizer applies aliases too, so it would
- *   inline a copy of the shim into each pre-bundle importing them.
+ * - `module` / `set-value`: aliased to shims inside this package
+ *   (`helpers/css-tree.ts`, `resolveConfig.alias` in `configuration/base.ts`).
+ *   The optimizer applies aliases too, so it would inline a copy of the shim
+ *   into each pre-bundle importing them.
  */
-export const NS_OPTIMIZE_DEPS_EXCLUDE = ['@nativescript/core', '@nativescript/vite', 'set-value', 'module', 'node:module'] as const;
+export const NS_OPTIMIZE_DEPS_EXCLUDE = ['@nativescript/core', '@nativescript/vite', 'set-value', 'module'] as const;
 
 /**
  * {@link NS_OPTIMIZE_DEPS_EXCLUDE} without `@nativescript/core` when core is
