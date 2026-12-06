@@ -143,13 +143,6 @@ function generateBootCode(opts: BootCodeOptions): string {
 		imports += `console.info('[ns-entry] core globals loaded');\n`;
 	}
 
-	// `installCoreAliasesEarly` below reads `globalThis.Application`.
-	imports += `import { Application as __nsEarlyApplication } from ${JSON.stringify(coreSpec('application'))};\n`;
-	imports += `try { if (__nsEarlyApplication && (typeof __nsEarlyApplication.run === 'function' || typeof __nsEarlyApplication.on === 'function' || typeof __nsEarlyApplication.resetRootView === 'function')) { globalThis.Application = __nsEarlyApplication; } } catch {}\n`;
-	if (opts.verbose) {
-		imports += `console.info('[ns-entry] early Application seeded', { hasRun: typeof globalThis.Application?.run === 'function', hasOn: typeof globalThis.Application?.on === 'function', hasResetRootView: typeof globalThis.Application?.resetRootView === 'function' });\n`;
-	}
-
 	// In dev mode for Angular apps, ensure @angular/compiler (JIT) is loaded.
 	// With experimentalDecorators:true, TypeScript emits __decorate patterns.
 	// On watch-mode rebuilds the Angular compiler may not re-emit ɵfac for
@@ -162,17 +155,7 @@ function generateBootCode(opts: BootCodeOptions): string {
 		}
 	}
 
-	/**
-	 * Ensure the canonical @nativescript/core classes are available on globalThis
-	 * before any other framework modules execute (like bundle-entry-points) to avoid duplicate realms
-	 * and lifecycle registration using an uninitialized Application instance.
-	 * We do this for both HMR and non-HMR builds to guarantee stable bootstrap.
-	 */
-	imports += "import { installCoreAliasesEarly } from '@nativescript/vite/runtime/core-aliases-early.js';\n";
-	imports += 'installCoreAliasesEarly(__nsVerboseLog);\n';
-
-	// Load NS bundle entry points after early hook
-	imports += `import ${JSON.stringify(coreSpec('bundle-entry-points'))};\n`;
+	imports +=`import ${JSON.stringify(coreSpec('bundle-entry-points'))};\n`;
 	if (opts.verbose) {
 		imports += `console.info('[ns-entry] bundle-entry-points loaded');\n`;
 	}
