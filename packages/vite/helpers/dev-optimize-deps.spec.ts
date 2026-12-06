@@ -120,7 +120,7 @@ describe('getDevOptimizeDeps', () => {
 		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
 		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'typescript', platform: 'ios', extensions: EXTENSIONS, packageDirs: { '@nativescript/core': core } });
 
-		expect(deps.exclude).toEqual(['@nativescript/core', '@nativescript/vite', 'set-value', 'module', 'linked-lib', 'linked-tool', 'ns-plugin', '@valor/nativescript-websockets']);
+		expect(deps.exclude).toEqual(['@nativescript/core', '@nativescript/vite', 'module', 'linked-lib', 'linked-tool', 'ns-plugin', '@valor/nativescript-websockets']);
 		expect(deps.include).toEqual(['cjs-lib']);
 		expect(deps.entries).toEqual(['src/main.ts', 'src/polyfills.ts', 'src/pages/home.ts', 'core-src/globals/index.ts', 'core-src/bundle-entry-points.ts', 'node_modules/@valor/nativescript-websockets/index.js', 'node_modules/@nativescript/vite/hmr/shared/runtime/session-bootstrap.js', 'core-src/inspector_modules.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/dev-globals.js', 'core-src/index.ts', 'node_modules/linked-lib/index.js', 'node_modules/ns-plugin/index.ios.js']);
 	});

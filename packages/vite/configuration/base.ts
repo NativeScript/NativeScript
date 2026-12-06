@@ -32,7 +32,6 @@ import { getThemeCoreGenericAliases } from '../helpers/theme-core-plugins.js';
 import { createPostCssConfig } from '../helpers/postcss-platform-config.js';
 import { getProjectAppPath, getProjectAppRelativePath } from '../helpers/utils.js';
 import { appComponentsPlugin } from '../helpers/app-components.js';
-import { resolveRelativeToImportMeta } from '../helpers/import-meta-path.js';
 import { normalizeModuleId } from '../helpers/normalize-id.js';
 import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr-scope.js';
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
@@ -169,8 +168,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 						{ find: /^nativescript-theme-core\/(.*)$/, replacement: `${THEME_CORE_ROOT}/$1` },
 					]
 				: []),
-			// Ensure set-value resolves to an absolute shim to avoid alias warnings and duplication
-			{ find: /^set-value$/, replacement: resolveRelativeToImportMeta(import.meta.url, '../shims/set-value.js') },
 			...aliasCssTree,
 			// 1) Catch exactly `~/package.json` → virtual module (MUST be first!)
 			{ find: /^~\/package\.json$/, replacement: '~/package.json' },
