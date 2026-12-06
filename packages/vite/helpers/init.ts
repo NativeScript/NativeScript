@@ -1,10 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { createRequire } from 'node:module';
 import { determineProjectFlavor, findDeclaredViteFlavor } from './flavor.js';
 import { getProjectFilePath, getProjectRootPath } from './project.js';
-
-const require = createRequire(import.meta.url);
 
 interface PackageJson {
 	name?: string;

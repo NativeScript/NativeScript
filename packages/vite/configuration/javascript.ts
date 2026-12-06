@@ -74,7 +74,7 @@ function createBundlerContextPlugin(opts: { excludeGlobalStylesheet?: boolean } 
 			xmlFiles.forEach((f) => pushImport(f, true));
 			styleFiles.forEach((f) => pushImport(f, true));
 			jsFiles.forEach((f) => pushImport(f, false));
-			const code = `// Generated virtual bundler context (platform=${platform || 'unknown'})\n${importLines.join('\n')}\n(function(){\n  const registry = new Map();\n  const all = {};\n  ${moduleMapLines.join('\n  ')}\n  ${registryEntries.join('\n  ')}\n  function context(key){\n    const real = registry.get(key);\n    if(!real) throw new Error('[ns-vite] Module not found in context: '+key);\n    return all[real];\n  }\n  context.keys = function(){ return Array.from(registry.keys()); };\n  ${serve ? createContextUnregisterCode('context') + '\n  ' : ''}const g = (typeof globalThis !== 'undefined' ? globalThis : (typeof global !== 'undefined' ? global : {}));\n  if(g && typeof g.registerBundlerModules === 'function'){ g.registerBundlerModules(context); } else { setTimeout(()=>{ try { g.registerBundlerModules && g.registerBundlerModules(context); } catch{} },0); }\n})();`;
+			const code = `// Generated virtual bundler context (platform=${platform || 'unknown'})\n${importLines.join('\n')}\n(function(){\n  const registry = new Map();\n  const all = {};\n  ${moduleMapLines.join('\n  ')}\n  ${registryEntries.join('\n  ')}\n  function context(key){\n    const real = registry.get(key);\n    if(!real) throw new Error('[ns-vite] Module not found in context: '+key);\n    return all[real];\n  }\n  context.keys = function(){ return Array.from(registry.keys()); };\n  ${serve ? createContextUnregisterCode('context') + '\n  ' : ''}global.registerBundlerModules(context);\n})();`;
 			return { code, map: null } as any;
 		},
 	};

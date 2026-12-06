@@ -4,20 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { tsFallbackTransformPlugin } from './ts-fallback-transform.js';
 
 // The plugin's detection heuristic (TS_ONLY_SYNTAX_RE) decides whether a
-// `.ts`/`.tsx` file needs a `transformWithOxc` fallback. Exercising the
-// detector directly via the transform hook is the only behaviour we
-// unit-test here: the actual oxc invocation is Vite's responsibility and
-// the spec test doesn't import the full dev-server environment needed to
-// call `transformWithOxc` for real. We confirm:
+// `.ts`/`.tsx` file needs a `transformWithOxc` fallback. We confirm:
 //
 //  * Raw TypeScript source (the exact shape that made it past the Angular
-//    plugin's fileEmitter in HMR mode) is detected and routed into the
-//    oxc branch. Because we don't provide a working `vite` import in the
-//    test environment, the plugin silently disables itself and returns
-//    null after the first attempt — that's the documented graceful
-//    degradation path.
+//    plugin's fileEmitter in HMR mode) is detected and type-stripped.
 //  * Pure JavaScript output (what the Angular plugin produces for
-//    decorated classes) is skipped without attempting a dynamic import.
+//    decorated classes) is skipped without running oxc.
 //  * `node_modules` paths are skipped regardless of content.
 //  * Non-.ts file ids (css, html, json) are skipped.
 //
@@ -44,13 +36,7 @@ describe('tsFallbackTransformPlugin (transform detection)', () => {
 		const input = ['import "@nativescript/core/globals";', 'self.onmessage = (msg: any) => {', '  console.log(msg.data);', '};'].join('\n');
 		const result = await callTsFallbackTransform(plugin, input, path.join(PROJECT_ROOT, 'src/app/sample.worker.ts'));
 
-		// In a unit-test environment without the full Vite dev server wiring,
-		// `transformWithOxc` may or may not be available. Either way, the
-		// detector MUST have classified this as TS (otherwise the plugin
-		// would short-circuit via the `!TS_ONLY_SYNTAX_RE.test(code)` guard
-		// and never attempt the transform at all). If it returns null,
-		// that's the documented graceful-degradation path.
-		expect(typeof result === 'object' || result === null).toBe(true);
+		expect(result.code).toContain('self.onmessage = (msg) =>');
 	});
 
 	it('catches the exact HeyKiddo sample.worker.ts source that reproduced the bug', async () => {
@@ -64,11 +50,8 @@ describe('tsFallbackTransformPlugin (transform detection)', () => {
 		const input = ["// import '~/polyfills.worker';", "import '@nativescript/core/globals';", '', "console.log('@@@ inside the sample worker');", 'self.onmessage = (msg: any) => {', '  if (!msg || !msg.data) {', "    console.warn('Malformed message sent to worker.');", '    return;', '  }', "  console.log('worker sample message:', msg.data);", "  self.postMessage('hello from worker sample');", '};', '', '(<any>self).onerror = error => {', '  // todo: push error to crashlitics', "  console.error('worker sample:', error, error.stack);", '};'].join('\n');
 
 		const result = await callTsFallbackTransform(plugin, input, path.join(PROJECT_ROOT, 'src/app/sample.worker.ts'));
-		// Detector matches → plugin attempts the transform. Result shape
-		// follows the documented contract (either a `{ code, map }` object
-		// from oxc, or `null` if Vite's `transformWithOxc` isn't importable
-		// in the unit-test environment).
-		expect(typeof result === 'object' || result === null).toBe(true);
+		expect(result.code).not.toContain(': any');
+		expect(result.code).not.toContain('<any>');
 	});
 
 	it('attempts the fallback for `interface`, `type X =`, `import type`, and `as T` shapes', async () => {
@@ -91,7 +74,7 @@ describe('tsFallbackTransformPlugin (transform detection)', () => {
 		];
 		for (const input of cases) {
 			const result = await callTsFallbackTransform(plugin, input, path.join(PROJECT_ROOT, 'src/demo.ts'));
-			expect(typeof result === 'object' || result === null).toBe(true);
+			expect(typeof result?.code).toBe('string');
 		}
 	});
 
@@ -160,9 +143,6 @@ describe('tsFallbackTransformPlugin (transform detection)', () => {
 		// `foo.ts?import` is still treated as a `.ts` file.
 		const input = 'const msg: string = "hi";';
 		const result = await callTsFallbackTransform(plugin, input, path.join(PROJECT_ROOT, 'src/foo.ts?import'));
-		// Detector should have classified this as TS — result is either a
-		// transformed object or `null` (graceful degradation if oxc isn't
-		// importable in the unit-test environment), but NEVER `undefined`.
-		expect(result !== undefined).toBe(true);
+		expect(result.code).not.toContain(': string');
 	});
 });

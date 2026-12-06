@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import { transformWithOxc, type Plugin } from 'vite';
 
 // Safety-net TypeScript fallback transform.
 //
@@ -86,10 +86,6 @@ export interface TsFallbackTransformPluginOptions {
 
 export function tsFallbackTransformPlugin(opts?: TsFallbackTransformPluginOptions): Plugin {
 	const { verbose } = opts || {};
-	// Cached after the first successful import so repeated transforms don't
-	// pay the dynamic-import cost. `null` = not loaded yet; `false` = load
-	// attempted and failed (older Vite with no oxc export — we'll skip).
-	let cachedTransformWithOxc: ((code: string, id: string, options?: any) => Promise<{ code: string; map: any }>) | null | false = null;
 
 	return {
 		name: 'nativescript-ts-fallback-transform',
@@ -97,34 +93,15 @@ export function tsFallbackTransformPlugin(opts?: TsFallbackTransformPluginOption
 		apply: 'serve',
 
 		async transform(code, id) {
-			if (cachedTransformWithOxc === false) return null;
 			const cleanId = id.split('?', 1)[0];
 			if (!cleanId || !/\.(m?ts|[jt]sx)$/.test(cleanId)) return null;
 			if (TS_FALLBACK_SKIP_ID_RE.test(cleanId)) return null;
 			if (ANGULAR_DECORATOR_RE.test(code)) return null;
 			if (!TS_ONLY_SYNTAX_RE.test(code)) return null;
 
-			if (cachedTransformWithOxc === null) {
-				try {
-					// Dynamic import keeps this plugin cross-version-safe: older
-					// Vite installs without `transformWithOxc` (pre-Rolldown
-					// builds) cleanly disable this fallback instead of crashing.
-					const vite: any = await import('vite');
-					if (typeof vite.transformWithOxc === 'function') {
-						cachedTransformWithOxc = vite.transformWithOxc;
-					} else {
-						cachedTransformWithOxc = false;
-						return null;
-					}
-				} catch {
-					cachedTransformWithOxc = false;
-					return null;
-				}
-			}
-
 			try {
 				const lang = cleanId.endsWith('tsx') ? 'tsx' : cleanId.endsWith('jsx') ? 'jsx' : 'ts';
-				const result = await (cachedTransformWithOxc as any)(code, cleanId, { lang });
+				const result = await transformWithOxc(code, cleanId, { lang });
 				if (!result || typeof result.code !== 'string') return null;
 				if (verbose) {
 					// eslint-disable-next-line no-console

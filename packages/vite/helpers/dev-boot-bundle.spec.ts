@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { transformSync } from 'esbuild';
 import { init, parse } from 'es-module-lexer';
 import { describe, expect, it } from 'vitest';
-import { BOOT_TIMER_PRELUDE, composeDevBootBundle, devBootLoaderOptions } from './dev-boot-bundle.js';
+import { composeDevBootBundle, devBootLoaderOptions } from './dev-boot-bundle.js';
 
 const compiledLoader = () => transformSync(fs.readFileSync(new URL('../runtime/dev-boot-loader.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' }).code + '//# sourceMappingURL=dev-boot-loader.js.map';
 
@@ -13,10 +13,9 @@ describe('devBootLoaderOptions', () => {
 });
 
 describe('composeDevBootBundle', () => {
-	it('is the timer prelude, the compiled loader and one call, with no static import', async () => {
+	it('is the compiled loader and one call, with no static import', async () => {
 		const options = devBootLoaderOptions(true);
 		const bundle = composeDevBootBundle(compiledLoader(), options);
-		expect(bundle.startsWith(`${BOOT_TIMER_PRELUDE}\n`)).toBe(true);
 		expect(bundle.endsWith(`\nawait bootFromDevServer(${JSON.stringify(options)});\n`)).toBe(true);
 		expect(bundle).not.toContain('sourceMappingURL');
 		await init;

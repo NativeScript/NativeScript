@@ -3,7 +3,6 @@ import type { Plugin } from 'vite';
 import { nsConfigToJson, resolveNativeScriptPlatformModule } from './utils.js';
 import { getTsConfigData } from './ts-config-paths.js';
 import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
-import { nativescriptPackageResolver } from './nativescript-package-resolver.js';
 import { normalizeModuleId } from './normalize-id.js';
 import { sbgClassNamesPlugin } from './sbg-class-names.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
@@ -147,11 +146,10 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 		},
 	];
 
-	// Mirror the main-config bare-specifier resolvers for workers. Without these,
+	// Mirror the main-config bare-specifier resolver for workers. Without it,
 	// platform-specific package mains fail to resolve when code is pulled into a
 	// worker bundle.
 	plugins.push(packagePlatformResolverPlugin({ tsConfig, platform, verbose }));
-	plugins.push(nativescriptPackageResolver(platform, tsConfig.paths));
 	plugins.push(nativescriptWorkerLoaderStubPlugin());
 	if (platform === 'android') {
 		plugins.push(sbgClassNamesPlugin());

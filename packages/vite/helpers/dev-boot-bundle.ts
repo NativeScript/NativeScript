@@ -10,16 +10,6 @@ export const DEV_BOOT_RESOLVED = '\0' + DEV_BOOT_VIRTUAL_ID;
 export const DEV_BOOT_DEVICE_PATH = deviceUrlForGraphUrl(DEV_BOOT_RESOLVED);
 
 /**
- * Prepended to every emitted chunk, and to the dev `bundle.mjs`, so the timer
- * globals exist at module-instantiation time, before
- * `@nativescript/core/globals` installs them: ESM evaluates dependency chunks
- * before the importing module's body, and a vendor package (or the dev boot
- * loader) may use a timer first. A no-op once the runtime exposes the
- * unprefixed names itself.
- */
-export const BOOT_TIMER_PRELUDE = [`typeof globalThis !== 'undefined' && typeof globalThis.setTimeout === 'undefined' && typeof globalThis.__ns__setTimeout === 'function' && (`, `  globalThis.setTimeout = globalThis.__ns__setTimeout,`, `  globalThis.setInterval = globalThis.__ns__setInterval,`, `  globalThis.clearTimeout = globalThis.__ns__clearTimeout,`, `  globalThis.clearInterval = globalThis.__ns__clearInterval`, `);`].join('\n');
-
-/**
  * What the dev `bundle.mjs` passes `bootFromDevServer`. No origin and no
  * token: the device reads both from the `dev-server.json` the CLI writes for it.
  */
@@ -35,5 +25,5 @@ export function devBootLoaderOptions(verbose: boolean): DevBootLoaderOptions {
  */
 export function composeDevBootBundle(loaderSource: string, options: DevBootLoaderOptions): string {
 	const loader = loaderSource.replace(/\/\/# sourceMappingURL=\S*\s*$/, '').trimEnd();
-	return `${BOOT_TIMER_PRELUDE}\n${loader}\nawait bootFromDevServer(${JSON.stringify(options)});\n`;
+	return `${loader}\nawait bootFromDevServer(${JSON.stringify(options)});\n`;
 }

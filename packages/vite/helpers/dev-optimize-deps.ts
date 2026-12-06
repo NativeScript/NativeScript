@@ -56,8 +56,7 @@ function readPackageJson(dir: string): Record<string, any> | undefined {
 
 /**
  * The packages among `names` whose root import the `enforce: 'pre'` package
- * resolvers (`nativescript-package-resolver`, `package-platform-aliases`)
- * rewrite to a platform file. That resolution bypasses Vite's, so served
+ * resolver (`package-platform-aliases`) rewrites to a platform file. That resolution bypasses Vite's, so served
  * code never reaches a pre-bundle of them.
  */
 export function getPlatformMainPackageNames(names: Iterable<string>, projectRoot: string, platform: Platform): string[] {

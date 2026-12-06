@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { Plugin } from 'vite';
 import { getProjectRootPath } from './project.js';
 import { getProjectAppRelativePath } from './utils.js';
 import { getCliFlags } from './cli-flags.js';
@@ -195,7 +195,6 @@ export function appComponentsPlugin(options: AppComponentsOptions): Plugin {
 		absoluteMjsPaths.add(absoluteMjsPath);
 	}
 
-	let config: ResolvedConfig;
 	// Under Android HMR only a custom Application is built; the dev boot module
 	// serves the others (`getServedAppComponents`).
 	let buildsApplicationOnly = false;
@@ -204,10 +203,6 @@ export function appComponentsPlugin(options: AppComponentsOptions): Plugin {
 	return {
 		name: 'nativescript-app-components',
 		apply: 'build',
-
-		configResolved(resolvedConfig) {
-			config = resolvedConfig;
-		},
 
 		// Mark app component output files as external during build
 		// These are generated as separate entry points and will exist at runtime

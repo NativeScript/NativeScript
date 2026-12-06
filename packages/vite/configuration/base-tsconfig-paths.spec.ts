@@ -54,7 +54,7 @@ async function loadBaseConfig(root: string, platform: 'ios' | 'android', mode: s
 	return baseConfig({ mode, flavor: 'typescript' });
 }
 
-const resolverPlugins = (config: UserConfig) => (config.plugins as any[]).flat(Infinity).filter((plugin) => ['ns-package-platform-resolver', 'nativescript-package-resolver'].includes(plugin?.name));
+const resolverPlugins = (config: UserConfig) => (config.plugins as any[]).flat(Infinity).filter((plugin) => plugin?.name === 'ns-package-platform-resolver');
 
 afterAll(() => {
 	vi.restoreAllMocks();

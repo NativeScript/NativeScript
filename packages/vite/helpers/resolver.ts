@@ -44,15 +44,5 @@ export default function NativeScriptPlugin(options: { platform: 'ios' | 'android
 			}
 			return id;
 		},
-
-		transform(code, id) {
-			if (id.endsWith('.xml')) {
-				// Example: simple pass-through or custom transform for NativeScript view files
-				return {
-					code,
-					map: null,
-				};
-			}
-		},
 	};
 }

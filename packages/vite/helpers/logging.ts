@@ -72,10 +72,6 @@ export function resolveVerboseFlag(options: ResolveOptions = {}): boolean {
 	return resolved;
 }
 
-export function clearVerboseCache(): void {
-	cachedVerbose = undefined;
-}
-
 // Vite/Rollup warning filter helper
 // Centralizes suppression of noisy build warnings that are benign.
 // Currently filters:

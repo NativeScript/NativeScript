@@ -87,13 +87,6 @@ export function getAllDependencies(): string[] {
 }
 
 /**
- * Check if a dependency is present in package.json
- */
-export function hasDependency(packageName: string): boolean {
-	return getAllDependencies().includes(packageName);
-}
-
-/**
  * Utility to get the path (usually nested in node_modules) of a dependency.
  *
  * @param dependencyName
@@ -108,13 +101,6 @@ export function getDependencyPath(dependencyName: string): string | null {
 	} catch (err) {
 		return null;
 	}
-}
-
-/**
- * Get the version of a dependency from package.json
- */
-export function getDependencyVersion(packageName: string): string | undefined {
-	return packageJson.dependencies?.[packageName] ?? packageJson.devDependencies?.[packageName] ?? (packageJson as any).peerDependencies?.[packageName];
 }
 
 let cachedAppPath: string | undefined;
@@ -163,11 +149,6 @@ export function getProjectAppRelativePath(subPath = ''): string {
 	const cleanSub = normalizePathSegment(subPath);
 	if (!cleanSub) return base;
 	return `${base}/${cleanSub}`.replace(/\/+/g, '/');
-}
-
-export function getProjectAppAbsolutePath(subPath = ''): string {
-	const rel = getProjectAppRelativePath(subPath);
-	return path.resolve(getProjectRootPath(), rel);
 }
 
 export function getProjectAppVirtualPath(subPath = ''): string {

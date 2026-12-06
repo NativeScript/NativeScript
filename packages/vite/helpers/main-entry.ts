@@ -159,21 +159,10 @@ function generateBootCode(opts: BootCodeOptions): string {
 	if (opts.verbose) {
 		imports += `console.info('[ns-entry] bundle-entry-points loaded');\n`;
 	}
-	// XML-driven flavors: register @nativescript/core/ui + element nicknames
-	// with the bundler module registry, import the bundler context, and apply
-	// View prototype guards. Provided as a virtual module by
-	// createUiRegistrationPlugin (wired in typescript.ts / javascript.ts) —
-	// imported HERE, right after bundle-entry-points, instead of being
-	// string-injected into this generated entry by a marker-matching
-	// transform (the marker drifted once and silently broke all XML builds
-	// with "Module 'Frame' not found").
+	// XML-driven flavors: imports the bundler context (`ui-registration.ts`),
+	// right after bundle-entry-points so the context registers before app code.
 	if (opts.flavor === 'typescript' || opts.flavor === 'javascript') {
 		imports += "import 'virtual:ns-ui-registration';\n";
-	}
-	// Under HMR the served app entry imports it instead.
-	if (opts.flavor === 'typescript' && !opts.hmrActive) {
-		// Statically import bundler context synchronously before app code
-		imports += "import 'virtual:ns-bundler-context';\n";
 	}
 
 	// ---- Custom App Components (Activity/Application) ----

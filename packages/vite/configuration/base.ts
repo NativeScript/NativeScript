@@ -14,11 +14,9 @@ import { aliasCssTree } from '../helpers/css-tree.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, workerUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
-import { nativescriptPackageResolver } from '../helpers/nativescript-package-resolver.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
 import { mainEntryPlugin } from '../helpers/main-entry.js';
-import { BOOT_TIMER_PRELUDE } from '../helpers/dev-boot-bundle.js';
 import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { preserveImportsPlugin } from '../helpers/preserve-imports.js';
@@ -287,8 +285,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// TODO: make flavor plugins dynamic
 			// ...flavorPlugins,
 			packagePlatformResolverPlugin({ tsConfig, platform, verbose }),
-
-			nativescriptPackageResolver(platform, tsConfig.paths),
 			// Stub legacy webpack `nativescript-worker-loader!` imports so they don't
 			// fail static resolution under Rolldown (see helper for full rationale).
 			nativescriptWorkerLoaderStubPlugin(),
@@ -456,7 +452,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					format: 'es', // Emit ES modules (.mjs)
 					...sbgMinifyOutput,
 					entryFileNames: 'bundle.mjs',
-					banner: BOOT_TIMER_PRELUDE,
 					// Point source map URLs to absolute file:// paths on the host so
 					// Chrome DevTools can fetch them even though the running code comes
 					// from file:///app on the simulator/device.
