@@ -19,7 +19,6 @@ import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
 import { mainEntryPlugin } from '../helpers/main-entry.js';
 import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
-import { preserveImportsPlugin } from '../helpers/preserve-imports.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
 import { externalConfigsPlugin } from '../helpers/external-configs.js';
@@ -273,8 +272,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...externalConfigsPlugin(),
 			createPlatformCssPlugin(platform),
 			...createNativeClassTransformerPlugin(),
-			// Ensure explicit keep markers are honored
-			preserveImportsPlugin(),
 			// HMR plugins (source streaming replaces prior exploded source plugin when enabled)
 			...(hmrActive ? [...getHMRPlugins({ platform, flavor, verbose, devOutput })] : []),
 			// TODO: make flavor plugins dynamic

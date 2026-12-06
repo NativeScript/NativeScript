@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // The boot code names the app's main entry; cwd may be the workspace root.
 vi.mock('./project.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./project.js')>()), getPackageJson: () => ({ main: 'src/app.ts' }) }));
 
-import { generateDevBootCode, isStrictGlobalRequireEnabled } from './main-entry.js';
+import { generateDevBootCode, isStrictGlobalRequireEnabled, mainEntryPlugin } from './main-entry.js';
 
 const STRICT_IMPORT = "import '@nativescript/vite/runtime/strict-global-require.js';";
 
@@ -40,9 +40,25 @@ describe('dev boot module', () => {
 	});
 });
 
-describe('Android dev boot module', () => {
-	const ACTIVITY_IMPORT = 'import "@nativescript/core/ui/frame/activity.android";';
+const ACTIVITY_IMPORT = 'import "@nativescript/core/ui/frame/activity.android";';
 
+describe('Android release entry', () => {
+	async function releaseEntry(platform: 'android' | 'ios') {
+		const plugin = mainEntryPlugin({ platform, isDevMode: false, verbose: false, hmrActive: false, flavor: 'typescript' });
+		const resolved = plugin.resolveId('virtual:entry-with-polyfills') as string;
+		return (await plugin.load(resolved))!.code as string;
+	}
+
+	it("imports core's activity statically, ahead of the app entry", async () => {
+		const lines = (await releaseEntry('android')).split('\n');
+		expect(lines).toContain(ACTIVITY_IMPORT);
+		expect(lines.indexOf(ACTIVITY_IMPORT)).toBeLessThan(lines.findIndex((line) => line.includes('src/app')));
+		expect(lines.join('\n')).not.toMatch(/ns-keep|import\(/);
+		expect(await releaseEntry('ios')).not.toContain('activity.android');
+	});
+});
+
+describe('Android dev boot module', () => {
 	it("imports core's activity statically, ahead of the app entry, instead of deferring it", () => {
 		const code = generateDevBootCode({ platform: 'android', verbose: false, flavor: 'typescript' });
 		const lines = code.split('\n');

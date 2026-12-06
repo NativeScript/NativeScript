@@ -172,23 +172,18 @@ function generateBootCode(opts: BootCodeOptions): string {
 	}
 
 	// ---- Platform-specific always-needed modules ----
-	let needsAndroidActivityDefer = false;
-	if (opts.platform === 'android' && opts.hmrActive) {
-		// Nothing on disk declares these classes under HMR: a named `extend`
-		// generates its class into the app's class loader, and the runtime holds
-		// `Application.onCreate` until `bundle.mjs` settles, so each class exists
-		// before Android instantiates it. App components come first, so one named
-		// like core's activity wins.
-		for (const component of getServedAppComponents()) {
-			imports += `import ${JSON.stringify(toStaticImportSpecifier(projectRoot, component.absolutePath))};\n`;
+	if (opts.platform === 'android') {
+		if (opts.hmrActive) {
+			// Nothing on disk declares these classes under HMR: a named `extend`
+			// generates its class into the app's class loader, and the runtime holds
+			// `Application.onCreate` until `bundle.mjs` settles, so each class exists
+			// before Android instantiates it.
+			for (const component of getServedAppComponents()) {
+				imports += `import ${JSON.stringify(toStaticImportSpecifier(projectRoot, component.absolutePath))};\n`;
+			}
 		}
+		// After the app components, so one named like core's activity wins.
 		imports += `import ${JSON.stringify(coreSpec('ui/frame/activity.android'))};\n`;
-	} else if (opts.platform === 'android') {
-		/**
-		 * Defer activity lifecycle wiring until native Application is ready
-		 * to avoid "application is null" errors during startup.
-		 */
-		needsAndroidActivityDefer = true;
 	}
 
 	// ---- Optional polyfills ----
@@ -215,20 +210,14 @@ function generateBootCode(opts: BootCodeOptions): string {
 	// Under HMR the app entry imports it as a Vite CSS module instead.
 	const hasAppCss = !opts.hmrActive && !!resolveProjectGlobalCssPath(projectRoot);
 
-	// Import Application statically if needed for CSS or Android activity defer
-	if (hasAppCss || needsAndroidActivityDefer) {
-		if (hasAppCss) {
-			// The virtual module's body calls `addTaggedAdditionalCSS(ast,
-			// 'app.css')` as an import-time side effect, landing the CSS in
-			// NS's selector tables before any view is created.
-			imports += `// Apply global CSS before app bootstrap (AST under non-HMR; AST published for HMR cold boot)\n`;
-			imports += `import appCssContent from '${APP_CSS_VIRTUAL_ID}';\n`;
-			if (opts.verbose) {
-				imports += `console.info('[ns-entry] app.css applied as AST');\n`;
-			}
-		}
-		if (needsAndroidActivityDefer) {
-			imports += `import { Application } from ${JSON.stringify(coreSpec())};\n`;
+	if (hasAppCss) {
+		// The virtual module's body calls `addTaggedAdditionalCSS(ast,
+		// 'app.css')` as an import-time side effect, landing the CSS in
+		// NS's selector tables before any view is created.
+		imports += `// Apply global CSS before app bootstrap (AST under non-HMR; AST published for HMR cold boot)\n`;
+		imports += `import appCssContent from '${APP_CSS_VIRTUAL_ID}';\n`;
+		if (opts.verbose) {
+			imports += `console.info('[ns-entry] app.css applied as AST');\n`;
 		}
 	}
 
@@ -236,26 +225,6 @@ function generateBootCode(opts: BootCodeOptions): string {
 	// specificity ties. generateBundle fills it in; HMR applies at runtime.
 	if (!opts.hmrActive) {
 		imports += `import '${BUNDLE_CSS_VIRTUAL_ID}';\n`;
-	}
-
-	// ---- Deferred Android activity import ----
-	// Uses the statically imported Application to avoid mixing dynamic and static imports
-	if (needsAndroidActivityDefer) {
-		imports += `
-            (function __nsDeferAndroidActivityImport(){
-              const load = () => { try { import('@nativescript/core/ui/frame/activity.android.js?ns-keep'); } catch (e) { console.error('[ns-entry] failed to import android activity module', e); } };
-              try {
-                const hasApp = !!(Application && Application.android && Application.android.nativeApp);
-                if (hasApp) {
-                  ${opts.verbose ? "console.info('[ns-entry] android activity import: nativeApp present, loading now');" : ''}
-                  load();
-                } else {
-                  ${opts.verbose ? "console.info('[ns-entry] android activity import: deferring until launch/nativeApp');" : ''}
-                  try { Application.on && Application.on(Application.launchEvent, load); } catch {}
-                  try { setTimeout(load, 0); } catch {}
-                }
-              } catch { try { setTimeout(load, 0); } catch {} }
-            })();\n`;
 	}
 
 	// ---- Application main entry ----
