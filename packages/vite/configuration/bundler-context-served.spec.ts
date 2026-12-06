@@ -153,9 +153,9 @@ describe.each([
 	});
 
 	it('the HMR boot bundle leaves the context to the served entry', () => {
-		const withContext = createUiRegistrationCode(flavor);
+		const withContext = createUiRegistrationCode();
 		expect(withContext).toContain(`import 'virtual:ns-bundler-context';`);
-		const hmr = createUiRegistrationCode(flavor, { hmrActive: true });
+		const hmr = createUiRegistrationCode({ hmrActive: true });
 		expect(hmr).not.toContain('virtual:ns-bundler-context');
 		expect(hmr).toBe(withContext.replace(`import 'virtual:ns-bundler-context';\n`, ''));
 
