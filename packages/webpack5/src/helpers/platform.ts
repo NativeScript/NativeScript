@@ -10,6 +10,7 @@ import iOSPlatform from '../platforms/ios';
 import visionOSPlatform from '../platforms/visionos';
 import WindowsPlatform from '../platforms/windows';
 import LinuxPlatform from '../platforms/linux';
+import XboxPlatform from '../platforms/xbox';
 
 export interface INativeScriptPlatform {
 	getEntryPath?(): string;
@@ -27,6 +28,7 @@ const platforms: {
 	visionos: visionOSPlatform,
 	windows: WindowsPlatform,
 	linux: LinuxPlatform,
+	xbox: XboxPlatform,
 };
 
 /**
@@ -68,6 +70,10 @@ export function getPlatformName(): Platform {
 
 	if (env?.visionos || env?.vision) {
 		return 'visionos';
+	}
+
+	if (env?.xbox) {
+		return 'xbox';
 	}
 
 	if (env?.windows) {
@@ -136,6 +142,23 @@ export function getEntryPath() {
  */
 export function getEntryDirPath() {
 	return dirname(getEntryPath());
+}
+
+/**
+ * Platforms whose files a platform also uses, most specific first. Xbox runs the Windows runtime
+ * (system XAML instead of WinUI 3): `x.xbox.ts` wins, else `x.windows.ts`.
+ */
+export function getPlatformFallbacks(
+	platform: string = getPlatformName(),
+): string[] {
+	return platform === 'xbox' ? ['xbox', 'windows'] : [platform];
+}
+
+/** Windows or Xbox: both run the Windows runtime, so `__WINDOWS__` / `global.isWindows` are true. */
+export function isWindowsPlatform(
+	platform: string = getPlatformName(),
+): boolean {
+	return platform === 'windows' || platform === 'xbox';
 }
 
 /**
