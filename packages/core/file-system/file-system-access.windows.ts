@@ -522,6 +522,13 @@ export class FileSystemAccess {
 		if (existing && isFolder(existing)) {
 			return existing;
 		}
+		// A sandboxed (UWP/Xbox) app can open its own folders, LocalState say, but not the package
+		// folder above them, so the lookup through the parent fails: open the folder itself.
+		try {
+			return awaitSync(Windows.Storage.StorageFolder.GetFolderFromPathAsync(target));
+		} catch {
+			// missing: create it below
+		}
 		const parent = getParentPath(target);
 		if (!parent || parent === target) {
 			throw new Error(`Cannot create folder '${path}'`);
