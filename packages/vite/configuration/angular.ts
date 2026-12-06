@@ -300,7 +300,7 @@ export const angularConfig = ({
 	workspaceRoot?: string;
 }): UserConfig => {
 	// From `mode`, not NODE_ENV: `vite build` sets NODE_ENV to production
-	// before it loads the config, also for the HMR watch build.
+	// before it loads the config.
 	const hmrActive = mode === 'development' && !!getCliFlags()?.hmr;
 	const useSingleBundleDevOutput = mode === 'development' && !hmrActive;
 	const plugins = createAngularPlugins({

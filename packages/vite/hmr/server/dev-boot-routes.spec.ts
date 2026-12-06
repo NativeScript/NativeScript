@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { registerDevBootRoutes } from './dev-boot-routes.js';
-import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH, NS_DEV_WARM_PATH } from './dev-routes.js';
+import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH } from './dev-routes.js';
 
 type Handler = (req: any, res: any, next: () => void) => unknown;
 
@@ -107,20 +107,19 @@ describe('registerDevBootRoutes', () => {
 		expect((await call(handlers[0], `${NS_DEV_BOOT_FAILED_PATH}?${T}`)).body).toEqual({ serverError: 'main.ts:7:28: Property assignment expected.' });
 	});
 
-	it('warms the boot graph and holds the warm route until its crawl is idle', async () => {
+	it('warms the boot graph and resolves warmedUp once its crawl is idle', async () => {
 		let idle!: () => void;
 		const env = { warmupRequest: vi.fn(async (_url: string) => {}), waitForRequestsIdle: vi.fn(() => new Promise<void>((resolve) => (idle = resolve))) };
-		const { server, handlers } = fakeServer(env);
-		registerDevBootRoutes(server, { bootGraphUrls: () => ['/@id/__x00__virtual:ns-dev-boot', '/src/main.ts'], request: vi.fn() });
-		const answer = call(handlers[0], NS_DEV_WARM_PATH);
+		const { server } = fakeServer(env);
+		const { warmedUp } = registerDevBootRoutes(server, { bootGraphUrls: () => ['/@id/__x00__virtual:ns-dev-boot', '/src/main.ts'], request: vi.fn() });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		expect(env.warmupRequest.mock.calls.map((c) => c[0])).toEqual(['/@id/__x00__virtual:ns-dev-boot', '/src/main.ts']);
-		let answered = false;
-		void answer.then(() => (answered = true));
+		let warmed = false;
+		void warmedUp.then(() => (warmed = true));
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(answered).toBe(false);
+		expect(warmed).toBe(false);
 		idle();
-		expect((await answer).body).toMatchObject({ warm: true });
+		await warmedUp;
 	});
 
 	it("rejects the action routes without this server's token, and warns once per route", async () => {
@@ -133,7 +132,6 @@ describe('registerDevBootRoutes', () => {
 		watcher.emit('change', '/app/src/main.ts');
 		expect(request).not.toHaveBeenCalled();
 		expect(logger.warn).toHaveBeenCalledTimes(2);
-		expect((await call(handlers[0], NS_DEV_WARM_PATH)).status).toBe(200);
 	});
 
 	it('under legacy.skipWebSocketTokenCheck, takes requests without a token and still leaves an older process to the CLI', async () => {

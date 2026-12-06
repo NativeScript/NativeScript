@@ -257,7 +257,7 @@ export function allowDeviceHost(config: { server: { allowedHosts: string[] | tru
 export interface NsHmrClientPluginOptions {
 	platform: NsDevPlatform;
 	verbose?: boolean;
-	/** Set when this server writes the dev output itself (`dev-output.ts`), with no HMR build next to it. */
+	/** Where this server writes the files the CLI copies into the app (`dev-output.ts`). */
 	devOutput?: DevOutputOptions;
 }
 

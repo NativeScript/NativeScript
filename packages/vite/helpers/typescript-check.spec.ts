@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { ConfigEnv, Plugin, UserConfig } from 'vite';
 import { getTypeCheckPlugins, typescriptCheckPlugin, type TypeCheckSetting } from './typescript-check.js';
 
 const cliFlags = vi.hoisted(() => ({ current: {} as Record<string, string | boolean> }));
@@ -131,19 +131,6 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		expect(fs.readdirSync(path.join(root, 'node_modules', '.ns-vite'))).toEqual([]);
 	});
 
-	it('warns instead of failing when tsrx-tsc reports errors in an HMR dev build', async () => {
-		installFakeTsrxPlugin(root);
-		process.env.NS_TSRX_TEST_EXIT = '2';
-		cliFlags.current = { hmr: true };
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const plugin = typescriptCheckPlugin({ platform: 'ios' });
-
-		(plugin.configResolved as unknown as (config: Partial<ResolvedConfig>) => void)({ mode: 'development' });
-		await (plugin.buildStart as unknown as () => Promise<void>)();
-
-		expect(warn.mock.calls.flat().join('\n')).toContain('tsrx-tsc reported type errors; continuing build because type errors do not fail HMR dev builds');
-	});
-
 	it('hints at @tsrx/typescript-plugin when the in-process check cannot resolve .tsrx imports', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -192,37 +179,26 @@ describe('type check failure policy', () => {
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 
-	async function runBuild(build: { mode: string; hmr?: boolean; typecheckFlag?: string }, setting?: TypeCheckSetting): Promise<void> {
+	function pluginFor(build: { mode: string; hmr?: boolean; typecheckFlag?: string }, setting?: TypeCheckSetting): Plugin {
 		cliFlags.current = { ...(build.hmr ? { hmr: true } : {}), ...(build.typecheckFlag ? { typecheck: build.typecheckFlag } : {}) };
 		const [plugin] = getTypeCheckPlugins('typescript', setting) as Plugin[];
-		(plugin.configResolved as unknown as (config: Partial<ResolvedConfig>) => void)({ mode: build.mode });
+		return plugin;
+	}
+
+	const applies = (plugin: Plugin, mode: string) => (plugin.apply as (config: UserConfig, env: ConfigEnv) => boolean)({}, { command: 'build', mode });
+
+	async function runBuild(build: { mode: string; hmr?: boolean; typecheckFlag?: string }, setting?: TypeCheckSetting): Promise<void> {
+		const plugin = pluginFor(build, setting);
+		expect(applies(plugin, build.mode)).toBe(true);
 		await (plugin.buildStart as unknown as () => Promise<void>)();
 	}
 
 	const output = (spy: ReturnType<typeof vi.spyOn>) => spy.mock.calls.flat().join('\n');
 
-	it('warns in an HMR dev build, overriding tsconfig noEmitOnError, with the same diagnostics', async () => {
-		await runBuild({ mode: 'development', hmr: true });
-
-		expect(output(warn)).toContain('TS2322');
-		expect(output(warn)).toContain('TypeScript found 1 error; continuing build because type errors do not fail HMR dev builds (NS_VITE_TYPECHECK=error makes them fail).');
-		expect(error).not.toHaveBeenCalled();
-	});
-
-	it('fails an HMR dev build when NS_VITE_TYPECHECK=error', async () => {
-		process.env.NS_VITE_TYPECHECK = 'error';
-
-		await expect(runBuild({ mode: 'development', hmr: true })).rejects.toThrow('TypeScript found 1 error.');
-		expect(output(error)).toContain('TS2322');
-	});
-
-	it('fails an HMR dev build when --env.typecheck=error', async () => {
-		await expect(runBuild({ mode: 'development', hmr: true, typecheckFlag: 'error' })).rejects.toThrow('TypeScript found 1 error.');
-	});
-
-	it('lets an explicit typeCheck option fail an HMR dev build', async () => {
-		await expect(runBuild({ mode: 'development', hmr: true }, 'error')).rejects.toThrow('TypeScript found 1 error.');
-		await expect(runBuild({ mode: 'development', hmr: true }, true)).rejects.toThrow('TypeScript found 1 error.');
+	it("skips the dev server's in-process build under HMR, even when asked to fail", () => {
+		expect(applies(pluginFor({ mode: 'development', hmr: true }), 'development')).toBe(false);
+		expect(applies(pluginFor({ mode: 'development', hmr: true, typecheckFlag: 'error' }), 'development')).toBe(false);
+		expect(applies(pluginFor({ mode: 'development', hmr: true }, 'error'), 'development')).toBe(false);
 	});
 
 	it('follows tsconfig noEmitOnError in dev builds without HMR and in production', async () => {

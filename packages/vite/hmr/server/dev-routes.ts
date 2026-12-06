@@ -6,5 +6,3 @@ export const IMPORT_MAP_PATH = '/__ns_dev__/import-map.mjs';
 export const NS_DEV_RESTART_PATH = '/__ns_dev__/restart';
 /** `GET ?token=&reason=`: the device's boot failed before the app launched; the next edit restarts the app. */
 export const NS_DEV_BOOT_FAILED_PATH = '/__ns_dev__/boot-failed';
-/** `GET`: answers once the boot graph's warm-up transforms are done. */
-export const NS_DEV_WARM_PATH = '/__ns_dev__/warm';

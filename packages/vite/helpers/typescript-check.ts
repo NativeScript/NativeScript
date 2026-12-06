@@ -1,11 +1,10 @@
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { ConfigEnv, Plugin, UserConfig } from 'vite';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type * as TS from 'typescript';
 import { getCliFlags, resolvePlatform } from './cli-flags.js';
-import { isSingleProcessDev } from '../hmr/server/dev-output.js';
 import { getProjectRootPath, getProjectTSConfigPath } from './project.js';
 import type { Platform } from './platform-types.js';
 import { loadTypeScript, type TypeScript } from './typescript.js';
@@ -235,21 +234,18 @@ function applyTypeCheckMode(base: ResolvedTypeCheckOptions, mode: TypeCheckMode)
 
 type TypeCheckFailure = { failOnError: boolean; continueReason: string };
 
-function resolveTypeCheckFailure(opts: { failOnError?: boolean }, parsedConfig: TS.ParsedCommandLine, hmrActive: boolean): TypeCheckFailure {
+function resolveTypeCheckFailure(opts: { failOnError?: boolean }, parsedConfig: TS.ParsedCommandLine): TypeCheckFailure {
 	const continueReason = 'tsconfig does not require failing on type errors';
 	if (typeof opts.failOnError === 'boolean') {
 		return { failOnError: opts.failOnError, continueReason };
 	}
 
-	if (hmrActive) {
-		return { failOnError: false, continueReason: 'type errors do not fail HMR dev builds (NS_VITE_TYPECHECK=error makes them fail)' };
-	}
-
 	return { failOnError: parsedConfig.options.noEmitOnError === true, continueReason };
 }
 
-function isHmrDevBuild(config: ResolvedConfig): boolean {
-	return config.mode === 'development' && !!getCliFlags().hmr;
+// Under HMR the only build is the dev server's in-process Android `Application` chunk.
+function appliesToBuild(_config: UserConfig, env: ConfigEnv): boolean {
+	return env.command === 'build' && !(env.mode === 'development' && !!getCliFlags().hmr);
 }
 
 function normalizeTypeCheckSetting(base: ResolvedTypeCheckOptions, setting?: TypeCheckSetting): ResolvedTypeCheckOptions {
@@ -390,13 +386,9 @@ function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | un
 }
 
 export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
-	let hmrActive = false;
 	return {
 		name: 'ns-typescript-check',
-		apply: 'build',
-		configResolved(config) {
-			hmrActive = isHmrDevBuild(config);
-		},
+		apply: appliesToBuild,
 		async buildStart() {
 			const tsConfigPath = getProjectTSConfigPath();
 			if (!tsConfigPath) {
@@ -410,7 +402,7 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 
 			const projectRoot = path.resolve(process.cwd());
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
-			const failure = resolveTypeCheckFailure(opts, parsedConfig, hmrActive);
+			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 			const rootNames = parsedConfig.fileNames.filter((fileName) => !shouldSkipFileForPlatform(fileName, opts.platform));
 			const tsrxTscBinPath = getTsrxTscBinPath();
 			if (tsrxTscBinPath && hasTsrxImports(ts, rootNames)) {
@@ -451,13 +443,9 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 }
 
 export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
-	let hmrActive = false;
 	return {
 		name: 'ns-vue-tsc-check',
-		apply: 'build',
-		configResolved(config) {
-			hmrActive = isHmrDevBuild(config);
-		},
+		apply: appliesToBuild,
 		buildStart() {
 			const tsConfigPath = getProjectTSConfigPath();
 			if (!tsConfigPath) {
@@ -470,7 +458,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 			}
 
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
-			const failure = resolveTypeCheckFailure(opts, parsedConfig, hmrActive);
+			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 
 			const vueTscBinPath = getVueTscBinPath();
 			const moduleSuffixes = getModuleSuffixes(opts.platform).join(',');
@@ -481,8 +469,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 
 export function getTypeCheckPlugins(flavor: TypeCheckFlavor, setting?: TypeCheckSetting): Plugin[] {
 	const options = getTypeCheckOptions(setting);
-	// A single-process dev server only builds an Android `Application` chunk, in process.
-	if (!options.enabled || (options.platform && isSingleProcessDev(options.platform))) {
+	if (!options.enabled) {
 		return [];
 	}
 

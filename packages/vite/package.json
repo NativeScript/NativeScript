@@ -73,7 +73,6 @@
 		"./hmr/shared/runtime/session-bootstrap": "./hmr/shared/runtime/session-bootstrap.js",
 		"./hmr/shared/runtime/session-bootstrap.js": "./hmr/shared/runtime/session-bootstrap.js",
 		"./hmr/shared/runtime/dev-globals.js": "./hmr/shared/runtime/dev-globals.js",
-		"./runtime/dev-boot-loader.js": "./runtime/dev-boot-loader.js",
 		"./runtime/module-require.js": "./runtime/module-require.js",
 		"./runtime/strict-global-require.js": "./runtime/strict-global-require.js"
 	},

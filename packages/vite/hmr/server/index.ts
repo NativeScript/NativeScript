@@ -10,7 +10,7 @@ import { nsModuleRequirePlugin } from './module-require.js';
 import { nsPreBundleWatchPlugin } from './prebundle-watch.js';
 import { nsPreBundleEpochPlugin } from './prebundle-epoch.js';
 
-export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; verbose: boolean; devOutput?: DevOutputOptions }) {
+export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; verbose: boolean; devOutput: DevOutputOptions }) {
 	// The pre-bundle watch hot-update hook ahead of the app restart one: both
 	// are `pre`, and rebuilding the pre-bundles supersedes any other handling
 	// of the same file. The custom `Application` one between them: it empties
@@ -19,5 +19,5 @@ export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; v
 	// The app CSS hot-update hook ahead of `nsRerunPlugin`'s: both are `post`,
 	// and the update gate must record the stylesheet's modules, not the ones a
 	// framework hook swapped in.
-	return [nsViteClientPlugin(), nsHmrClientVitePlugin(opts), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.devOutput?.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins(), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
+	return [nsViteClientPlugin(), nsHmrClientVitePlugin(opts), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins(), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
 }

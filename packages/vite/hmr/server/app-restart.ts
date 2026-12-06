@@ -171,9 +171,9 @@ export function requestAppRestart(reason: string): void {
 
 /**
  * True when the CLI launches the app after the current server start: it
- * spawns `vite serve` with its build watcher and launches the app after that
- * watcher's first build, so only a process's first server start is followed
- * by a launch.
+ * launches the app on the dev output's first message (`dev-output.ts`),
+ * which a process sends once, so only its first server start is followed by
+ * a launch.
  */
 export function cliLaunchesAppAfterServerStart(): boolean {
 	return !!sendToCli && processState.serverStarts <= 1;

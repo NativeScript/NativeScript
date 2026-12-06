@@ -9,7 +9,7 @@ import { getResolvedAppComponents, getServedAppComponents } from './app-componen
 import { toStaticImportSpecifier } from './import-specifier.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
-import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID, devBootLoaderOptions } from './dev-boot-bundle.js';
+import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID } from './dev-boot-bundle.js';
 import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from '../hmr/server/dev-routes.js';
 interface ProjectEntry {
 	projectRoot: string;
@@ -155,7 +155,7 @@ function generateBootCode(opts: BootCodeOptions): string {
 		}
 	}
 
-	imports +=`import ${JSON.stringify(coreSpec('bundle-entry-points'))};\n`;
+	imports += `import ${JSON.stringify(coreSpec('bundle-entry-points'))};\n`;
 	if (opts.verbose) {
 		imports += `console.info('[ns-entry] bundle-entry-points loaded');\n`;
 	}
@@ -321,14 +321,6 @@ export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'
 
 	const bootOptions: BootCodeOptions = { ...opts, flavor: effectiveFlavor };
 
-	// bundle.mjs under HMR: the bundled dev boot loader, which imports the
-	// served graph dynamically so an unreachable dev server can be shown
-	// instead of failing the main module's link. The same loader `vite serve`
-	// writes as bundle.mjs itself (`hmr/server/dev-output.ts`).
-	const generateHmrBundleEntry = (): string => {
-		return `import { bootFromDevServer } from '@nativescript/vite/runtime/dev-boot-loader.js';\nawait bootFromDevServer(${JSON.stringify(devBootLoaderOptions(opts.verbose))});\n`;
-	};
-
 	return {
 		name: 'main-entry',
 		configResolved(config: ResolvedConfig) {
@@ -418,7 +410,6 @@ export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'
 				return { code: generateBootCode(bootOptions), moduleType: 'js' };
 			}
 			if (id !== RESOLVED) return null;
-			if (opts.hmrActive) return { code: generateHmrBundleEntry(), moduleType: 'js' };
 			return { code: generateBootCode(bootOptions), moduleType: 'js' };
 		},
 	};

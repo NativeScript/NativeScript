@@ -32,7 +32,7 @@ describe('buildDevApplication', () => {
 		fs.writeFileSync(path.join(root, 'unused.js'), "export const unused = 'unused';\n");
 		fs.writeFileSync(path.join(root, 'custom-application.android.js'), "import { tag } from './base.js';\nimport { unused } from './unused.js';\nglobalThis.appTag = tag;\n");
 		fs.writeFileSync(path.join(root, 'main.js'), 'globalThis.main = true;\n');
-		// A watch build of another entry, written to disk with a cleared outDir, as HMR configs build.
+		// A watch build of another entry, written to disk with a cleared outDir.
 		fs.writeFileSync(path.join(root, 'vite.config.mjs'), ['export default {', "\tlogLevel: 'silent',", "\tbuild: { watch: {}, write: true, emptyOutDir: true, outDir: 'dist', rolldownOptions: { input: 'main.js', output: { entryFileNames: '[name].mjs' } } },", '};', ''].join('\n'));
 		fs.mkdirSync(path.join(root, 'dist'));
 		fs.writeFileSync(path.join(root, 'dist/keep.txt'), 'keep');

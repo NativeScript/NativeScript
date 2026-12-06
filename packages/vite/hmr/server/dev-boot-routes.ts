@@ -1,10 +1,8 @@
 import type { Connect, ViteDevServer } from 'vite';
 import { timingSafeEqual } from 'crypto';
 import { cliLaunchesAppAfterServerStart, requestAppRestart } from './app-restart.js';
-import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH, NS_DEV_WARM_PATH } from './dev-routes.js';
+import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH } from './dev-routes.js';
 
-/** How long {@link NS_DEV_WARM_PATH} holds a request before answering anyway. */
-export const WARM_WAIT_CAP_MS = 30_000;
 const RECENT_ERROR_MS = 60_000;
 /** How long after a restart for a failed boot a `full-reload` for the same edit is dropped. */
 const STALE_RELOAD_MS = 5_000;
@@ -93,8 +91,8 @@ export interface DevBootRoutes {
 /**
  * Routes the dev boot loader in `bundle.mjs` calls when the boot never
  * reached the app's own launch (it then owns `UIApplicationMain`, so only a
- * new process can boot the app), plus the warm-up gate the HMR build waits on
- * before the CLI launches the app.
+ * new process can boot the app), plus the boot graph warm-up the dev output
+ * waits on before the CLI launches the app.
  */
 export function registerDevBootRoutes(server: ViteDevServer, options: DevBootRoutesOptions): DevBootRoutes {
 	const request = options.request ?? requestAppRestart;
@@ -161,18 +159,6 @@ export function registerDevBootRoutes(server: ViteDevServer, options: DevBootRou
 			server.config.logger.error(`[NativeScript] the app failed to boot: ${failedBoot}. The next saved edit restarts it.`, { timestamp: true });
 			const recent = lastServerError && Date.now() - lastServerError.at < RECENT_ERROR_MS ? lastServerError.message : undefined;
 			return sendAnswer(req, res, { serverError: recent });
-		}
-		if (pathname === NS_DEV_WARM_PATH) {
-			const started = Date.now();
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const capped = new Promise<boolean>((resolve) => {
-				timer = setTimeout(() => resolve(false), WARM_WAIT_CAP_MS);
-			});
-			void Promise.race([warm.then(() => true), capped]).then((warmed) => {
-				clearTimeout(timer);
-				sendJson(res, { warm: warmed, waitedMs: Date.now() - started });
-			});
-			return;
 		}
 		next();
 	});

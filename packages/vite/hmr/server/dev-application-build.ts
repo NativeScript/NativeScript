@@ -31,7 +31,7 @@ export function devApplicationBuildPlugin(component: AppComponent, onModuleIds?:
 		name: 'ns-dev-application-build',
 		enforce: 'post',
 		config(config) {
-			// Mutated, not returned: `mergeConfig` skips `null`, and HMR configs set `build.watch`.
+			// Mutated, not returned: `mergeConfig` skips `null`, and the app's config may set `build.watch`.
 			config.build ??= {};
 			config.build.watch = null;
 			config.build.write = false;
@@ -68,8 +68,8 @@ export function collectDevApplicationOutput(items: readonly OutputItem[], module
 }
 
 /**
- * Builds the custom `Application` component the way the HMR build of the
- * app's own config does, as its only input: the chunk the static binding
+ * Builds the custom `Application` component with the app's own config, as
+ * its only input: the chunk the static binding
  * generator reads and the runtime evaluates from disk before `bundle.mjs`.
  * Self-contained: it runs before the dev server is reachable.
  */

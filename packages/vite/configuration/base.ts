@@ -26,7 +26,6 @@ import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolv
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
 import { externalConfigsPlugin } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
-import { isSingleProcessDev } from '../hmr/server/dev-output.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
@@ -61,7 +60,6 @@ const useHttps = process.env.NS_HTTPS === '1' || process.env.NS_HTTPS === 'true'
 const projectRoot = getProjectRootPath();
 const appSourceDir = getProjectAppPath();
 const resolveFromAppRoot = (subPath: string) => path.resolve(projectRoot, getProjectAppRelativePath(subPath));
-const appGlobPattern = `${appSourceDir}/**`;
 
 let packageRoots: { coreRoot: string; themeCoreRoot: string | undefined } | undefined;
 
@@ -225,12 +223,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	if (existsSync(fontsDir)) {
 		staticCopyTargets.push({ src: `${fontsDir}/**/*`.replace(/\\/g, '/'), dest: 'fonts', rename: { stripBase: fontsStripBase } });
 	}
-	// `vite serve` writes what the HMR build would (see `hmr/server/dev-output.ts`)
-	// when the CLI runs no build next to it. The only build such a process runs
-	// is an Android custom `Application` chunk, which needs none of the
-	// full build's CLI messages, type check or static copies.
-	const singleProcessDev = hmrActive && isSingleProcessDev(platform);
-	const devOutput = singleProcessDev
+	// Under HMR `vite serve` writes the app's output itself (`hmr/server/dev-output.ts`).
+	// The only build such a process runs is an Android custom `Application`
+	// chunk, which needs none of the full build's CLI messages or static copies.
+	const devOutput = hmrActive
 		? {
 				platform,
 				outDir: path.resolve(projectRoot, distOutputFolder),
@@ -316,18 +312,18 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// Transform Vite worker URLs to NativeScript format AFTER bundling
 			workerUrlPlugin(),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
-			// Copy static assets and fonts when present in project app root
-			// In single-process dev the dev output copies them, and the CLI restarts
-			// the app on its message; this plugin's serve half would answer the same
-			// change with a `full-reload`, i.e. a second restart.
-			...(staticCopyTargets.length && !singleProcessDev
+			// Copy static assets and fonts when present in project app root.
+			// Under HMR the dev output copies them, and the CLI restarts the app on
+			// its message; this plugin's serve half would answer the same change
+			// with a `full-reload`, i.e. a second restart.
+			...(staticCopyTargets.length && !hmrActive
 				? viteStaticCopy({
 						targets: staticCopyTargets,
 						watch: { reloadPageOnChange: true },
 					})
 				: []),
 			// NativeScript CLI integration
-			...(singleProcessDev ? [] : [cliPlugin({ distOutputFolder, isDevMode, verbose, hmrActive })]),
+			...(hmrActive ? [] : [cliPlugin({ distOutputFolder, isDevMode, verbose })]),
 		],
 		css: {
 			postcss: createPostCssConfig({
@@ -436,12 +432,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			sourcemap: debug,
 			// Disable module preloading to avoid browser APIs
 			modulePreload: false,
-			// Under HMR, avoid rebuilds on app root changes — the device takes updates from the dev server
-			...(hmrActive && {
-				watch: {
-					exclude: [appGlobPattern],
-				},
-			}),
 			// Optimize for development speed
 			...(isDevMode && {
 				// Faster builds in development
@@ -474,15 +464,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					chunkFileNames,
 					assetFileNames: 'assets/[name][extname]',
 				},
-				// When HMR is active, prevent Vite's build watcher from reacting to source folder changes.
-				// The device takes updates from the dev server instead.
-				...(hmrActive
-					? {
-							watch: {
-								exclude: [appGlobPattern],
-							},
-						}
-					: {}),
 			},
 		},
 	} as UserConfig;

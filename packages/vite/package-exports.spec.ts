@@ -16,7 +16,7 @@ describe('@nativescript/vite package exports', () => {
 	it('exports every module the served dev boot and client bootstrap import by bare specifier', () => {
 		const exportsMap = packageJson.exports || {};
 
-		for (const subpath of ['./runtime/dev-boot-loader.js', './hmr/shared/runtime/session-bootstrap.js', './hmr/shared/runtime/dev-globals.js', './hmr/client/index.js', './runtime/module-require.js', './runtime/strict-global-require.js']) {
+		for (const subpath of ['./hmr/shared/runtime/session-bootstrap.js', './hmr/shared/runtime/dev-globals.js', './hmr/client/index.js', './runtime/module-require.js', './runtime/strict-global-require.js']) {
 			expect(exportsMap).toHaveProperty([subpath]);
 		}
 	});

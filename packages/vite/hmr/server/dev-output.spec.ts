@@ -4,24 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HotUpdateOptions } from 'vite';
 import type { CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
-import { SINGLE_PROCESS_DEV_ENV, SINGLE_PROCESS_DEV_PLATFORMS, createDevOutputWriter, isSingleProcessDev, nsDevApplicationHotUpdatePlugin, type DevOutputProcessState, type DevOutputWriterOptions } from './dev-output.js';
-
-describe('isSingleProcessDev', () => {
-	it('holds only when the CLI asks for it, on the platforms this package supports', () => {
-		const asked = { [SINGLE_PROCESS_DEV_ENV]: '1' };
-		expect(isSingleProcessDev('ios', asked)).toBe(true);
-		expect(isSingleProcessDev('visionos', asked)).toBe(true);
-		expect(isSingleProcessDev('android', asked)).toBe(true);
-		expect(isSingleProcessDev('web', asked)).toBe(false);
-		expect(isSingleProcessDev('ios', {})).toBe(false);
-		expect(isSingleProcessDev('ios', { [SINGLE_PROCESS_DEV_ENV]: '0' })).toBe(false);
-	});
-
-	it('matches the platforms package.json declares to the CLI', () => {
-		const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-		expect(pkg.nativescriptCli.singleProcessDev).toEqual([...SINGLE_PROCESS_DEV_PLATFORMS]);
-	});
-});
+import { createDevOutputWriter, nsDevApplicationHotUpdatePlugin, type DevOutputProcessState, type DevOutputWriterOptions } from './dev-output.js';
 
 describe('createDevOutputWriter', () => {
 	let root: string;

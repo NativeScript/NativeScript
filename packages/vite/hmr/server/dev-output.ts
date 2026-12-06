@@ -6,24 +6,11 @@ import { composeDevBootBundle, devBootLoaderOptions } from '../../helpers/dev-bo
 import { BOOT_BUNDLE_FILE, cliBuildMessage, type CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
 import { nsConfigToJson } from '../../helpers/utils.js';
 import { getApplicationAppComponent } from '../../helpers/app-components.js';
-import { WARM_WAIT_CAP_MS } from './dev-boot-routes.js';
 import { buildDevApplication, createDevApplicationChunk, type DevApplicationChunk } from './dev-application-build.js';
 import { requestAppRestart } from './app-restart.js';
 
-/** Set to `1` by the NativeScript CLI on a `vite serve` it runs without a `vite build --watch`. */
-export const SINGLE_PROCESS_DEV_ENV = 'NS_VITE_SINGLE_PROCESS';
-
-/**
- * Platforms whose dev output `vite serve` writes itself. The CLI reads the
- * same list from this package's `package.json` (`nativescriptCli.singleProcessDev`)
- * to decide whether to ask for it. In this mode the only build the process
- * runs is an Android custom `Application` chunk (`dev-application-build.ts`).
- */
-export const SINGLE_PROCESS_DEV_PLATFORMS: readonly string[] = ['ios', 'visionos', 'android'];
-
-export function isSingleProcessDev(platform: string, env: NodeJS.ProcessEnv = process.env): boolean {
-	return env[SINGLE_PROCESS_DEV_ENV] === '1' && SINGLE_PROCESS_DEV_PLATFORMS.includes(platform);
-}
+/** How long the first sync waits for the boot graph warm-up before writing anyway. */
+const WARM_WAIT_CAP_MS = 30_000;
 
 export interface DevOutputCopyDir {
 	/** Absolute source directory; it may not exist yet. */
@@ -222,11 +209,12 @@ export function nsDevApplicationHotUpdatePlugin(options: { isSource?: (file: str
 const DEV_BOOT_LOADER_FILE = fileURLToPath(new URL('../../runtime/dev-boot-loader.js', import.meta.url));
 
 /**
- * Writes what the HMR build writes for the CLI (`bundle.mjs`, `package.json`,
+ * Writes the files the CLI copies into the app (`bundle.mjs`, `package.json`,
  * the app's static directories, and on Android a custom `Application` chunk)
  * once the server listens and its boot graph is warm, keeps them current from
- * Vite's watcher, and sends the CLI the build's messages, so `vite serve`
- * alone runs a dev session.
+ * Vite's watcher, and sends the CLI a build's messages, so `vite serve`
+ * alone runs a dev session. The only build the process runs is that
+ * `Application` chunk (`dev-application-build.ts`).
  */
 export function startDevOutput(server: ViteDevServer, options: DevOutputOptions & { verbose?: boolean }, warmedUp: Promise<void>): void {
 	const logger = server.config.logger;
