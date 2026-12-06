@@ -54,8 +54,6 @@ using namespace winrt;
 namespace MUC = winrt::xaml_composition;
 namespace MUX = winrt::xaml;
 namespace MUXC = winrt::xaml::Controls;
-// CompositionGraphicsDevice.CreateDrawingSurface's DirectX enums: Microsoft.Graphics.DirectX on
-// WinUI 3, Windows.Graphics.DirectX on UWP (see XamlNamespace.h).
 namespace WGDX = winrt::xaml_directx;
 
 namespace

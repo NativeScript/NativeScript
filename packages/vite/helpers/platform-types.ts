@@ -23,19 +23,12 @@ export function isApplePlatform(platform: string | undefined | null): boolean {
 	return platform === 'ios' || platform === 'visionos';
 }
 
-/**
- * Windows and Xbox share the Windows runtime (`__WINDOWS__`, `global.isWindows`). Xbox is a UWP
- * app on system XAML (`Windows.UI.Xaml`) where Windows uses WinUI 3, so it loads `.xbox.` files
- * first and falls back to `.windows.`.
- */
+/** Xbox runs the Windows runtime, so it counts as Windows (`__WINDOWS__`, `global.isWindows`). */
 export function isWindowsPlatform(platform: string | undefined | null): boolean {
 	return platform === 'windows' || platform === 'xbox';
 }
 
-/**
- * The platform suffix to try for a module, then the platforms it falls back to: Xbox reuses
- * Windows' files. Unlike platformSuffixes, Apple platforms don't take each other's files here.
- */
+/** Like platformSuffixes, but only Xbox falls back (to Windows); Apple platforms stay separate. */
 export function platformFallbacks(platform: string): string[] {
 	return platform === 'xbox' ? ['xbox', 'windows'] : [platform];
 }

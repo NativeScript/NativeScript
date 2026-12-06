@@ -144,17 +144,14 @@ export function getEntryDirPath() {
 	return dirname(getEntryPath());
 }
 
-/**
- * Platforms whose files a platform also uses, most specific first. Xbox runs the Windows runtime
- * (system XAML instead of WinUI 3): `x.xbox.ts` wins, else `x.windows.ts`.
- */
+/** Platform file suffixes to try, most specific first: Xbox falls back to Windows files. */
 export function getPlatformFallbacks(
 	platform: string = getPlatformName(),
 ): string[] {
 	return platform === 'xbox' ? ['xbox', 'windows'] : [platform];
 }
 
-/** Windows or Xbox: both run the Windows runtime, so `__WINDOWS__` / `global.isWindows` are true. */
+/** Xbox runs the Windows runtime, so `__WINDOWS__` / `global.isWindows` are true there too. */
 export function isWindowsPlatform(
 	platform: string = getPlatformName(),
 ): boolean {

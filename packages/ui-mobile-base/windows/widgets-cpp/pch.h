@@ -10,12 +10,8 @@
 #ifdef NS_XAML_UWP
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
-// ClipHelper: composition clip-path via rounded-rectangle and D2D polygon geometry.
-// <d2d1.h> is NOT included here: combaseapi.h (pulled in by d2d1.h) redeclares DllCanUnloadNow
-// as HRESULT, conflicting with exports.cpp's int32_t declaration. Included locally in ClipHelper.cpp.
 #include <winrt/Windows.UI.Composition.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
-// ImageHelper: bitmap decode/encode/IO + UI-thread BitmapImage creation.
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.System.h>

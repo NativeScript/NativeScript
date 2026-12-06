@@ -21,13 +21,8 @@
     Native DLLs are per-architecture (no "universal" fat binary on Windows), so we
     build x64 and ARM64 separately.
 
-    -Xbox builds the same sources against UWP's system XAML instead (NsXamlFlavor=UWP,
-    see windows\widgets-cpp\XamlNamespace.h), x64 only, into the Xbox payload:
-
-        packages/core/platforms/xbox/x64/NativeScript.Widgets.{dll,winmd}
-
-    The CLI copies those into the staged Xbox app and registers the component's
-    activatable classes in its AppxManifest.xml (read from the winmd).
+    -Xbox builds the same sources against UWP's system XAML (NsXamlFlavor=UWP), x64 only,
+    into packages/core/platforms/xbox/x64.
 
 .PARAMETER SkipArm64
     Build x64 only (faster local iteration).
@@ -118,7 +113,6 @@ foreach ($t in $Targets) {
     & $MSBuild $WidgetsProj /t:Rebuild /p:Configuration=$Configuration /p:Platform=$platform /p:NsXamlFlavor=$Flavor /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { Write-Error "MSBuild Rebuild failed ($platform)"; exit 1 }
 
-    # The UWP flavor builds into its own bin\uwp tree (NativeScript.Widgets.vcxproj).
     $outDir = if ($Xbox) { Join-Path $WidgetsDir "bin\uwp\$platform\$Configuration" } else { Join-Path $WidgetsDir "$platform\$Configuration" }
     $destDir = Join-Path $CoreWindows $arch
     New-Item -ItemType Directory -Force $destDir | Out-Null

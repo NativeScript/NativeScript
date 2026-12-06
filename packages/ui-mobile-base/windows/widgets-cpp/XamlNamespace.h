@@ -1,7 +1,5 @@
-// One source, two XAML stacks. Windows builds against WinUI 3 (Windows App SDK,
-// Microsoft.UI.Xaml); Xbox builds against UWP's system XAML (Windows.UI.Xaml) with NS_XAML_UWP
-// (NsXamlFlavor=UWP in the project). Both have the same API under different namespaces.
-// Included by the IDL files (XAML_NAMESPACE) and by pch.h (the winrt::xaml aliases).
+// WinUI 3 (Microsoft.UI.Xaml) for Windows; UWP system XAML (Windows.UI.Xaml) for Xbox when
+// NS_XAML_UWP is defined (NsXamlFlavor=UWP). Included by the IDL files and pch.h.
 #ifndef NS_XAML_NAMESPACE_H
 #define NS_XAML_NAMESPACE_H
 
@@ -21,8 +19,7 @@ namespace winrt
 #else
     namespace xaml = Microsoft::UI::Xaml;
     namespace xaml_composition = Microsoft::UI::Composition;
-    // CompositionGraphicsDevice.CreateDrawingSurface takes Microsoft.Graphics.DirectX enums on
-    // WinUI 3 (Windows.Graphics.DirectX on UWP).
+    // CompositionGraphicsDevice.CreateDrawingSurface takes these enums on WinUI 3, not Windows.Graphics.DirectX.
     namespace xaml_directx = Microsoft::Graphics::DirectX;
 #endif
 }

@@ -15,8 +15,7 @@
     <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
     <AppContainerApplication>false</AppContainerApplication>
     <Desktop>true</Desktop>
-    <!-- XAML stack: WinUI (Windows App SDK, for Windows) or UWP (system Windows.UI.Xaml, for Xbox).
-         Same sources (see XamlNamespace.h); the UWP build goes to its own Int/Out dirs. -->
+    <!-- WinUI (Windows) or UWP (Xbox system XAML); see XamlNamespace.h. -->
     <NsXamlFlavor Condition="'$(NsXamlFlavor)'==''">WinUI</NsXamlFlavor>
   </PropertyGroup>
   <PropertyGroup Condition="'$(NsXamlFlavor)'=='UWP'">
