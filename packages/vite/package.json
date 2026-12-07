@@ -49,11 +49,6 @@
 			"import": "./configuration/typescript.js",
 			"default": "./configuration/typescript.js"
 		},
-		"./base": {
-			"types": "./configuration/base.d.ts",
-			"import": "./configuration/base.js",
-			"default": "./configuration/base.js"
-		},
 		"./client": {
 			"types": "./client.d.ts"
 		},
@@ -64,13 +59,8 @@
 		},
 		"./hmr/client/index.js": "./hmr/client/index.js",
 		"./hmr/client/thin-vite-client.js": "./hmr/client/thin-vite-client.js",
-		"./hmr/frameworks/core/client/reboot": "./hmr/frameworks/core/client/reboot.js",
 		"./hmr/frameworks/core/client/reboot.js": "./hmr/frameworks/core/client/reboot.js",
-		"./hmr/frameworks/vue/client/reboot": "./hmr/frameworks/vue/client/reboot.js",
 		"./hmr/frameworks/vue/client/reboot.js": "./hmr/frameworks/vue/client/reboot.js",
-		"./hmr/shared/runtime/browser-runtime-contract": "./hmr/shared/runtime/browser-runtime-contract.js",
-		"./hmr/shared/runtime/browser-runtime-contract.js": "./hmr/shared/runtime/browser-runtime-contract.js",
-		"./hmr/shared/runtime/session-bootstrap": "./hmr/shared/runtime/session-bootstrap.js",
 		"./hmr/shared/runtime/session-bootstrap.js": "./hmr/shared/runtime/session-bootstrap.js",
 		"./hmr/shared/runtime/dev-globals.js": "./hmr/shared/runtime/dev-globals.js",
 		"./runtime/module-require.js": "./runtime/module-require.js",
