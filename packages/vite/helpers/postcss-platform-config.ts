@@ -1,5 +1,6 @@
 import path from 'path';
 import { existsSync, readFileSync } from 'fs';
+import { preserveCssUrls } from './css-url-preserve.js';
 
 interface PostCssConfigOptions {
 	platform: string;
@@ -61,6 +62,8 @@ export function createPostCssConfig(opts: PostCssConfigOptions) {
 					return undefined as any;
 				},
 			}),
+			// Last, so Vite's url rewrite, which follows it, leaves `url()` alone.
+			preserveCssUrls(),
 		],
 	};
 }
