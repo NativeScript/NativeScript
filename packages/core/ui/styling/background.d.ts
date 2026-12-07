@@ -82,7 +82,7 @@ export namespace ios {
 	export function generateShadowLayerPaths(view: View, boxShadow: BoxShadow, bounds: any /* CGRect */): { maskPath: any; shadowPath: any };
 	/**
 	 * Whether the layer's own cornerRadius and cornerCurve can draw the corners.
-	 * The CSS squircle has no CALayer curve, so it always goes through a path mask.
+	 * The CSS squircle has no CALayer curve, so rounded squircle corners go through a path mask.
 	 * @param background The view's background.
 	 * @returns True when no path mask is needed for the corners.
 	 */
