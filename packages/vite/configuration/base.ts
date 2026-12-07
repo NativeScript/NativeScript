@@ -37,6 +37,7 @@ import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
+import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
 import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
 import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
@@ -293,6 +294,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
 			nonWebpackRequirePlugin(),
+			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
