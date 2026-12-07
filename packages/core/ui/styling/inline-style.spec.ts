@@ -28,8 +28,7 @@ function loaded(css: string): { view: any; root: any } {
 	root.addChild(view);
 	view._styleScope = scope;
 
-	root._cssState.onLoaded();
-	view._cssState.onLoaded();
+	root.callLoaded();
 
 	return { view, root };
 }
@@ -223,6 +222,36 @@ describe('inline style assignment', () => {
 		expect(view.style.opacity).toEqual(defaults.style.opacity);
 	});
 
+	it('re-runs the cascade for a stylesheet value a dropped inline property shadowed', () => {
+		const { view } = loaded('label { color: var(--c); }');
+
+		view.style = '--c: red; color: blue';
+		view.style = '--c: green';
+
+		expect(view.style.color.toString()).toBe('#008000');
+	});
+
+	it('tracks every property when a change handler assigns the inline style again', () => {
+		const { view } = loaded('');
+		let reassigned = false;
+		view.style.on('colorChange', () => {
+			if (!reassigned) {
+				reassigned = true;
+				view.style = 'color: green; margin-top: 7';
+			}
+		});
+
+		view.style = 'color: red; font-size: 30';
+		expect(view.style.marginTop).toBe(7);
+		expect(view.style.fontSize).toBe(30);
+
+		view.style = '';
+
+		expect(view.style.color).toBeUndefined();
+		expect(view.style.marginTop).toEqual(defaults.style.marginTop);
+		expect(view.style.fontSize).toEqual(defaults.style.fontSize);
+	});
+
 	it('leaves values set from code alone when inline strings never set them', () => {
 		const { view } = loaded('');
 		view.style.marginTop = 10;
@@ -285,6 +314,24 @@ describe('inline style assignment with shorthands', () => {
 			view.style = `${shorthand}: ${value}`;
 			view.style = '';
 
+			for (const l of longhands) {
+				expect(view.style[l], l).toEqual(reference.style[l]);
+			}
+		});
+
+		it('applies a variable like its value, and follows the variable', () => {
+			const { view } = loaded(`label { --v: ${value}; } label.other { --v: ${otherValue}; }`);
+			const { view: reference } = loaded('');
+			const longhands = [...new Set([...longhandsOf(shorthand, value), ...longhandsOf(shorthand, otherValue)])];
+
+			view.style = `${shorthand}: var(--v)`;
+			reference.style = `${shorthand}: ${value}`;
+			for (const l of longhands) {
+				expect(view.style[l], l).toEqual(reference.style[l]);
+			}
+
+			view.className = 'other';
+			reference.style = `${shorthand}: ${otherValue}`;
 			for (const l of longhands) {
 				expect(view.style[l], l).toEqual(reference.style[l]);
 			}
