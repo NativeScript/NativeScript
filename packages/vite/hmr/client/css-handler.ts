@@ -4,9 +4,7 @@ import { restyleRootAndModals } from '../shared/runtime/restyle-roots.js';
 
 const VERBOSE = !!getGlobalScope().__NS_ENV_VERBOSE__;
 
-// Must match the tag used by the boot virtual `app.css` emitter in
-// `helpers/main-entry.ts` and `entry-runtime.ts::APP_CSS_TAG` so HMR's
-// remove/add pair replaces the boot-time selectors instead of stacking.
+// Use the boot stylesheet tag so live updates replace its rules.
 export const APP_CSS_TAG = 'app.css';
 
 function getPreferredCssApplier(): ((cssText: string, refreshRoot?: boolean) => void) | null {
@@ -19,23 +17,24 @@ function getPreferredCssApplier(): ((cssText: string, refreshRoot?: boolean) => 
 	return null;
 }
 
-type TaggedCssApi = {
-	add?: (cssText: string, tag: string) => unknown;
-	remove?: (tag: string) => unknown;
-};
-
-function resolveTaggedCssApi(): TaggedCssApi {
+function resolveTaggedCssReplace(): ((cssText: string, tag: string) => unknown) | undefined {
+	const replace = getCore('replaceTaggedAdditionalCSS');
+	if (typeof replace === 'function') {
+		return replace;
+	}
 	const add = getCore('addTaggedAdditionalCSS');
 	const remove = getCore('removeTaggedAdditionalCSS');
 	if (typeof add === 'function' && typeof remove === 'function') {
-		return { add, remove };
+		return (css, tag) => {
+			remove(tag);
+			add(css, tag);
+		};
 	}
-	return {};
 }
 
 // CSS helper: apply CSS and refresh the current page so new styles render.
 //
-// `tag` scopes the remove+add tagged pair. It defaults to {@link APP_CSS_TAG}
+// `tag` identifies the stylesheet to replace. It defaults to {@link APP_CSS_TAG}
 // (`'app.css'`) so a global stylesheet edit replaces the boot-time selectors.
 // Component `styleUrls` edits pass the style file's own path as the tag so a
 // component's rules replace independently — applying a component's CSS under
@@ -48,8 +47,7 @@ export function applyCssText(cssText: string, tag: string = APP_CSS_TAG): void {
 		// always replaces under the global `app.css` tag, so it is only correct
 		// for GLOBAL stylesheet updates — routing a component-tagged update
 		// through it would wipe the global stylesheet and install the
-		// component's rules in its place. Component tags take the tagged
-		// remove+add path below.
+		// component's rules in its place.
 		if (tag === APP_CSS_TAG) {
 			const applyInHttpCoreRealm = getPreferredCssApplier();
 			if (applyInHttpCoreRealm) {
@@ -59,16 +57,12 @@ export function applyCssText(cssText: string, tag: string = APP_CSS_TAG): void {
 			}
 		}
 
-		// Replace selectors via remove + add tagged pair so deleted
-		// rules disappear (the additive `Application.addCss` cannot
-		// undo previously installed selectors).
-		const taggedCss = resolveTaggedCssApi();
+		const replaceTaggedCss = resolveTaggedCssReplace();
 		const Application = getCore('Application');
 		let appliedTagged = false;
-		if (taggedCss.add && taggedCss.remove) {
+		if (replaceTaggedCss) {
 			try {
-				taggedCss.remove(tag);
-				taggedCss.add(cssText, tag);
+				replaceTaggedCss(cssText, tag);
 				appliedTagged = true;
 				if (VERBOSE) console.info(`[ns-hmr] CSS applied via tagged replace (tag=${tag})`);
 			} catch (taggedError: any) {

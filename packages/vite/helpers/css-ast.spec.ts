@@ -27,7 +27,6 @@ describe('parseCssAst with at-rules css cannot read', () => {
 	};
 
 	it.each([
-		['@layer', '@layer base { .a { color: red; } } .b { color: blue; }', ['.a', '.b']],
 		['@container', '@container card (min-width: 400px) { .a { color: red; } } .b { color: blue; }', ['.b']],
 		['@starting-style', '@starting-style { .a { opacity: 0; } } .b { color: blue; }', ['.b']],
 		['@property', '@property --x { syntax: "<length>"; inherits: false; initial-value: 0px; } .b { color: blue; }', ['.b']],
@@ -36,26 +35,36 @@ describe('parseCssAst with at-rules css cannot read', () => {
 		expect(selectors(code)).toEqual(expected);
 	});
 
-	it('orders layered rules the way the cascade does: layers in declaration order, then unlayered rules', () => {
-		const code = ['@charset "utf-8";', '@layer reboot, utilities;', '.app { color: green; }', '@layer utilities { .u { margin: 0; } }', '@layer reboot { .r { padding: 0; } }', '@layer { .anon { color: red; } }', '@layer utilities { .u2 { margin: 1px; } }'].join('\n');
-		const ast = parseCssAst(code, { silent: true });
-		expect(ast.stylesheet.rules[0].type).toBe('charset');
-		expect(selectors(code).slice(1)).toEqual(['.r', '.u', '.u2', '.anon', '.app']);
-	});
-
-	it('unwraps layers inside other at-rules and drops unknown at-rules at any depth', () => {
-		const code = '@media (min-width: 1px) { @layer x { .a { color: red; } } @container (width > 1px) { .c { color: red; } } } .b { color: blue; @starting-style { opacity: 0; } }';
+	it('preserves layer statements, imports and blocks in source order', () => {
+		const code = '@layer reboot, utilities; @import "u.css" layer(utilities); .app { color: green; } @layer { .anon { color: red; } }';
 		const ast = parseCssAst(code, { silent: true });
 		expect(ast.stylesheet.parsingErrors).toEqual([]);
-		expect(ast.stylesheet.rules[0].media).toBe('(min-width: 1px)');
-		expect(ast.stylesheet.rules[0].rules.map((rule: any) => rule.selectors)).toEqual([['.a']]);
+		expect(ast.stylesheet.rules.map(({ type }) => type)).toEqual(['layer', 'import', 'rule', 'layer']);
+		expect(ast.stylesheet.rules[0].layer).toBe('reboot, utilities');
+		expect(ast.stylesheet.rules[0].rules).toBeUndefined();
+		expect(ast.stylesheet.rules[1].import).toBe('"u.css" layer(utilities)');
+		expect(ast.stylesheet.rules[3]).toMatchObject({ layer: '', rules: [{ selectors: ['.anon'] }] });
+	});
+
+	it('flattens layers in declaration order for older versions of core', () => {
+		const code = '@layer base, utilities; @import "theme.css"; @layer utilities { .utility { color: green; } } @layer base { .base { color: blue; } } .app { color: red; }';
+		const ast = parseCssAst(code, { silent: true, preserveLayers: false });
+		expect(ast.stylesheet.parsingErrors).toEqual([]);
+		expect(ast.stylesheet.rules.map((rule) => rule.import ?? rule.selectors[0])).toEqual(['"theme.css"', '.base', '.utility', '.app']);
+	});
+
+	it('preserves nested layers and drops unsupported blocks at any depth', () => {
+		const code = '@media (min-width: 1px) { @layer x { @layer y { .a\\,b { color: red; } } } @container (width > 1px) { .c { color: red; } } } .b { color: blue; @starting-style { opacity: 0; } }';
+		const ast = parseCssAst(code, { silent: true });
+		expect(ast.stylesheet.parsingErrors).toEqual([]);
+		expect(ast.stylesheet.rules[0].rules).toMatchObject([{ type: 'layer', layer: 'x', rules: [{ type: 'layer', layer: 'y', rules: [{ selectors: ['.a\\,b'] }] }] }]);
 		expect(ast.stylesheet.rules[1].declarations.map((decl: any) => `${decl.property}: ${decl.value}`)).toEqual(['color: blue']);
 	});
 
 	it('keeps layered @media and @keyframes for core', () => {
 		const code = '@layer components { @media (min-width: 576px) { .c { width: 1px; } } @keyframes spin { to { opacity: 1; } } }';
-		const rules = parseCssAst(code, { silent: true }).stylesheet.rules;
-		expect(rules.map((rule: any) => rule.type)).toEqual(['media', 'keyframes']);
+		const [layer] = parseCssAst(code, { silent: true }).stylesheet.rules;
+		expect(layer).toMatchObject({ type: 'layer', layer: 'components', rules: [{ type: 'media' }, { type: 'keyframes' }] });
 	});
 });
 

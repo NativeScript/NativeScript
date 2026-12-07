@@ -49,6 +49,18 @@ describe('css-handler', () => {
 		expect(onCssStateChange).toHaveBeenCalled();
 	});
 
+	it('replaces component CSS in place when core exposes the replacement API', () => {
+		const replace = vi.fn();
+		vi.stubGlobal('replaceTaggedAdditionalCSS', replace);
+		try {
+			const tag = '/src/app/header/header.component.css';
+			applyCssText('@layer component { .title { color: red; } }', tag);
+			expect(replace).toHaveBeenCalledWith('@layer component { .title { color: red; } }', tag);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('never routes a component-tagged update through the HTTP-realm applier (it only replaces the global app.css tag)', () => {
 		const realmApplier = vi.fn();
 		const addTaggedAdditionalCSS = vi.fn(() => true);

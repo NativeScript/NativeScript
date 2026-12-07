@@ -78,6 +78,8 @@ if (existsSync(workspaceCorePkg)) {
 	NS_CORE_ROOT = normalizeModuleId(path.dirname(corePkg));
 }
 
+const supportsCssLayers = existsSync(path.join(NS_CORE_ROOT, 'css/cascade-layer.js')) || existsSync(path.join(NS_CORE_ROOT, 'css/cascade-layer.ts'));
+
 // Attempt to resolve hoisted workspace dependency roots from the app's project root.
 // This enables monorepo usage where dependencies are declared at the workspace root
 // but consumed within an app package without its own node_modules copy.
@@ -401,7 +403,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// the framework package (hoisted to the workspace root).
 			...(flavor === 'typescript' || flavor === 'javascript' ? [createUiRegistrationPlugin(flavor as 'typescript' | 'javascript')] : []),
 			// Ensure globals and Android activity are included early via virtual entry
-			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, useHttps, flavor }),
+			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, useHttps, flavor, supportsCssLayers }),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),

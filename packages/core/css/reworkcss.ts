@@ -12,6 +12,11 @@ export interface Node {
 	position: Position;
 }
 
+export interface Import extends Node {
+	import: string;
+	position: Position & { source?: string };
+}
+
 export interface Declaration extends Node {
 	property: string;
 	value: string;

@@ -17,6 +17,7 @@ import { Keyframes, KeyframeAnimationInfo, KeyframeAnimation, KeyframeInfo } fro
 import { CssAnimationParser } from './css-animation-parser';
 import { sanitizeModuleName } from '../../utils/common';
 import { resolveModuleName } from '../../module-name-resolver';
+import { compareLayerRanks, parseLayerImport, parseLayerNames, rankLayers, type LayerDeclaration, type LayerPath } from '../../css/cascade-layer';
 import { cssTreeParse } from '../../css/css-tree-parser';
 import { CSS3Parser } from '../../css/CSS3Parser';
 import { CSSNativeScript } from '../../css/CSSNativeScript';
@@ -39,14 +40,22 @@ try {
 
 type KeyframesMap = Map<string, Keyframes[]>;
 
+let applicationCssLayers: LayerDeclaration[] = [];
+interface AdditionalStylesheet {
+	selectors: RuleSet[];
+	keyframes: Keyframes[];
+	layers: LayerDeclaration[];
+	tag?: string | number;
+	scopedTag?: string;
+}
+const applicationAdditionalStylesheets: AdditionalStylesheet[] = [];
+
 let mergedApplicationCssSelectors: RuleSet[] = [];
 let applicationCssSelectors: RuleSet[] = [];
-const applicationAdditionalSelectors: RuleSet[] = [];
 let mergedApplicationCssSelectorsInvalid = false;
 
 let mergedApplicationCssKeyframes: Keyframes[] = [];
 let applicationCssKeyframes: Keyframes[] = [];
-const applicationAdditionalKeyframes: Keyframes[] = [];
 let mergedApplicationCssKeyframesInvalid = false;
 
 let applicationCssSelectorVersion = 0;
@@ -97,7 +106,6 @@ function keyframesArrayFromCSS(keyframes: Keyframes, view?: ViewBase): KeyframeI
 }
 const kebabCasePattern = /-([a-z])/g;
 const kebabCaseReplacementFunc = (g: string) => g[1].toUpperCase();
-const pattern = /('|")(.*?)\1/;
 
 function evaluateCssVariable(view: ViewBase, name: string, value: string): string | null {
 	const evaluated = evaluateCssExpressions(view, name, value);
@@ -169,7 +177,7 @@ export function mergeCssKeyframes(): void {
 function getMergedApplicationCssSelectors(): RuleSet[] {
 	if (mergedApplicationCssSelectorsInvalid) {
 		mergedApplicationCssSelectorsInvalid = false;
-		mergedApplicationCssSelectors = concatRuleSets(applicationCssSelectors, applicationAdditionalSelectors);
+		mergedApplicationCssSelectors = mergeAdditionalCss(applicationCssSelectors, (stylesheet) => stylesheet.selectors);
 	}
 
 	return mergedApplicationCssSelectors;
@@ -178,7 +186,7 @@ function getMergedApplicationCssSelectors(): RuleSet[] {
 function getMergedApplicationCssKeyframes(): Keyframes[] {
 	if (mergedApplicationCssKeyframesInvalid) {
 		mergedApplicationCssKeyframesInvalid = false;
-		mergedApplicationCssKeyframes = concatRuleSets(applicationCssKeyframes, applicationAdditionalKeyframes);
+		mergedApplicationCssKeyframes = mergeAdditionalCss(applicationCssKeyframes, (stylesheet) => stylesheet.keyframes);
 	}
 
 	return mergedApplicationCssKeyframes;
@@ -214,37 +222,32 @@ function getApplicationSelectorScope(): StyleSheetSelectorScope<any> {
 	return applicationSelectorScope;
 }
 
-/** Avoids `push(...arr)`, which blows the stack past the engine's argument limit. */
-function concatRuleSets<T>(base: T[], additional: T[]): T[] {
-	const baseLength = base.length;
-	const merged: T[] = new Array(baseLength + additional.length);
-
-	for (let i = 0; i < baseLength; i++) {
-		merged[i] = base[i];
+function mergeAdditionalCss<T>(base: T[], select: (stylesheet: AdditionalStylesheet) => T[]): T[] {
+	const merged = base.slice();
+	for (const stylesheet of applicationAdditionalStylesheets) {
+		for (const item of select(stylesheet)) {
+			merged.push(item);
+		}
 	}
-
-	for (let i = 0, length = additional.length; i < length; i++) {
-		merged[baseLength + i] = additional[i];
-	}
-
 	return merged;
 }
 
 class CSSSource {
 	private _selectors: RuleSet[] = [];
 	private _keyframes: Keyframes[] = [];
+	public readonly layers: LayerDeclaration[] = [];
 
 	private constructor(
 		private _ast: ReworkCSS.SyntaxTree,
 		private _url: string,
 		private _file: string,
 		private _source: string,
-		private _layer?: CascadeLayer,
+		private _layer?: LayerPath,
 	) {
 		this.parse();
 	}
 
-	public static fromDetect(cssOrAst: any, fileName?: string, layer?: CascadeLayer): CSSSource {
+	public static fromDetect(cssOrAst: any, fileName?: string, layer?: LayerPath): CSSSource {
 		if (typeof cssOrAst === 'string') {
 			// raw-loader
 			return CSSSource.fromSource(cssOrAst, fileName, layer);
@@ -263,7 +266,7 @@ class CSSSource {
 		return CSSSource.fromSource(cssOrAst.toString(), fileName, layer);
 	}
 
-	public static fromURI(uri: string, layer?: CascadeLayer): CSSSource {
+	public static fromURI(uri: string, layer?: LayerPath): CSSSource {
 		// webpack modules require all file paths to be relative to /app folder
 		const appRelativeUri = CSSSource.pathRelativeToApp(uri);
 		const sanitizedModuleName = sanitizeModuleName(appRelativeUri);
@@ -300,7 +303,7 @@ class CSSSource {
 		return relativeUri;
 	}
 
-	public static fromFile(url: string, layer?: CascadeLayer): CSSSource {
+	public static fromFile(url: string, layer?: LayerPath): CSSSource {
 		// .scss, .sass, etc. css files in vanilla app are usually compiled to .css so we will try to load a compiled file first.
 		const cssFileUrl = url.replace(/\..\w+$/, '.css');
 		if (cssFileUrl !== url) {
@@ -315,7 +318,7 @@ class CSSSource {
 		return new CSSSource(undefined, url, file, undefined, layer);
 	}
 
-	public static fromFileImport(url: string, importSource: string, layer?: CascadeLayer): CSSSource {
+	public static fromFileImport(url: string, importSource: string, layer?: LayerPath): CSSSource {
 		const file = CSSSource.resolveCSSPathFromURL(url, importSource);
 
 		return new CSSSource(undefined, url, file, undefined, layer);
@@ -329,11 +332,11 @@ class CSSSource {
 		return file;
 	}
 
-	public static fromSource(source: string, url?: string, layer?: CascadeLayer): CSSSource {
+	public static fromSource(source: string, url?: string, layer?: LayerPath): CSSSource {
 		return new CSSSource(undefined, url, undefined, source, layer);
 	}
 
-	public static fromAST(ast: ReworkCSS.SyntaxTree, url?: string, layer?: CascadeLayer): CSSSource {
+	public static fromAST(ast: ReworkCSS.SyntaxTree, url?: string, layer?: LayerPath): CSSSource {
 		return new CSSSource(ast, url, undefined, undefined, layer);
 	}
 
@@ -404,9 +407,7 @@ class CSSSource {
 			const rulesets: RuleSet[] = [];
 			const keyframes: Keyframes[] = [];
 
-			// When css2json-loader is enabled, imports are handled there and removed from AST rules
-			populateRulesFromImports(nodes, rulesets, keyframes, this._layer);
-			_populateRules(nodes, rulesets, keyframes, undefined, this._layer?.path, this._layer?.name);
+			_populateRules(nodes, rulesets, keyframes, undefined, this._layer, this.layers);
 
 			if (rulesets && rulesets.length) {
 				rulesets.forEach((rule) => {
@@ -427,111 +428,32 @@ class CSSSource {
 	}
 }
 
-// Cascade-layer registry: qualified name -> first-seen ordinal, shared across
-// every stylesheet feeding the cascade (layer order is document-wide per spec).
-// '~' synthesizes names for anonymous layers, which authors cannot reference —
-// the char is illegal in a CSS ident, so they never collide with named layers.
-const cascadeLayerOrdinals = new Map<string, number>();
-let cascadeLayerCount = 0;
-let anonymousLayerCount = 0;
-
-function layerOrdinal(name: string): number {
-	let ordinal = cascadeLayerOrdinals.get(name);
-	if (ordinal === undefined) {
-		ordinal = cascadeLayerCount++;
-		cascadeLayerOrdinals.set(name, ordinal);
-	}
-	return ordinal;
-}
-
-// Rank path for `name` nested under the layer at prefixPath/prefixName. Dotted
-// names register each ancestor on the way down, so a top-level `@layer a.b`
-// refers to the same layer as `@layer a { @layer b }`.
-function layerPathFor(name: string, prefixPath: number[], prefixName: string): number[] {
-	const path = [...prefixPath];
-	let qualified = prefixName;
-	for (const segment of name.split('.')) {
-		qualified = qualified ? `${qualified}.${segment}` : segment;
-		path.push(layerOrdinal(qualified));
-	}
-	return path;
-}
-
-// The cascade layer a stylesheet's rules are parsed into: its rank path and qualified name.
-interface CascadeLayer {
-	path: number[];
-	name: string;
-}
-
-function populateRulesFromImports(nodes: ReworkCSS.Node[], rulesets: RuleSet[], keyframes: Keyframes[], parentLayer?: CascadeLayer): void {
-	const imports = nodes.filter((r) => r.type === 'import');
-	if (!imports.length) {
-		return;
-	}
-
-	const urlFromImportObject = (importObject) => {
-		const importItem = importObject['import'] as string;
-		const urlMatch = importItem && importItem.match(pattern);
-
-		return urlMatch && urlMatch[2];
-	};
-
-	const layerFromImportObject = (importObject) => {
-		const importItem = importObject['import'] as string;
-		const layerMatch = importItem && importItem.match(/\blayer(?:\(\s*([^)]*?)\s*\))?/);
-
-		return layerMatch ? (layerMatch[1] ?? '') : null;
-	};
-
-	const sourceFromImportObject = (importObject) => importObject['position'] && importObject['position']['source'];
-
-	const toUrlSourcePair = (importObject) => ({
-		url: urlFromImportObject(importObject),
-		source: sourceFromImportObject(importObject),
-	});
-
-	// `@import "x.css" layer(name)` parses the sheet inside that layer, so its own
-	// layers become sublayers of it; a plain import stays in the importer's layer.
-	// The layer must be registered before the sheet is parsed to keep document order.
-	const importLayer = (layer: string | null): CascadeLayer | undefined => {
-		if (layer === null) {
-			return parentLayer;
-		}
-
-		const parentPath = parentLayer?.path ?? [];
-		const parentName = parentLayer?.name ?? '';
-		const name = layer.trim();
-		if (!name) {
-			const anonymous = `${parentName}~import-${anonymousLayerCount++}`;
-
-			return { path: [...parentPath, layerOrdinal(anonymous)], name: anonymous };
-		}
-
-		return { path: layerPathFor(name, parentPath, parentName), name: parentName ? `${parentName}.${name}` : name };
-	};
-
-	const getCssFile = ({ url, source, layer }) => (source ? CSSSource.fromFileImport(url, source, layer) : CSSSource.fromURI(url, layer));
-
-	const cssFiles = imports
-		.map((importObject) => ({ ...toUrlSourcePair(importObject), layer: layerFromImportObject(importObject) }))
-		.filter(({ url }) => !!url)
-		.map(({ url, source, layer }) => getCssFile({ url, source, layer: importLayer(layer) }));
-
-	for (const cssFile of cssFiles) {
-		if (cssFile) {
-			rulesets.push(...cssFile.selectors);
-			keyframes.push(...cssFile.keyframes);
-		}
-	}
-}
-
-export function _populateRules(nodes: ReworkCSS.Node[], rulesets: RuleSet[], keyframes: Keyframes[], mediaQueryString?: string | string[], layerPath?: number[], layerPrefix?: string): void {
+export function _populateRules(nodes: ReworkCSS.Node[], rulesets: RuleSet[], keyframes: Keyframes[], mediaQueryString?: string | string[], layerPath?: LayerPath, layers: LayerDeclaration[] = [], topLevel = true): void {
 	for (const node of nodes) {
-		if (isKeyframe(node)) {
+		if (!node) {
+			continue;
+		}
+		if (node.type === 'import' && topLevel) {
+			const imported = parseLayerImport((node as ReworkCSS.Import).import);
+			if (!imported?.url) {
+				continue;
+			}
+
+			const childPath = imported.layer ? [...(layerPath ?? []), ...imported.layer] : layerPath;
+			if (imported.layer) {
+				layers.push({ path: childPath, mediaQuery: mediaQueryString });
+			}
+			const source = (node as ReworkCSS.Import).position?.source;
+			const sheet = source ? CSSSource.fromFileImport(imported.url, source, childPath) : CSSSource.fromURI(imported.url, childPath);
+			rulesets.push(...sheet.selectors);
+			keyframes.push(...sheet.keyframes);
+			layers.push(...sheet.layers);
+		} else if (isKeyframe(node)) {
 			const keyframeRule: Keyframes = {
 				name: node.name,
 				keyframes: node.keyframes,
-				mediaQueryString: mediaQueryString,
+				mediaQueryString,
+				layerPath,
 			};
 
 			keyframes.push(keyframeRule);
@@ -542,35 +464,21 @@ export function _populateRules(nodes: ReworkCSS.Node[], rulesets: RuleSet[], key
 				continue;
 			}
 
-			// Media query can be an array of strings in case of nested queries
-			let compositeMediaQuery: string | string[];
-
-			if (mediaQueryString) {
-				if (typeof mediaQueryString === 'string') {
-					compositeMediaQuery = [mediaQueryString, node.media];
-				} else {
-					mediaQueryString.push(node.media);
-					compositeMediaQuery = mediaQueryString;
-				}
-			} else {
-				compositeMediaQuery = node.media;
+			const compositeMediaQuery = mediaQueryString ? [...(Array.isArray(mediaQueryString) ? mediaQueryString : [mediaQueryString]), node.media] : node.media;
+			_populateRules(node.rules, rulesets, keyframes, compositeMediaQuery, layerPath, layers, false);
+		} else if (isLayer(node)) {
+			const names = parseLayerNames(node.layer ?? '');
+			if (!names || (node.rules && names.length > 1)) {
+				continue;
 			}
 
-			_populateRules(node.rules, rulesets, keyframes, compositeMediaQuery, layerPath, layerPrefix);
-		} else if (isLayer(node)) {
-			const name = (node.layer ?? '').trim();
 			if (node.rules) {
-				// Block at-rule: a single name, or anonymous when the prelude is empty.
-				const qualified = name ? (layerPrefix ? `${layerPrefix}.${name}` : name) : `${layerPrefix ?? ''}~${anonymousLayerCount++}`;
-				const childPath = name ? layerPathFor(name, layerPath ?? [], layerPrefix ?? '') : [...(layerPath ?? []), layerOrdinal(qualified)];
-				_populateRules(node.rules, rulesets, keyframes, mediaQueryString, childPath, qualified);
+				const childPath = [...(layerPath ?? []), ...(names[0] ?? [Symbol()])];
+				layers.push({ path: childPath, mediaQuery: mediaQueryString });
+				_populateRules(node.rules, rulesets, keyframes, mediaQueryString, childPath, layers, false);
 			} else {
-				// Statement at-rule: `@layer a, b;` pre-declares order only.
-				for (const declared of name.split(',')) {
-					const declaredName = declared.trim();
-					if (declaredName) {
-						layerPathFor(declaredName, layerPath ?? [], layerPrefix ?? '');
-					}
+				for (const name of names) {
+					layers.push({ path: [...(layerPath ?? []), ...name], mediaQuery: mediaQueryString });
 				}
 			}
 		} else if (isRule(node)) {
@@ -585,115 +493,73 @@ export function _populateRules(nodes: ReworkCSS.Node[], rulesets: RuleSet[], key
 	}
 }
 
-export function removeTaggedAdditionalCSS(tag: string | number): boolean {
-	let selectorsChanged = false;
-	let keyframesChanged = false;
-	let updated = false;
-
-	for (let i = 0; i < applicationAdditionalSelectors.length; i++) {
-		if (applicationAdditionalSelectors[i].tag === tag) {
-			applicationAdditionalSelectors.splice(i, 1);
-			i--;
-			selectorsChanged = true;
+function removeTaggedStylesheets(tag: string | number): number {
+	let index = -1;
+	for (let i = applicationAdditionalStylesheets.length - 1; i >= 0; i--) {
+		if (applicationAdditionalStylesheets[i].tag === tag) {
+			applicationAdditionalStylesheets.splice(i, 1);
+			index = i;
 		}
 	}
+	return index;
+}
 
-	for (let i = 0; i < applicationAdditionalKeyframes.length; i++) {
-		if (applicationAdditionalKeyframes[i].tag === tag) {
-			applicationAdditionalKeyframes.splice(i, 1);
-			i--;
-			keyframesChanged = true;
-		}
-	}
-
-	if (selectorsChanged) {
-		// Rules were dropped from the middle of the list, so the index has to be rebuilt.
+function invalidateAdditionalCss(reset: boolean): void {
+	if (reset) {
 		applicationSelectorsResetVersion++;
-		mergeCssSelectors();
-		updated = true;
 	}
+	mergeCssSelectors();
+	mergeCssKeyframes();
+	applicationCssSelectorVersion++;
+}
 
-	if (keyframesChanged) {
-		mergeCssKeyframes();
-		updated = true;
+export function removeTaggedAdditionalCSS(tag: string | number): boolean {
+	const removed = removeTaggedStylesheets(tag) !== -1;
+	if (removed) {
+		invalidateAdditionalCss(true);
 	}
+	return removed;
+}
 
-	if (updated) {
-		applicationCssSelectorVersion++;
+function registerAdditionalStylesheet(sheet: CSSSource, tag?: string | number, replace = false): boolean {
+	const { selectors, keyframes, layers } = sheet;
+	const index = replace ? removeTaggedStylesheets(tag) : -1;
+	const hasContent = selectors.length > 0 || keyframes.length > 0 || layers.length > 0;
+	if (hasContent) {
+		const scopedTag = currentScopeTag || tagToScopeTag.get(tag);
+		if (scopedTag && tag != null) {
+			tagToScopeTag.set(tag, scopedTag);
+		}
+		for (const entry of selectors) {
+			entry.tag = tag;
+			entry.scopedTag = scopedTag;
+		}
+		for (const entry of keyframes) {
+			entry.tag = tag;
+			entry.scopedTag = scopedTag;
+		}
+		const stylesheet = { selectors, keyframes, layers, tag, scopedTag };
+		applicationAdditionalStylesheets.splice(index === -1 ? applicationAdditionalStylesheets.length : index, 0, stylesheet);
 	}
-
-	return updated;
+	if (hasContent || index !== -1) {
+		invalidateAdditionalCss(index !== -1);
+		return true;
+	}
+	return false;
 }
 
 export function addTaggedAdditionalCSS(cssText: string, tag?: string | number): boolean {
-	const { selectors, keyframes } = CSSSource.fromDetect(cssText, undefined);
-	const tagScope = currentScopeTag || (tag && tagToScopeTag.has(tag) && tagToScopeTag.get(tag)) || null;
+	return registerAdditionalStylesheet(CSSSource.fromDetect(cssText), tag);
+}
 
-	if (tagScope && tag) {
-		tagToScopeTag.set(tag, tagScope);
-	}
-
-	let selectorsChanged = false;
-	let keyframesChanged = false;
-	let updated = false;
-
-	if (selectors && selectors.length) {
-		selectorsChanged = true;
-
-		if (tag != null || tagScope != null) {
-			for (let i = 0, length = selectors.length; i < length; i++) {
-				selectors[i].tag = tag;
-				selectors[i].scopedTag = tagScope;
-			}
-		}
-
-		applicationAdditionalSelectors.push(...selectors);
-		mergeCssSelectors();
-		updated = true;
-	}
-
-	if (keyframes && keyframes.length) {
-		keyframesChanged = true;
-
-		if (tag != null || tagScope != null) {
-			for (let i = 0, length = keyframes.length; i < length; i++) {
-				keyframes[i].tag = tag;
-				keyframes[i].scopedTag = tagScope;
-			}
-		}
-
-		applicationAdditionalKeyframes.push(...keyframes);
-		mergeCssKeyframes();
-		updated = true;
-	}
-
-	if (updated) {
-		applicationCssSelectorVersion++;
-	}
-
-	return updated;
+/** Replace a tagged stylesheet at its existing cascade position. */
+export function replaceTaggedAdditionalCSS(css: string | ReworkCSS.SyntaxTree, tag: string | number): boolean {
+	return registerAdditionalStylesheet(CSSSource.fromDetect(css), tag, true);
 }
 
 const onCssChanged = profile('"style-scope".onCssChanged', (args: CssChangedEventData) => {
 	if (args.cssText) {
-		const { selectors, keyframes } = CSSSource.fromSource(args.cssText, args.cssFile);
-		let updated = false;
-
-		if (selectors) {
-			applicationAdditionalSelectors.push(...selectors);
-			mergeCssSelectors();
-			updated = true;
-		}
-
-		if (keyframes) {
-			applicationAdditionalKeyframes.push(...keyframes);
-			mergeCssKeyframes();
-			updated = true;
-		}
-
-		if (updated) {
-			applicationCssSelectorVersion++;
-		}
+		registerAdditionalStylesheet(CSSSource.fromSource(args.cssText, args.cssFile));
 	} else if (args.cssFile) {
 		loadCss(args.cssFile, null, null);
 	}
@@ -713,7 +579,7 @@ const loadCss = profile(`"style-scope".loadCss`, (cssModule: string): void => {
 		cssModule = cssModule.substring(2);
 	}
 
-	const { selectors, keyframes } = CSSSource.fromURI(cssModule);
+	const { selectors, keyframes, layers } = CSSSource.fromURI(cssModule);
 	let updated = false;
 
 	// Check for existing application css selectors too in case the app is undergoing a live-sync
@@ -729,6 +595,11 @@ const loadCss = profile(`"style-scope".loadCss`, (cssModule: string): void => {
 	if (keyframes.length > 0 || applicationCssKeyframes.length > 0) {
 		applicationCssKeyframes = keyframes;
 		mergeCssKeyframes();
+		updated = true;
+	}
+
+	if (layers.length || applicationCssLayers.length) {
+		applicationCssLayers = layers;
 		updated = true;
 	}
 
@@ -1285,6 +1156,9 @@ export class StyleScope {
 
 	private _localCssSelectors: RuleSet[] = [];
 	private _localCssKeyframes: Keyframes[] = [];
+	private _localCssLayers: LayerDeclaration[] = [];
+	private _conditionalCssLayers: LayerDeclaration[];
+	private _layerRanks: Map<LayerPath, number[]>;
 	private _localCssSelectorVersion = 0;
 
 	private _localCssSelectorsAppliedVersion = 0;
@@ -1320,6 +1194,7 @@ export class StyleScope {
 		this._css = cssFile.source;
 		this._localCssSelectors = cssFile.selectors;
 		this._localCssKeyframes = cssFile.keyframes;
+		this._localCssLayers = cssFile.layers;
 		this._localCssSelectorVersion++;
 		this.ensureSelectors();
 	}
@@ -1331,6 +1206,7 @@ export class StyleScope {
 		const cssFile = CSSSource.fromSource(cssString, cssFileName);
 		this._localCssSelectors = cssFile.selectors;
 		this._localCssKeyframes = cssFile.keyframes;
+		this._localCssLayers = cssFile.layers;
 		this._localCssSelectorVersion++;
 		this.ensureSelectors();
 	}
@@ -1351,11 +1227,13 @@ export class StyleScope {
 		this._css = this._css + cssFile.source;
 		this._localCssSelectors.push(...cssFile.selectors);
 		this._localCssKeyframes.push(...cssFile.keyframes);
+		this._localCssLayers.push(...cssFile.layers);
 		this._localCssSelectorVersion++;
 		this.ensureSelectors();
 	}
 
 	public getKeyframeAnimationWithName(animationName: string): KeyframeAnimationInfo {
+		this.ensureSelectors();
 		if (!this._mergedCssKeyframes) {
 			return null;
 		}
@@ -1437,6 +1315,25 @@ export class StyleScope {
 		}
 
 		this._mergedCssKeyframes = toMergeKeyframes.length > 0 ? toMergeKeyframes : null;
+
+		const declarations = [...applicationCssLayers];
+		for (const source of applicationAdditionalStylesheets) {
+			if (!source.scopedTag || cssFiles.has(source.scopedTag)) {
+				declarations.push(...source.layers);
+			}
+		}
+		declarations.push(...this._localCssLayers);
+		this._conditionalCssLayers = declarations.some((declaration) => declaration.mediaQuery) ? declarations : undefined;
+		this._layerRanks = declarations.length && !this._conditionalCssLayers ? rankLayers(declarations) : undefined;
+	}
+
+	private getLayerRanks(): Map<LayerPath, number[]> | undefined {
+		if (!this._conditionalCssLayers) {
+			return this._layerRanks;
+		}
+
+		const matchedQueries: string[] = [];
+		return rankLayers(this._conditionalCssLayers, (query) => matchMediaQueryString(query, matchedQueries));
 	}
 
 	// HACK: This @profile decorator creates a circular dependency
@@ -1455,7 +1352,7 @@ export class StyleScope {
 		applicationSelectorScope?.collectCandidates(view, candidates);
 		this._localSelectorScope?.collectCandidates(view, candidates);
 
-		const match = matchSelectorCandidates<ViewBase>(view, candidates, applicationSelectorsHaveScopedTags ? this._cssFiles : undefined);
+		const match = matchSelectorCandidates<ViewBase>(view, candidates, applicationSelectorsHaveScopedTags ? this._cssFiles : undefined, this.getLayerRanks());
 
 		// Make sure to re-apply keyframes to matching selectors as a media query keyframe might be applicable at this point
 		this._applyKeyframesToSelectors(match.selectors);
@@ -1513,31 +1410,22 @@ export class StyleScope {
 			return null;
 		}
 
-		// Cache media query results to avoid validations of other identical queries
-		let validatedMediaQueries: string[];
-
-		// Iterate in reverse order as the last usable keyframe rule matters the most
+		const matchedQueries: string[] = [];
+		const ranks = this.getLayerRanks();
+		let winner: Keyframes = null;
 		for (let i = this._mergedCssKeyframes.length - 1; i >= 0; i--) {
 			const rule = this._mergedCssKeyframes[i];
-			if (rule.name !== animationName) {
+			if (rule.name !== animationName || (rule.mediaQueryString && !matchMediaQueryString(rule.mediaQueryString, matchedQueries))) {
 				continue;
 			}
-
-			if (!rule.mediaQueryString) {
+			if (!rule.layerPath) {
 				return rule;
 			}
-
-			if (!validatedMediaQueries) {
-				validatedMediaQueries = [];
-			}
-
-			const isMatchingAllQueries = matchMediaQueryString(rule.mediaQueryString, validatedMediaQueries);
-			if (isMatchingAllQueries) {
-				return rule;
+			if (!winner || compareLayerRanks(ranks?.get(rule.layerPath), ranks?.get(winner.layerPath)) > 0) {
+				winner = rule;
 			}
 		}
-
-		return null;
+		return winner;
 	}
 }
 

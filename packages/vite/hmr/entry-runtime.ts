@@ -23,25 +23,27 @@ type HttpPreloadResult = { ok: boolean; ms: number; url: string; err?: string };
 // keeps the cold-boot application path identical between HMR and the
 // no-HMR rolldown bundle (both use the rework AST).
 type TaggedCssAdd = (cssOrAst: any, tag: string) => unknown;
-type TaggedCssRemove = (tag: string) => unknown;
-type TaggedCssApi = { add?: TaggedCssAdd; remove?: TaggedCssRemove };
 
-// Must match the tag used by the boot virtual `app.css` emitter in
-// `helpers/main-entry.ts` so HMR's remove/add pair replaces the
-// boot-time selectors instead of stacking on top of them.
+// Use the boot stylesheet tag so live updates replace its rules.
 export const APP_CSS_TAG = 'app.css';
 
-function resolveTaggedCssApi(coreModule: any): TaggedCssApi {
+function resolveTaggedCssReplace(coreModule: any): TaggedCssAdd | undefined {
 	const candidates: any[] = [coreModule, coreModule?.default, globalThis];
 	for (const candidate of candidates) {
 		if (!candidate) continue;
+		const replace = candidate.replaceTaggedAdditionalCSS;
+		if (typeof replace === 'function') {
+			return replace.bind(candidate);
+		}
 		const add = candidate.addTaggedAdditionalCSS;
 		const remove = candidate.removeTaggedAdditionalCSS;
 		if (typeof add === 'function' && typeof remove === 'function') {
-			return { add: add.bind(candidate), remove: remove.bind(candidate) };
+			return (css, tag) => {
+				remove.call(candidate, tag);
+				add.call(candidate, css, tag);
+			};
 		}
 	}
-	return {};
 }
 
 function updateBootOverlay(stage: string, info?: any): void {
@@ -162,20 +164,16 @@ export function installHttpCoreCssSupport(coreModule: any, verbose?: boolean): H
 			}
 		};
 
-		// Replace selectors via remove + add tagged pair so deleted
-		// rules disappear (the additive `Application.addCss` cannot
-		// undo previously installed selectors).
-		const taggedCss = resolveTaggedCssApi(coreModule);
+		const replaceTaggedCss = resolveTaggedCssReplace(coreModule);
 		const applyCss: HmrCssApplier = (cssText: string, refreshRoot = true) => {
 			if (typeof cssText !== 'string' || !cssText.length) {
 				return;
 			}
 
 			let appliedTagged = false;
-			if (taggedCss.add && taggedCss.remove) {
+			if (replaceTaggedCss) {
 				try {
-					taggedCss.remove(APP_CSS_TAG);
-					taggedCss.add(cssText, APP_CSS_TAG);
+					replaceTaggedCss(cssText, APP_CSS_TAG);
 					appliedTagged = true;
 				} catch (taggedError: any) {
 					if (verbose) console.warn('[ns-entry] tagged CSS replace failed, falling back to addCss:', taggedError?.message || taggedError);
@@ -192,16 +190,14 @@ export function installHttpCoreCssSupport(coreModule: any, verbose?: boolean): H
 
 		g.__NS_HMR_APPLY_CSS__ = applyCss;
 
-		// Device CSS applier for `.css` modules and component styles. Per-tag
-		// remove+add keeps each source independently replaceable on hot-update.
+		// Module and component CSS use separate tags for live updates.
 		const registerCss = (tag: string, cssText: string) => {
 			if (typeof cssText !== 'string' || !cssText.length) {
 				return;
 			}
 			try {
-				if (taggedCss.add && taggedCss.remove) {
-					taggedCss.remove(tag);
-					taggedCss.add(cssText, tag);
+				if (replaceTaggedCss) {
+					replaceTaggedCss(cssText, tag);
 				} else if (Application.addCss) {
 					Application.addCss(cssText);
 				}
@@ -240,10 +236,9 @@ export function installHttpCoreCssSupport(coreModule: any, verbose?: boolean): H
 			const appCssText = g.__NS_HMR_APP_CSS__;
 			let cssApplied = false;
 
-			if (appCssAst && typeof appCssAst === 'object' && taggedCss.add && taggedCss.remove) {
+			if (appCssAst && typeof appCssAst === 'object' && replaceTaggedCss) {
 				try {
-					taggedCss.remove(APP_CSS_TAG);
-					taggedCss.add(appCssAst, APP_CSS_TAG);
+					replaceTaggedCss(appCssAst, APP_CSS_TAG);
 					cssApplied = true;
 					if (verbose) console.info('[ns-entry] app.css applied in HTTP core realm via AST');
 				} catch (astError: any) {

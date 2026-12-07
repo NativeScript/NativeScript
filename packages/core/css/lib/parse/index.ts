@@ -392,15 +392,9 @@ export function parse(css, options) {
 		});
 	}
 
-	/**
-	 * Parse layer — block form `@layer name { rules }` (anonymous when the name
-	 * is empty) and statement form `@layer a, b;` (declares order only).
-	 */
-
 	function atlayer() {
 		var pos = position();
-		var m = match(/^@layer\s*([^{;]*)/);
-
+		var m = match(/^@layer(?![-_\w\\\u0080-\uFFFF])((?:\/\*[\s\S]*?\*\/|\\[\s\S]|[^\/\\{;]|\/(?!\*))*)/i);
 		if (!m) return;
 
 		var name = trim(m[1]);
