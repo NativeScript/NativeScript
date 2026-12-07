@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { build, createServer, preprocessCSS, resolveConfig, type UserConfig } from 'vite';
+import { build, createServer, preprocessCSS, resolveConfig, type Plugin, type UserConfig } from 'vite';
 
 vi.mock('../helpers/cli-flags.js', () => ({
 	getCliFlags: vi.fn(() => ({ ios: true })),
@@ -36,6 +36,12 @@ async function loadBaseConfig(mode: string): Promise<UserConfig> {
 	return baseConfig({ mode, flavor: 'typescript' });
 }
 
+function postcssPlugin(config: UserConfig): Plugin {
+	const plugin = (config.plugins as any[]).flat().find((candidate) => candidate?.name === 'ns-postcss-config');
+	expect(plugin, 'base config must set up the PostCSS config').toBeDefined();
+	return plugin;
+}
+
 afterAll(() => {
 	vi.restoreAllMocks();
 	fs.rmSync(root, { recursive: true, force: true });
@@ -47,7 +53,6 @@ describe('CSS url() in served stylesheets', () => {
 
 	beforeAll(async () => {
 		const config = await loadBaseConfig('development');
-		expect(typeof config.css?.postcss, 'postcss-import must resolve for the PostCSS config to be ours').toBe('object');
 		server = await createServer({
 			root,
 			mode: 'development',
@@ -57,7 +62,7 @@ describe('CSS url() in served stylesheets', () => {
 			cacheDir: path.join(root, 'node_modules/.vite-css-urls'),
 			optimizeDeps: { noDiscovery: true, include: [] },
 			resolve: config.resolve,
-			css: config.css,
+			plugins: [postcssPlugin(config)],
 			server: { middlewareMode: true, ws: false, watch: null },
 		});
 	});
@@ -100,7 +105,7 @@ describe('CSS url() in release builds', () => {
 			configFile: false,
 			logLevel: 'silent',
 			resolve: config.resolve,
-			css: config.css,
+			plugins: [postcssPlugin(config)],
 			experimental: config.experimental,
 			build: { ...config.build, write: false, sourcemap: false, rolldownOptions: { ...config.build!.rolldownOptions, input: path.join(root, 'src/main.ts') } },
 		});
@@ -117,7 +122,7 @@ describe('CSS url() in release builds', () => {
 
 	it('leaves preprocessCSS output byte-identical', async () => {
 		const config = await loadBaseConfig('production');
-		const resolved = await resolveConfig({ root, configFile: false, logLevel: 'silent', resolve: config.resolve, css: config.css }, 'build', 'production');
+		const resolved = await resolveConfig({ root, configFile: false, logLevel: 'silent', resolve: config.resolve, plugins: [postcssPlugin(config)] }, 'build', 'production');
 		const source = ['.quoted { background-image: url(\'~/assets/small.png\'), url("./img/rel.png"); }', '.commented { background: /* keep */ url(~/assets/small.png) /* me */ no-repeat; }', '.set { background-image: image-set("~/assets/small.png" 1x, url(~/assets/big.png) 2x); }', '.plain { color: red; }', ''].join('\n');
 		const result = await preprocessCSS(source, path.join(root, 'src/app.css'), resolved);
 		expect(result.code).toBe(source);

@@ -40,7 +40,6 @@ describe('release output names and URLs', () => {
 			configFile: false,
 			logLevel: 'silent',
 			resolve: config.resolve,
-			css: config.css,
 			worker: config.worker,
 			experimental: config.experimental,
 			plugins: (config.plugins as any[]).flat(Infinity).filter((plugin) => ['main-entry', 'nativescript-dynamic-import-fix'].includes(plugin?.name)),

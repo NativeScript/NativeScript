@@ -53,8 +53,7 @@ describe('nativescript-theme-core generic stylesheets', () => {
 			configFile: false,
 			logLevel: 'silent',
 			resolve: config.resolve,
-			css: config.css,
-			plugins: (config.plugins as any[]).flat(Infinity).filter((plugin) => plugin?.name === 'ns-css-platform' || plugin?.buildStart),
+			plugins: (config.plugins as any[]).flat(Infinity).filter((plugin) => ['ns-css-platform', 'ns-postcss-config'].includes(plugin?.name) || plugin?.buildStart),
 			build: { write: false, minify: false, rolldownOptions: { input: path.join(appRoot, 'src/main.js') } },
 		});
 		return (Array.isArray(result) ? result[0] : result).output

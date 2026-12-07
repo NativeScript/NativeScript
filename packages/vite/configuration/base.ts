@@ -29,7 +29,7 @@ import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
 import { createNativeClassTransformerPlugin } from '../helpers/nativeclass-transformer-plugin.js';
 import { getThemeCoreGenericAliases } from '../helpers/theme-core-plugins.js';
-import { createPostCssConfig } from '../helpers/postcss-platform-config.js';
+import { postcssConfigPlugin } from '../helpers/postcss-platform-config.js';
 import { getProjectAppPath, getProjectAppRelativePath } from '../helpers/utils.js';
 import { appComponentsPlugin } from '../helpers/app-components.js';
 import { normalizeModuleId } from '../helpers/normalize-id.js';
@@ -270,6 +270,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// Apply any dependency-provided `nativescript.vite.mjs` configs.
 			...externalConfigsPlugin(),
 			createPlatformCssPlugin(platform),
+			postcssConfigPlugin({ platform, postcssImport }),
 			...createNativeClassTransformerPlugin(),
 			// HMR plugins (source streaming replaces prior exploded source plugin when enabled)
 			...(hmrActive ? [...getHMRPlugins({ platform, flavor, verbose, devOutput })] : []),
@@ -312,12 +313,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// NativeScript CLI integration
 			...(hmrActive ? [] : [cliPlugin({ distOutputFolder, isDevMode, verbose })]),
 		],
-		css: {
-			postcss: createPostCssConfig({
-				platform,
-				postcssImport,
-			}),
-		},
 		// The dev server serves ES modules to the device, never HTML. Vite's
 		// default 'spa' app type answers unknown paths with index.html when one
 		// exists, and the runtime's module loader now rejects any non-JavaScript
