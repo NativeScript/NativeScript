@@ -198,8 +198,7 @@ function realpathOrSelf(dir: string): string {
  * the resolver yields symlinked ids under `--preserve-symlinks` and real paths
  * otherwise. Vite reads the list on every check, so entries added after
  * config resolution count. Files the device requests directly (import-map
- * targets, the core URLs of Android app components) are checked against it
- * before any import analysis marks them safe.
+ * targets) are checked against it before any import analysis marks them safe.
  */
 export function allowServedDirs(config: { server: { fs: { allow: string[] } } }, dirs: Iterable<string>): void {
 	const allow = config.server.fs.allow;
@@ -269,14 +268,7 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		configureServer(server) {
 			devServer = server;
-			// The core directory comes from the client resolver, which may only
-			// run once the server has started; the first device request waits for it.
-			let coreAllowed: Promise<void> | undefined;
-			const allowCore = () =>
-				(coreAllowed ??= resolveCoreEntryFile(server)
-					.then((file) => allowServedDirs(server.config, [corePackageDir(file)]))
-					.catch((error) => server.config.logger.warn(`[ns-hmr] @nativescript/core is not in server.fs.allow: ${error?.message ?? error}`)));
-			useFirst(server.middlewares, createDeviceRequestMiddleware(server, allowCore));
+			useFirst(server.middlewares, createDeviceRequestMiddleware(server));
 			server.middlewares.use(async (req, res, next) => {
 				try {
 					const url = new URL(req.url || '', 'http://localhost');

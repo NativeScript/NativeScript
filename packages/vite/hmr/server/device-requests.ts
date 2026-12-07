@@ -10,17 +10,13 @@ export const NS_DEV_ROUTE_PREFIX = '/__ns_dev__/';
  * JavaScript response's runtime builtins are restored (`device-imports.ts`),
  * and a module response is recorded as served.
  */
-export function createDeviceRequestMiddleware(server: Pick<ViteDevServer, 'config' | 'environments'>, beforeNext?: () => Promise<void>): Connect.NextHandleFunction {
+export function createDeviceRequestMiddleware(server: Pick<ViteDevServer, 'config' | 'environments'>): Connect.NextHandleFunction {
 	return (req, res, next) => {
 		// Per-session answers (the session carries the WebSocket token); the device caches HTTP responses across launches.
 		if (req.url?.startsWith(NS_DEV_ROUTE_PREFIX)) res.setHeader('Cache-Control', 'no-store');
 		else recordServedModuleOnFinish(server, req, res);
 		rewriteDeviceImportsInResponse(req, res, (url) => !!server.environments.client?.depsOptimizer?.isOptimizedDepUrl(url));
-		if (!beforeNext) return next();
-		beforeNext().then(
-			() => next(),
-			() => next(),
-		);
+		next();
 	};
 }
 
