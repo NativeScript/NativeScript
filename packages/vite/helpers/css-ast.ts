@@ -24,19 +24,26 @@ export function joinEscapedSelectorCommas(selectors: string[]): string[] {
 	return joined;
 }
 
-function repairRules(rules: any[] | undefined): void {
+function repairRules(rules: any[] | undefined, layers: Map<string, { name: string; block: boolean }>): void {
 	if (!Array.isArray(rules)) return;
 	for (const rule of rules) {
 		if (Array.isArray(rule?.selectors)) {
 			rule.selectors = joinEscapedSelectorCommas(rule.selectors);
 		}
-		// @media, @supports, @document, @host, ... nest their rules.
-		repairRules(rule?.rules);
+		const layer = rule?.type === 'media' && layers.get(rule.media);
+		if (layer) {
+			rule.type = 'layer';
+			rule.layer = layer.name;
+			delete rule.media;
+			if (!layer.block) {
+				delete rule.rules;
+			}
+		}
+		repairRules(rule?.rules, layers);
 	}
 }
 
 const PARSEABLE_AT_RULE = /^(?:(?:-[\w]+-)?(?:keyframes|document)|media|custom-media|supports|import|charset|namespace|page|host|font-face)$/i;
-const LEADING_AT_RULE = /^(?:charset|import|namespace|layer)$/i;
 
 interface CssItem {
 	start: number;
@@ -105,7 +112,7 @@ function cssItemAtRule(css: string, item: CssItem): { name: string; prelude: str
 	return match ? { name: match[1].toLowerCase(), prelude: prelude.slice(match[0].length).replace(/;$/, '').trim() } : null;
 }
 
-export function normalizeCssAtRules(css: string): string {
+export function normalizeCssAtRules(css: string, encodeLayer?: (name: string, block: boolean) => string): string {
 	let foreign = false;
 	for (const match of css.matchAll(/@([-\w]+)/g)) {
 		if (!PARSEABLE_AT_RULE.test(match[1])) {
@@ -116,65 +123,80 @@ export function normalizeCssAtRules(css: string): string {
 	if (!foreign) return css;
 
 	const { items } = splitCssItems(css, 0, false);
-
-	const layerOrder: (string | symbol)[] = [];
-	const layers = new Map<string | symbol, string[]>();
-	const blockLayer = new Map<CssItem, string | symbol>();
-	const declareLayer = (name: string | symbol) => {
-		if (!layers.has(name)) {
-			layerOrder.push(name);
-			layers.set(name, []);
-		}
-	};
-	for (const item of items) {
-		const atRule = cssItemAtRule(css, item);
-		if (atRule?.name !== 'layer') continue;
-		const names = atRule.prelude
-			.split(',')
-			.map((name) => name.trim())
-			.filter(Boolean);
-		if (item.children) {
-			const name = names[0] ?? Symbol('anonymous layer');
-			blockLayer.set(item, name);
-			declareLayer(name);
-		} else {
-			names.forEach(declareLayer);
+	const blocks = new Map<CssItem, string | symbol>();
+	const legacyLayers = new Map<string | symbol, string[]>();
+	if (!encodeLayer) {
+		// Older core versions need flattened rules in layer order.
+		for (const item of items) {
+			const atRule = cssItemAtRule(css, item);
+			if (atRule?.name !== 'layer') continue;
+			const names = atRule.prelude
+				.split(',')
+				.map((name) => name.trim())
+				.filter(Boolean);
+			if (item.children) {
+				const key = names[0] ?? Symbol();
+				blocks.set(item, key);
+				if (!legacyLayers.has(key)) legacyLayers.set(key, []);
+			} else {
+				for (const name of names) {
+					if (!legacyLayers.has(name)) legacyLayers.set(name, []);
+				}
+			}
 		}
 	}
 
-	const write = (items: CssItem[], topLevel: boolean): string => {
+	const write = (items: CssItem[], topLevel = false): string => {
 		let out = '';
 		for (const item of items) {
 			const atRule = cssItemAtRule(css, item);
-			if (atRule && !PARSEABLE_AT_RULE.test(atRule.name)) {
-				if (atRule.name !== 'layer' || !item.children) continue;
-				const content = write(item.children, false);
-				if (!topLevel) {
-					out += content;
-					continue;
+			if (atRule?.name === 'layer') {
+				if (encodeLayer) {
+					const marker = encodeLayer(atRule.prelude, !!item.children);
+					out += `@media ${marker} {${item.children ? write(item.children) : ''}}\n`;
+				} else if (item.children) {
+					const contents = write(item.children);
+					if (topLevel) {
+						legacyLayers.get(blocks.get(item)!)!.push(contents);
+					} else {
+						out += contents;
+					}
 				}
-				layers.get(blockLayer.get(item)!)!.push(content);
-				continue;
+			} else if (!atRule || PARSEABLE_AT_RULE.test(atRule.name)) {
+				out += item.children ? css.slice(item.start, item.open! + 1) + write(item.children) + css.slice(item.close!, item.end) : css.slice(item.start, item.end);
 			}
-			out += item.children ? css.slice(item.start, item.open! + 1) + write(item.children, false) + css.slice(item.close!, item.end) : css.slice(item.start, item.end);
 		}
 		return out;
 	};
 
+	if (encodeLayer || !legacyLayers.size) {
+		return write(items, true);
+	}
 	let head = 0;
-	while (head < items.length && !items[head].children && LEADING_AT_RULE.test(cssItemAtRule(css, items[head])?.name ?? '')) {
+	while (head < items.length && !items[head].children && /^(?:charset|import|namespace|layer)$/i.test(cssItemAtRule(css, items[head])?.name ?? '')) {
 		head++;
 	}
 	const leading = write(items.slice(0, head), true);
 	const rest = write(items.slice(head), true);
-	const layered = layerOrder.flatMap((name) => layers.get(name)!);
-	if (!layered.length) return leading + rest;
-	return leading + '\n' + layered.join('\n') + '\n' + rest;
+	const layered = [...legacyLayers.values()].flat();
+	return layered.length ? leading + '\n' + layered.join('\n') + '\n' + rest : leading + rest;
 }
 
-/** `css`'s parse, with selector lists repaired (see joinEscapedSelectorCommas). */
-export function parseCssAst(code: string, options?: { silent?: boolean; source?: string }): any {
-	const ast: any = parse(normalizeCssAtRules(code), options);
-	repairRules(ast?.stylesheet?.rules);
+/** Parse a stylesheet into the AST consumed by NativeScript core. */
+export function parseCssAst(code: string, options?: { silent?: boolean; source?: string; preserveLayers?: boolean }): any {
+	const layers = new Map<string, { name: string; block: boolean }>();
+	let markerPrefix = '__ns_layer_';
+	while (code.includes(markerPrefix)) {
+		markerPrefix += '_';
+	}
+	// Use media blocks to carry layers through the legacy parser.
+	const encodeLayer = (name: string, block: boolean) => {
+		const marker = markerPrefix + layers.size;
+		layers.set(marker, { name, block });
+		return marker;
+	};
+	const normalized = normalizeCssAtRules(code, options?.preserveLayers === false ? undefined : encodeLayer);
+	const ast: any = parse(normalized, options);
+	repairRules(ast?.stylesheet?.rules, layers);
 	return ast;
 }

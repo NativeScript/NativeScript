@@ -1,3 +1,4 @@
+import { compareLayerRanks, type LayerPath } from '../../css/cascade-layer';
 import { parse as convertToCSSWhatSelector, Selector as CSSWhatSelector, DataType as CSSWhatDataType } from 'css-what';
 import '../../globals';
 import { _expandCssShorthand, _getCssShorthandsVersion, _isCssShorthand, _pendingCssShorthandSubstitution, isCssVariable } from '../core/properties';
@@ -918,6 +919,7 @@ export class RuleSet {
 	public mediaQueryString: string | string[];
 	public tag?: string | number;
 	public scopedTag?: string;
+	public layerPath?: LayerPath;
 
 	private shorthandsVersion = _getCssShorthandsVersion();
 
@@ -1397,7 +1399,6 @@ export class StyleSheetSelectorScope<T extends Node> extends SelectorScope<T> {
 	}
 }
 
-/** Cascade order: specificity, then source order - (tier, position) across stylesheets. */
 function compareSelectors(a: SelectorCore, b: SelectorCore): number {
 	return a.specificity - b.specificity || a.tier - b.tier || a.pos - b.pos;
 }
@@ -1407,7 +1408,7 @@ function compareSelectors(a: SelectorCore, b: SelectorCore): number {
  * `scopedTags` filters out rules registered on behalf of a stylesheet this scope
  * never loaded; pass it only when such rules exist - it costs a lookup per candidate.
  */
-export function matchSelectorCandidates<T extends Node>(node: T, candidates: SelectorCore[], scopedTags?: Set<string>): SelectorsMatch<T> {
+export function matchSelectorCandidates<T extends Node>(node: T, candidates: SelectorCore[], scopedTags?: Set<string>, layerRanks?: ReadonlyMap<LayerPath, number[]>): SelectorsMatch<T> {
 	const selectorsMatch = new SelectorsMatch<T>();
 
 	let matched = 0;
@@ -1427,7 +1428,7 @@ export function matchSelectorCandidates<T extends Node>(node: T, candidates: Sel
 	}
 	candidates.length = matched;
 
-	selectorsMatch.selectors = candidates.sort(compareSelectors);
+	selectorsMatch.selectors = candidates.sort(layerRanks ? (a, b) => compareLayerRanks(layerRanks.get(a.ruleset?.layerPath), layerRanks.get(b.ruleset?.layerPath)) || compareSelectors(a, b) : compareSelectors);
 
 	return selectorsMatch;
 }

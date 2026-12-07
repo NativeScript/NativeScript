@@ -10,6 +10,7 @@ describe('installHttpCoreCssSupport', () => {
 		delete getGlobalScope().__NS_HMR_HTTP_APP_CSS_APPLIED__;
 		delete getGlobalScope().addTaggedAdditionalCSS;
 		delete getGlobalScope().removeTaggedAdditionalCSS;
+		delete getGlobalScope().replaceTaggedAdditionalCSS;
 	});
 
 	afterEach(() => {
@@ -30,6 +31,25 @@ describe('installHttpCoreCssSupport', () => {
 		expect(removeTaggedAdditionalCSS).toHaveBeenCalledWith(APP_CSS_TAG);
 		expect(addTaggedAdditionalCSS).toHaveBeenCalledWith('.foo { color: blue; }', APP_CSS_TAG);
 		expect(addCss).not.toHaveBeenCalled();
+	});
+
+	it('preserves the stylesheet position when replacing startup CSS with live CSS', () => {
+		const replaceTaggedAdditionalCSS = vi.fn();
+		const addTaggedAdditionalCSS = vi.fn();
+		const removeTaggedAdditionalCSS = vi.fn();
+		const Application = { addCss: vi.fn(), getRootView: vi.fn(() => null) };
+		const ast = { type: 'stylesheet', stylesheet: { rules: [{ type: 'layer', layer: 'base, theme' }] } };
+		getGlobalScope().__NS_HMR_APP_CSS_AST__ = ast;
+
+		const applier = installHttpCoreCssSupport({ Application, addTaggedAdditionalCSS, removeTaggedAdditionalCSS, replaceTaggedAdditionalCSS });
+		applier!('@layer theme, base;');
+
+		expect(replaceTaggedAdditionalCSS.mock.calls).toEqual([
+			[ast, APP_CSS_TAG],
+			['@layer theme, base;', APP_CSS_TAG],
+		]);
+		expect(removeTaggedAdditionalCSS).not.toHaveBeenCalled();
+		expect(addTaggedAdditionalCSS).not.toHaveBeenCalled();
 	});
 
 	it('falls back to additive Application.addCss when the tagged API throws', () => {

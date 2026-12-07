@@ -74,7 +74,7 @@ export type { AccessibilityDecrementEventData, AccessibilityIncrementEventData }
 export { SplitView } from './split-view';
 export type { SplitStyle, SplitRole, SplitDisplayMode, SplitBehavior } from './split-view';
 
-export { addTaggedAdditionalCSS, removeTaggedAdditionalCSS, resolveFileNameFromUrl } from './styling/style-scope';
+export { addTaggedAdditionalCSS, removeTaggedAdditionalCSS, replaceTaggedAdditionalCSS, resolveFileNameFromUrl } from './styling/style-scope';
 export { Background } from './styling/background';
 export type { CacheMode } from './styling/background';
 export { parseCSSShadow } from './styling/css-shadow';
