@@ -1,7 +1,7 @@
 import { getNativeScriptGlobals } from '../../globals/global-utils';
 import { ViewBase } from '../core/view-base';
 import { View } from '../core/view';
-import { _evaluateCssVariableExpression, _evaluateCssExpressions as evaluateCssExpressions, _isCssPendingSubstitution, _isCssValueStillApplied, _reevaluateLocalCssExpressions, _setLocalCssShorthandValue, _substituteCssShorthand, _SubstitutedCssShorthand, CssPendingSubstitution, isCssVariable, isCssVariableExpression, isCssCalcExpression } from '../core/properties';
+import { _evaluateCssVariableExpression, _evaluateCssExpressions as evaluateCssExpressions, _expandPendingCssShorthand, _isCssPendingSubstitution, _isCssValueStillApplied, _reevaluateLocalCssExpressions, _setLocalCssShorthandValue, _substituteCssShorthand, _SubstitutedCssShorthand, CssPendingSubstitution, isCssVariable, isCssVariableExpression, isCssCalcExpression } from '../core/properties';
 import { unsetValue } from '../core/properties/property-shared';
 import * as ReworkCSS from '../../css';
 
@@ -1064,7 +1064,7 @@ export class CssState {
 
 			let resolved = resolvedShorthands.get(pending);
 			if (!resolved) {
-				resolved = _substituteCssShorthand(view, pending).values;
+				resolved = _expandPendingCssShorthand(view, pending);
 				resolvedShorthands.set(pending, resolved);
 			}
 
@@ -1506,7 +1506,7 @@ function resolveFilePathFromImport(importSource: string, fileName: string): stri
 	return importSourceParts.join(path.separator);
 }
 
-// Holds longhand names, as declarations are expanded while parsing.
+// Names the inline style applied: longhands, view properties, unexpanded shorthands.
 const inlineStyleProperties = new WeakMap<ViewBase, Set<string>>();
 
 function setInlineValue(view: ViewBase, property: string, value: unknown): void {
@@ -1557,11 +1557,6 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 			}
 		});
 	}
-	if (declared) {
-		inlineStyleProperties.set(view, declared);
-	} else if (previous) {
-		inlineStyleProperties.delete(view);
-	}
 
 	// Pending-substitution longhands share one placeholder - resolve it once.
 	let resolvedShorthands: Map<CssPendingSubstitution, _SubstitutedCssShorthand>;
@@ -1606,14 +1601,21 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 
 	// A property whose every declaration was invalid counts as not declared.
 	declared?.forEach((property) => {
-		if (!applied?.has(property)) {
-			declared.delete(property);
-			if (previous?.has(property)) {
-				unsetInlineValue(view, property);
-			}
+		if (!applied?.has(property) && previous?.has(property)) {
+			unsetInlineValue(view, property);
 		}
 	});
-	if (declared?.size === 0) {
+
+	// A change handler may have reassigned the inline style; track both.
+	const current = inlineStyleProperties.get(view);
+	let tracked = applied;
+	if (current !== previous && current) {
+		tracked = new Set(current);
+		applied?.forEach((property) => tracked.add(property));
+	}
+	if (tracked) {
+		inlineStyleProperties.set(view, tracked);
+	} else {
 		inlineStyleProperties.delete(view);
 	}
 
