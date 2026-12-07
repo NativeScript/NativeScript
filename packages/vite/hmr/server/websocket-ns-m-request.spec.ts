@@ -166,6 +166,35 @@ describe('resolveNsMTransformedModule', () => {
 		expect(resolved.resolvedCandidate).toBe(expectedFsId);
 		expect(transformedCalls).toContain(expectedFsId);
 	});
+	it('resolves extensionless shared workspace modules outside the app root (#11570)', async () => {
+		const wsRoot = realpathSync(mkdtempSync(join(tmpdir(), 'ns-hmr-ns-m-shared-ext-')));
+		fixtureRoot = wsRoot;
+		const appRoot = join(wsRoot, 'native');
+		mkdirSync(join(appRoot, 'src'), { recursive: true });
+		mkdirSync(join(wsRoot, 'shared/src'), { recursive: true });
+		writeFileSync(join(wsRoot, 'shared/src/screen.tsx'), 'export default "baseline";\n');
+		const expectedFsId = `/@fs${join(wsRoot, 'shared/src/screen.tsx').replace(/\\/g, '/')}`;
+
+		const resolveFor = async (requestUrl: string) => {
+			const result = createNsMRequestContext(requestUrl, appRoot, '/src/', wsRoot);
+			expect(result.kind).toBe('context');
+			if (result.kind !== 'context') return null;
+			return resolveNsMTransformedModule({
+				context: result.value,
+				// Vite only serves files outside its root through their /@fs id.
+				transformRequest: async (url) => (url === expectedFsId ? ({ code: 'export default "baseline";\n' } as never) : null),
+				resolveId: async () => null,
+				loadVirtualId: async () => null,
+			});
+		};
+
+		const withExt = await resolveFor('/ns/m/shared/src/screen.tsx');
+		const extensionless = await resolveFor('/ns/m/shared/src/screen');
+
+		expect(withExt?.resolvedCandidate).toBe(expectedFsId);
+		expect(extensionless?.resolvedCandidate).toBe(expectedFsId);
+		expect(extensionless?.transformed?.code).toBe(withExt?.transformed?.code);
+	});
 });
 
 describe('resolveFsAnchoredSpec', () => {
