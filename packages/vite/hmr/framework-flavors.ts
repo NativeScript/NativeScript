@@ -12,7 +12,7 @@ export interface FrameworkFlavorDefinition {
 	 * `baseConfig({ flavor })`. Must not collide with a built-in name.
 	 */
 	flavor: string;
-	/** Device loader configuration for this flavor (import-map entries, query identity). */
+	/** Device loader configuration for this flavor (import-map entries). */
 	server?: FrameworkServerStrategy;
 }
 

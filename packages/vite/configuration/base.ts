@@ -373,8 +373,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// serve. Setting `fs.allow` replaces Vite's default, so that
 					// default stays first. `mergeConfig` concatenates arrays, so
 					// apps that pass their own `server.fs.allow` keep their
-					// entries on top of this baseline. The HMR plugins add the
-					// `@nativescript/core` and `@nativescript/vite` directories.
+					// entries on top of this baseline. The HMR plugin adds the
+					// `@nativescript/vite` directory.
 					...(() => {
 						const allow = getDevServerFsAllow(projectRoot);
 						return allow.length ? { fs: { allow: [searchForWorkspaceRoot(projectRoot), ...allow] } } : {};
