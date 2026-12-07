@@ -144,7 +144,7 @@ describe('registerDevBootRoutes', () => {
 		expect(request.mock.calls).toEqual([['young']]);
 	});
 
-	it('answers the action routes as a module, always with HTTP 200, when asked with module=1', async () => {
+	it('answers the action routes as JSON with their HTTP status, whatever else the query holds', async () => {
 		const request = vi.fn();
 		const { server, handlers } = fakeServer(idleEnv());
 		registerDevBootRoutes(server, { bootGraphUrls: () => [], request, cliLaunchesApp: () => true, now: () => 10_000 });
@@ -155,11 +155,10 @@ describe('registerDevBootRoutes', () => {
 				void handlers[0]({ url }, res, () => {});
 			});
 
-		const rejected = await answer(`${NS_DEV_RESTART_PATH}?module=1&reason=x`);
-		expect(rejected).toEqual({ status: 200, type: 'text/javascript', body: 'export default {"ok":false,"reason":"missing or wrong token","status":403};\n' });
-		expect((await answer(`${NS_DEV_RESTART_PATH}?${T}&module=1&age=20000`)).body).toContain('"status":409');
-		expect((await answer(`${NS_DEV_RESTART_PATH}?${T}&module=1&age=0&reason=back`)).body).toBe('export default {"ok":true,"status":200};\n');
-		expect((await answer(`${NS_DEV_BOOT_FAILED_PATH}?${T}&module=1&reason=boom`)).body).toBe('export default {"status":200};\n');
+		expect(await answer(`${NS_DEV_RESTART_PATH}?module=1&reason=x`)).toEqual({ status: 403, type: 'application/json', body: '{"ok":false,"reason":"missing or wrong token"}' });
+		expect(await answer(`${NS_DEV_RESTART_PATH}?${T}&module=1&age=20000`)).toEqual({ status: 409, type: 'application/json', body: '{"ok":false,"reason":"the NativeScript CLI launches the app"}' });
+		expect(await answer(`${NS_DEV_RESTART_PATH}?${T}&module=1&age=0&reason=back`)).toEqual({ status: 200, type: 'application/json', body: '{"ok":true}' });
+		expect(await answer(`${NS_DEV_BOOT_FAILED_PATH}?${T}&module=1&reason=boom`)).toEqual({ status: 200, type: 'application/json', body: '{}' });
 		expect(request.mock.calls).toEqual([['back']]);
 	});
 

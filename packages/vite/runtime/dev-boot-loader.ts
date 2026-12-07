@@ -49,7 +49,7 @@ export const BOOT_FAILED_PATH = '/__ns_dev__/boot-failed';
 
 const g: any = globalThis;
 
-type FallbackPlatform = 'ios' | 'android';
+export type FallbackPlatform = 'ios' | 'android';
 
 function fallbackPlatform(): FallbackPlatform | null {
 	if (typeof g.UIApplicationMain === 'function' && typeof g.UIResponder === 'function') return 'ios';
@@ -106,7 +106,7 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 	if (fallbackPlatform() === 'android') {
 		const unreachable = probeAndroidDevServer(server.origin, ANDROID_PROBE_TIMEOUT_MS);
 		if (unreachable) {
-			showDevServerUnreachable(server, unreachable, startedAt, 'android', importModule);
+			showDevServerUnreachable(server, unreachable, startedAt, 'android');
 			return;
 		}
 	}
@@ -118,7 +118,7 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 	} catch (error) {
 		const platform = fallbackPlatform();
 		if (!platform) throw error;
-		showDevServerUnreachable(server, describe(error), startedAt, platform, importModule);
+		showDevServerUnreachable(server, describe(error), startedAt, platform);
 		return;
 	}
 	let failure: DevBootFailure | undefined;
@@ -132,7 +132,7 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 	if (!failure) return;
 	const platform = fallbackPlatform();
 	if (!platform) throw new Error(failure.message);
-	showBootFailure(server, failure, platform, importModule);
+	showBootFailure(server, failure, platform);
 }
 
 /**
@@ -177,21 +177,20 @@ function showDevServerFileMissing(failure: DevBootFailure, platform: FallbackPla
 	showFallback(platform, { title: 'Waiting for ns run', text });
 }
 
-function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform, importModule: ImportModule): void {
+function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform): void {
 	console.error(`[ns-entry] the dev server at ${server.origin} is unreachable: ${failure.message}`);
 	const text = `The app can't reach the dev server at ${server.origin} (${failure.message}).\n\nStart it with \`ns run\`, or check that this device is on the same network. The app restarts once the server answers.`;
 	showFallback(platform, { title: 'Dev server unreachable', text, alert: true });
 	// The fallback owns the app's launch now, so the app can't boot in this
 	// process: the dev server restarts it. It compares `age` with its own uptime.
 	const reconnect = () => {
-		// Polling an unroutable host through the module loader would pile up
-		// fetches that each wait out the runtime's timeout.
+		// The probe gives up on an unroutable host sooner than a request.
 		if (platform === 'android' && probeAndroidDevServer(server.origin, ANDROID_RECONNECT_PROBE_TIMEOUT_MS)) {
 			setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 			return;
 		}
 		const query = `reason=${encodeURIComponent('the dev server is reachable again')}&age=${Date.now() - startedAt}&token=${encodeURIComponent(server.token)}`;
-		requestRoute(platform, importModule, `${server.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
+		requestRoute(platform, `${server.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
 			if (!ok) setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 			else console.info('[ns-entry] the dev server is reachable again; it restarts the app');
 		});
@@ -199,62 +198,99 @@ function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure
 	setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 }
 
-function showBootFailure(server: DevServerFile, failure: DevBootFailure, platform: FallbackPlatform, importModule: ImportModule): void {
+function showBootFailure(server: DevServerFile, failure: DevBootFailure, platform: FallbackPlatform): void {
 	const details = failure.stack && failure.stack.indexOf(failure.message) === -1 ? `${failure.message}\n\n${failure.stack}` : failure.stack || failure.message;
 	const screen = showFallback(platform, { title: 'The app failed to boot', text: `${details}\n\nFix the error and save: the app restarts.` });
-	requestRoute(platform, importModule, `${server.origin}${BOOT_FAILED_PATH}?reason=${encodeURIComponent(failure.message)}&token=${encodeURIComponent(server.token)}`, 5, (ok, answer) => {
+	requestRoute(platform, `${server.origin}${BOOT_FAILED_PATH}?reason=${encodeURIComponent(failure.message)}&token=${encodeURIComponent(server.token)}`, 5, (ok, answer) => {
 		const serverError = ok && answer ? answer.serverError : undefined;
 		if (typeof serverError === 'string' && serverError) screen.setText(`${serverError}\n\n${details}\n\nFix the error and save: the app restarts.`);
 	});
 }
 
-let routeRequests = 0;
-
-/**
- * GETs one of the dev server's action routes. Android has no HTTP client that
- * answers on the main thread without core, so the runtime's module loader
- * makes the request there: the route answers as a module, and a fresh query
- * keeps each answer out of the module registry.
- */
-function requestRoute(platform: FallbackPlatform, importModule: ImportModule, url: string, timeoutSeconds: number, done: (ok: boolean, answer?: any) => void): void {
-	if (platform === 'ios') {
-		httpGet(url, timeoutSeconds, (ok, body) => {
-			let answer: any;
-			try {
-				answer = body ? JSON.parse(body) : undefined;
-			} catch {}
-			done(ok, answer);
-		});
-		return;
-	}
-	withTimeout(importModule(`${url}&module=1&n=${++routeRequests}`), timeoutSeconds * 1000, 'no answer').then(
-		(module) => {
-			const answer = module && module.default;
-			done(!!answer && answer.status >= 200 && answer.status < 300, answer);
-		},
-		() => done(false),
-	);
+/** GETs one of the dev server's action routes, which answer JSON. */
+function requestRoute(platform: FallbackPlatform, url: string, timeoutSeconds: number, done: (ok: boolean, answer?: any) => void): void {
+	httpGet(platform, url, timeoutSeconds, (ok, body) => {
+		let answer: any;
+		try {
+			answer = body ? JSON.parse(body) : undefined;
+		} catch {}
+		done(ok, answer);
+	});
 }
 
-function httpGet(url: string, timeoutSeconds: number, done: (ok: boolean, body?: string) => void): void {
+/**
+ * GETs `url` through the platform's own HTTP client, which core's JS isn't
+ * needed for. Calls `done` once, on the main thread; `ok` is a 2xx answer.
+ * @param timeoutSeconds Bounds the connection and each read.
+ */
+export function httpGet(platform: FallbackPlatform, url: string, timeoutSeconds: number, done: (ok: boolean, body?: string) => void): void {
+	let settled = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const settle = (ok: boolean, body?: string) => {
+		if (settled) return;
+		settled = true;
+		if (timer !== undefined) clearTimeout(timer);
+		done(ok, body);
+	};
 	try {
-		const config = g.NSURLSessionConfiguration.ephemeralSessionConfiguration;
-		config.timeoutIntervalForRequest = timeoutSeconds;
-		const session = g.NSURLSession.sessionWithConfigurationDelegateDelegateQueue(config, null, g.NSOperationQueue.mainQueue);
-		session
-			.dataTaskWithURLCompletionHandler(g.NSURL.URLWithString(url), (data: any, response: any, error: any) => {
-				const status = response && typeof response.statusCode === 'number' ? response.statusCode : 0;
-				let body: string | undefined;
-				try {
-					body = data ? String(g.NSString.alloc().initWithDataEncoding(data, 4 /* NSUTF8StringEncoding */)) : undefined;
-				} catch {}
-				done(!error && status >= 200 && status < 300, body);
-			})
-			.resume();
+		if (platform === 'ios') iosHttpGet(url, timeoutSeconds, settle);
+		else {
+			// Java times the connection and each read separately.
+			timer = setTimeout(() => settle(false), (timeoutSeconds + 1) * 1000);
+			androidHttpGet(url, timeoutSeconds, settle);
+		}
 	} catch (error) {
 		console.error('[ns-entry] dev server request failed', error);
-		done(false);
+		settle(false);
 	}
+}
+
+function iosHttpGet(url: string, timeoutSeconds: number, done: (ok: boolean, body?: string) => void): void {
+	const config = g.NSURLSessionConfiguration.ephemeralSessionConfiguration;
+	config.timeoutIntervalForRequest = timeoutSeconds;
+	const session = g.NSURLSession.sessionWithConfigurationDelegateDelegateQueue(config, null, g.NSOperationQueue.mainQueue);
+	session
+		.dataTaskWithURLCompletionHandler(g.NSURL.URLWithString(url), (data: any, response: any, error: any) => {
+			const status = response && typeof response.statusCode === 'number' ? response.statusCode : 0;
+			let body: string | undefined;
+			try {
+				body = data ? String(g.NSString.alloc().initWithDataEncoding(data, 4 /* NSUTF8StringEncoding */)) : undefined;
+			} catch {}
+			done(!error && status >= 200 && status < 300, body);
+		})
+		.resume();
+}
+
+/**
+ * Uses the HTTP client in core's widgets library, which every app's APK
+ * ships. Its callback is posted to the calling thread's Looper.
+ */
+function androidHttpGet(url: string, timeoutSeconds: number, done: (ok: boolean, body?: string) => void): void {
+	const Http = g.org.nativescript.widgets.Async.Http;
+	const options = new Http.RequestOptions();
+	options.url = url;
+	options.method = 'GET';
+	options.timeout = timeoutSeconds * 1000;
+	const headers = new g.java.util.ArrayList();
+	headers.add(new Http.KeyValuePair('Accept', 'application/json'));
+	options.headers = headers;
+	const callback = new g.org.nativescript.widgets.Async.CompleteCallback({
+		onComplete(result: any) {
+			let ok = false;
+			let body: string | undefined;
+			try {
+				const status = typeof result?.statusCode === 'number' ? result.statusCode : 0;
+				ok = !result.error && status >= 200 && status < 300;
+				body = result.responseAsString == null ? undefined : String(result.responseAsString);
+			} catch {}
+			done(ok, body);
+		},
+		onError(error: string) {
+			console.error('[ns-entry] dev server request failed', error);
+			done(false);
+		},
+	});
+	Http.MakeRequest(options, callback, null);
 }
 
 interface FallbackScreen {

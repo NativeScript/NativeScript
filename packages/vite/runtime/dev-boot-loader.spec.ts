@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { transformSync } from 'esbuild';
 import { init, parse } from 'es-module-lexer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_FAILED_PATH, DEV_SERVER_FILE, RESTART_PATH, bootFromDevServer } from './dev-boot-loader.js';
+import { BOOT_FAILED_PATH, DEV_SERVER_FILE, RESTART_PATH, bootFromDevServer, httpGet } from './dev-boot-loader.js';
 import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH } from '../hmr/server/dev-routes.js';
 
 const OPTIONS = { bootPath: '/@id/__x00__virtual:ns-dev-boot' };
@@ -40,6 +40,38 @@ function stubIos(requested: string[] = [], resume: () => void = () => {}) {
 	vi.stubGlobal('NSOperationQueue', { mainQueue: {} });
 	vi.stubGlobal('NSURL', { URLWithString: (url: string) => url });
 	return { UIApplicationMain, extend };
+}
+
+/** `org.nativescript.widgets.Async.Http` and `java.util.ArrayList`, with each request's options and callback. */
+function stubAndroidHttp(makeRequest: (options: any, callback: any) => void = () => {}) {
+	const requests: Array<{ options: any; callback: any }> = [];
+	const MakeRequest = vi.fn((options: any, callback: any, _context: unknown) => {
+		requests.push({ options, callback });
+		makeRequest(options, callback);
+	});
+	const Http = {
+		RequestOptions: function RequestOptions(this: any) {
+			this.timeout = -1;
+		},
+		KeyValuePair: function KeyValuePair(this: any, key: string, value: string) {
+			this.key = key;
+			this.value = value;
+		},
+		MakeRequest,
+	};
+	const CompleteCallback = function CompleteCallback(impl: unknown) {
+		return impl;
+	};
+	vi.stubGlobal('org', { nativescript: { widgets: { Async: { Http, CompleteCallback } } } });
+	return { MakeRequest, requests };
+}
+
+class ArrayList<T> {
+	items: T[] = [];
+	add(item: T) {
+		this.items.push(item);
+		return true;
+	}
 }
 
 // A fresh module: the fallback launches once per process.
@@ -183,6 +215,7 @@ describe('bootFromDevServer', () => {
 			});
 			vi.stubGlobal('androidx', { appcompat: { app: { AppCompatActivity: { prototype: { onCreate() {} }, extend } } } });
 			vi.stubGlobal('java', {
+				util: { ArrayList },
 				net: {
 					Socket: function (this: any) {
 						this.connect = connect;
@@ -200,16 +233,19 @@ describe('bootFromDevServer', () => {
 			return { extend, registerActivityLifecycleCallbacks, InetSocketAddress };
 		}
 
-		it('registers the launcher activities and reports the failure through the module loader instead of rethrowing', async () => {
+		it('registers the launcher activities and reports the failure over HTTP instead of rethrowing', async () => {
+			vi.useFakeTimers();
 			vi.spyOn(console, 'error').mockImplementation(() => {});
 			const { extend, registerActivityLifecycleCallbacks } = stubAndroid(() => {});
-			const { imported, importModule } = device({ failure: { message: 'entry threw' }, others: async () => ({ default: { status: 200 } }) });
+			const { requests } = stubAndroidHttp();
+			const { imported, importModule } = device({ failure: { message: 'entry threw' } });
 			await (
 				await freshLoader()
 			)(OPTIONS, importModule);
 			expect(extend.mock.calls.map((call: any[]) => call[0])).toEqual(['org.example.MainActivity', 'com.tns.NativeScriptActivity']);
 			expect(registerActivityLifecycleCallbacks).toHaveBeenCalledOnce();
-			expect(imported[3]).toMatch(new RegExp(`^${SERVER.origin}/__ns_dev__/boot-failed\\?reason=entry%20threw&token=a%2Bb&module=1&n=\\d+$`));
+			expect(requests.map((request) => request.options.url)).toEqual([`${SERVER.origin}/__ns_dev__/boot-failed?reason=entry%20threw&token=a%2Bb`]);
+			expect(imported).toEqual([DEV_SERVER_FILE, `${SERVER.origin}/@vite/env`, BOOT_URL]);
 		});
 
 		it('probes the host of a bracketed IPv6 origin', async () => {
@@ -245,5 +281,92 @@ describe('bootFromDevServer', () => {
 			expect(connect).not.toHaveBeenCalled();
 			expect(extend).toHaveBeenCalledTimes(2);
 		});
+	});
+});
+
+describe('httpGet on Android', () => {
+	const ROUTE_URL = `${SERVER.origin}/__ns_dev__/restart?token=t`;
+
+	function get(timeoutSeconds = 3) {
+		const done = vi.fn();
+		httpGet('android', ROUTE_URL, timeoutSeconds, done);
+		return done;
+	}
+
+	it('GETs the URL through Async.Http.MakeRequest, timing out in milliseconds', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { MakeRequest, requests } = stubAndroidHttp();
+		get(5);
+		expect(MakeRequest).toHaveBeenCalledOnce();
+		const { options } = requests[0];
+		expect(options.url).toBe(ROUTE_URL);
+		expect(options.method).toBe('GET');
+		expect(options.timeout).toBe(5000);
+		expect(options.headers.items).toEqual([{ key: 'Accept', value: 'application/json' }]);
+	});
+
+	it('answers once with the body on a 2xx status, the timer cleared', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { requests } = stubAndroidHttp();
+		const done = get();
+		requests[0].callback.onComplete({ statusCode: 200, responseAsString: '{"ok":true}', error: null }, null);
+		vi.advanceTimersByTime(10_000);
+		expect(done.mock.calls).toEqual([[true, '{"ok":true}']]);
+	});
+
+	it('is not ok on a non-2xx status, and passes its body on', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { requests } = stubAndroidHttp();
+		const done = get();
+		requests[0].callback.onComplete({ statusCode: 409, responseAsString: '{"ok":false}', error: null }, null);
+		expect(done.mock.calls).toEqual([[false, '{"ok":false}']]);
+	});
+
+	it('is not ok when the result carries an error, whatever its status', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { requests } = stubAndroidHttp();
+		const done = get();
+		requests[0].callback.onComplete({ statusCode: 200, responseAsString: null, error: { message: 'reset' } }, null);
+		expect(done.mock.calls).toEqual([[false, undefined]]);
+	});
+
+	it('answers once on onError', () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { requests } = stubAndroidHttp();
+		const done = get();
+		requests[0].callback.onError('no result', null);
+		vi.advanceTimersByTime(10_000);
+		expect(done.mock.calls).toEqual([[false, undefined]]);
+	});
+
+	it('answers once when no callback arrives within the timeout plus a second, ignoring a late one', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('java', { util: { ArrayList } });
+		const { requests } = stubAndroidHttp();
+		const done = get(3);
+		vi.advanceTimersByTime(3999);
+		expect(done).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(done.mock.calls).toEqual([[false, undefined]]);
+		requests[0].callback.onComplete({ statusCode: 200, responseAsString: '{}', error: null }, null);
+		expect(done).toHaveBeenCalledOnce();
+	});
+
+	it('answers once when MakeRequest throws', () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal('java', { util: { ArrayList } });
+		stubAndroidHttp(() => {
+			throw new Error('no such class');
+		});
+		const done = get();
+		vi.advanceTimersByTime(10_000);
+		expect(done.mock.calls).toEqual([[false, undefined]]);
 	});
 });
