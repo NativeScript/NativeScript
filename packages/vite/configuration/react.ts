@@ -33,10 +33,6 @@ export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): Us
 				enforce: 'pre' as const,
 			},
 		],
-		esbuild: {
-			jsx: 'automatic',
-			jsxImportSource: 'react',
-		},
 		optimizeDeps: {
 			// CommonJS packages: pre-bundled so the device gets ESM named exports.
 			// Every importer resolves an included package to its one pre-bundle,
