@@ -7344,6 +7344,72 @@ declare var UIApplicationWillResignActiveNotification: string;
 declare var UIApplicationWillTerminateNotification: string;
 
 /**
+ * @since 27.1
+ */
+declare class UIArrangement extends NSObject implements NSCopying {
+
+	static alloc(): UIArrangement; // inherited from NSObject
+
+	static new(): UIArrangement; // inherited from NSObject
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIArrangementViewController extends UIViewController {
+
+	static alloc(): UIArrangementViewController; // inherited from NSObject
+
+	static new(): UIArrangementViewController; // inherited from NSObject
+
+	placementForViewController(viewController: UIViewController): UIArrangementViewControllerViewPlacement;
+
+	setViewControllerForPlacement(viewController: UIViewController | null, placement: UIArrangementViewControllerViewPlacement): void;
+
+	setViewControllerForPlacementAnimated(viewController: UIViewController | null, placement: UIArrangementViewControllerViewPlacement, animated: boolean): void;
+
+	stateForPlacement(placement: UIArrangementViewControllerViewPlacement): UIArrangementViewState | null;
+
+	updateArrangement(arrangement: UIArrangement): void;
+
+	updateArrangementAnimated(arrangement: UIArrangement, animated: boolean): void;
+
+	viewControllerForPlacement(placement: UIArrangementViewControllerViewPlacement): UIViewController | null;
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIArrangementViewControllerViewPlacement {
+
+	None = 0,
+
+	Primary = 1,
+
+	Secondary = 2
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIArrangementViewState extends NSObject implements NSCopying {
+
+	static alloc(): UIArrangementViewState; // inherited from NSObject
+
+	static new(): UIArrangementViewState; // inherited from NSObject
+
+	readonly hidden: boolean;
+
+	readonly splitAxis: UIAxis;
+
+	readonly zIndex: number;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
  * @since 7.0
  */
 declare class UIAttachmentBehavior extends UIDynamicBehavior {
@@ -7805,6 +7871,11 @@ declare class UIBarButtonItem extends UIBarItem implements NSCoding, UIPopoverPr
 	action: string | null;
 
 	/**
+	 * @since 27.1
+	 */
+	axisBehavior: UIBarButtonItemAxisBehavior;
+
+	/**
 	 * @since 26.0
 	 */
 	badge: UIBarButtonItemBadge | null;
@@ -8222,6 +8293,18 @@ declare class UIBarButtonItemAppearance extends NSObject implements NSCopying, N
 	initWithCoder(coder: NSCoder): this;
 
 	initWithStyle(style: UIBarButtonItemStyle): this;
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIBarButtonItemAxisBehavior {
+
+	Automatic = 0,
+
+	HorizontalOnly = 1,
+
+	VerticalPreferred = 2
 }
 
 /**
@@ -18509,6 +18592,106 @@ declare const enum UIHDRHeadroomUsageLimit {
 }
 
 /**
+ * @since 27.1
+ */
+declare class UIHinge extends NSObject implements NSCopying {
+
+	static alloc(): UIHinge; // inherited from NSObject
+
+	static new(): UIHinge; // inherited from NSObject
+
+	readonly angle: number;
+
+	readonly status: UIHingeStatus;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIHingeInteraction extends NSObject implements UIInteraction {
+
+	static alloc(): UIHingeInteraction; // inherited from NSObject
+
+	static new(): UIHingeInteraction; // inherited from NSObject
+
+	enabled: boolean;
+
+	readonly debugDescription: string; // inherited from NSObjectProtocol
+
+	readonly description: string; // inherited from NSObjectProtocol
+
+	readonly hash: number; // inherited from NSObjectProtocol
+
+	readonly isProxy: boolean; // inherited from NSObjectProtocol
+
+	readonly superclass: typeof NSObject; // inherited from NSObjectProtocol
+
+	readonly view: UIView | null; // inherited from UIInteraction
+
+	readonly  // inherited from NSObjectProtocol
+
+	constructor(o: { updateHandler: (p1: UIHingeInteraction, p2: UIHingeInteractionUpdate) => void; });
+
+	class(): typeof NSObject;
+
+	conformsToProtocol(aProtocol: any /* Protocol */): boolean;
+
+	didMoveToView(view: UIView | null): void;
+
+	initWithUpdateHandler(updateHandler: (p1: UIHingeInteraction, p2: UIHingeInteractionUpdate) => void): this;
+
+	isEqual(object: any): boolean;
+
+	isKindOfClass(aClass: typeof NSObject): boolean;
+
+	isMemberOfClass(aClass: typeof NSObject): boolean;
+
+	performSelector(aSelector: string): any;
+
+	performSelectorWithObject(aSelector: string, object: any): any;
+
+	performSelectorWithObjectWithObject(aSelector: string, object1: any, object2: any): any;
+
+	respondsToSelector(aSelector: string): boolean;
+
+	retainCount(): number;
+
+	self(): this;
+
+	willMoveToView(view: UIView | null): void;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIHingeInteractionUpdate extends NSObject implements NSCopying {
+
+	static alloc(): UIHingeInteractionUpdate; // inherited from NSObject
+
+	static new(): UIHingeInteractionUpdate; // inherited from NSObject
+
+	readonly hinge: UIHinge | null;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIHingeStatus {
+
+	Unknown = 0,
+
+	Closed = 1,
+
+	PartiallyOpen = 2,
+
+	FullyOpen = 3
+}
+
+/**
  * @since 17.0
  */
 declare class UIHoverAutomaticEffect extends NSObject implements UIHoverEffect {
@@ -23995,6 +24178,11 @@ declare class UINavigationItem extends NSObject implements NSCoding {
 	title: string | null;
 
 	/**
+	 * @since 27.2
+	 */
+	titleAlignment: UINavigationItemTitleAlignment;
+
+	/**
 	 * @since 16.0
 	 */
 	titleMenuProvider: (p1: NSArray<UIMenuElement>) => UIMenu | null | null;
@@ -24005,6 +24193,11 @@ declare class UINavigationItem extends NSObject implements NSCoding {
 	 * @since 16.0
 	 */
 	trailingItemGroups: NSArray<UIBarButtonItemGroup>;
+
+	/**
+	 * @since 27.1
+	 */
+	verticalBarCompressionBehavior: UIVerticalBarCompressionBehavior;
 
 	constructor(o: { coder: NSCoder; }); // inherited from NSCoding
 
@@ -24099,6 +24292,18 @@ declare const enum UINavigationItemStyle {
 	Browser = 1,
 
 	Editor = 2
+}
+
+/**
+ * @since 27.2
+ */
+declare const enum UINavigationItemTitleAlignment {
+
+	Automatic = 0,
+
+	Leading = 1,
+
+	Center = 2
 }
 
 /**
@@ -24203,6 +24408,38 @@ declare class UIOpenURLContext extends NSObject {
 	readonly URL: NSURL;
 
 	readonly options: UISceneOpenURLOptions;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIOverlayArrangement extends UIArrangement {
+
+	static alloc(): UIOverlayArrangement; // inherited from NSObject
+
+	static new(): UIOverlayArrangement; // inherited from NSObject
+
+	static overlayArrangement(): UIOverlayArrangement;
+
+	axes: UIAxis;
+
+	readonly defaultViewProperties: UIOverlayArrangementViewProperties;
+
+	setViewPropertiesForPlacement(viewProperties: UIOverlayArrangementViewProperties, placement: UIArrangementViewControllerViewPlacement): void;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIOverlayArrangementViewProperties extends NSObject implements NSCopying {
+
+	static alloc(): UIOverlayArrangementViewProperties; // inherited from NSObject
+
+	static new(): UIOverlayArrangementViewProperties; // inherited from NSObject
+
+	edge: NSDirectionalRectEdge;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
 }
 
 /**
@@ -27992,6 +28229,16 @@ declare class UISceneAccessory extends NSObject {
 
 	static alloc(): UISceneAccessory; // inherited from NSObject
 
+	/**
+	 * @since 27.1
+	 */
+	static cameraCaptureSceneAccessoryWithConfiguration(sceneConfiguration: UISceneConfiguration): UISceneAccessory;
+
+	/**
+	 * @since 27.1
+	 */
+	static cameraCaptureSceneAccessoryWithConfigurationUserInfo(sceneConfiguration: UISceneConfiguration, userInfo: any): UISceneAccessory;
+
 	static externalNonInteractiveSceneAccessoryWithConfiguration(sceneConfiguration: UISceneConfiguration): UISceneAccessory;
 
 	static externalNonInteractiveSceneAccessoryWithConfigurationUserInfo(sceneConfiguration: UISceneConfiguration, userInfo: any): UISceneAccessory;
@@ -31147,6 +31394,80 @@ declare class UISnapBehavior extends UIDynamicBehavior {
 	constructor(o: { item: UIDynamicItem; snapToPoint: CGPoint; });
 
 	initWithItemSnapToPoint(item: UIDynamicItem, point: CGPoint): this;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UISplitArrangement extends UIArrangement {
+
+	static alloc(): UISplitArrangement; // inherited from NSObject
+
+	static new(): UISplitArrangement; // inherited from NSObject
+
+	static splitArrangement(): UISplitArrangement;
+
+	axes: UIAxis;
+
+	readonly defaultViewProperties: UISplitArrangementViewProperties;
+
+	setViewPropertiesForPlacement(viewProperties: UISplitArrangementViewProperties, placement: UIArrangementViewControllerViewPlacement): void;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UISplitArrangementDimension extends NSObject implements NSCopying {
+
+	static absoluteDimension(absoluteValue: number): UISplitArrangementDimension;
+
+	static alloc(): UISplitArrangementDimension; // inherited from NSObject
+
+	static automaticDimension(): UISplitArrangementDimension;
+
+	static fractionalDimension(fraction: number): UISplitArrangementDimension;
+
+	static intrinsicDimension(): UISplitArrangementDimension;
+
+	static new(): UISplitArrangementDimension; // inherited from NSObject
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UISplitArrangementDimensionRange extends NSObject implements NSCopying {
+
+	static alloc(): UISplitArrangementDimensionRange; // inherited from NSObject
+
+	static new(): UISplitArrangementDimensionRange; // inherited from NSObject
+
+	maximum: UISplitArrangementDimension;
+
+	minimum: UISplitArrangementDimension;
+
+	preferred: UISplitArrangementDimension;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UISplitArrangementViewProperties extends NSObject implements NSCopying {
+
+	static alloc(): UISplitArrangementViewProperties; // inherited from NSObject
+
+	static new(): UISplitArrangementViewProperties; // inherited from NSObject
+
+	height: UISplitArrangementDimensionRange;
+
+	layoutPriority: number;
+
+	width: UISplitArrangementDimensionRange;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
 }
 
 /**
@@ -39942,6 +40263,11 @@ declare class UITraitCollection extends NSObject implements NSCopying, NSSecureC
 	readonly listEnvironment: UIListEnvironment;
 
 	/**
+	 * @since 27.2
+	 */
+	readonly navigationTitleAlignment: UINavigationItemTitleAlignment;
+
+	/**
 	 * @since 10.0
 	 */
 	readonly preferredContentSizeCategory: string;
@@ -39990,6 +40316,11 @@ declare class UITraitCollection extends NSObject implements NSCopying, NSSecureC
 	 */
 	readonly userInterfaceStyle: UIUserInterfaceStyle;
 
+	/**
+	 * @since 27.1
+	 */
+	readonly verticalBarEdge: UIVerticalBarEdge;
+
 	readonly verticalSizeClass: UIUserInterfaceSizeClass;
 
 	/**
@@ -40000,6 +40331,11 @@ declare class UITraitCollection extends NSObject implements NSCopying, NSSecureC
 	static readonly systemTraitsAffectingColorAppearance: NSArray<typeof NSObject>;
 
 	static readonly systemTraitsAffectingImageLookup: NSArray<typeof NSObject>;
+
+	/**
+	 * @since 27.1
+	 */
+	static readonly systemTraitsAffectingVerticalBarEdge: NSArray<typeof NSObject>;
 
 	static readonly supportsSecureCoding: boolean; // inherited from NSSecureCoding
 
@@ -40236,6 +40572,24 @@ declare class UITraitListEnvironment extends NSObject implements UINSIntegerTrai
 	static alloc(): UITraitListEnvironment; // inherited from NSObject
 
 	static new(): UITraitListEnvironment; // inherited from NSObject
+
+	static readonly affectsColorAppearance: boolean; // inherited from UITraitDefinition
+
+	static readonly defaultValue: number; // inherited from UINSIntegerTraitDefinition
+
+	static readonly identifier: string; // inherited from UITraitDefinition
+
+	static readonly name: string; // inherited from UITraitDefinition
+}
+
+/**
+ * @since 27.2
+ */
+declare class UITraitNavigationTitleAlignment extends NSObject implements UINSIntegerTraitDefinition {
+
+	static alloc(): UITraitNavigationTitleAlignment; // inherited from NSObject
+
+	static new(): UITraitNavigationTitleAlignment; // inherited from NSObject
 
 	static readonly affectsColorAppearance: boolean; // inherited from UITraitDefinition
 
@@ -40830,6 +41184,40 @@ declare const enum UIUserNotificationType {
 	Sound = 2,
 
 	Alert = 4
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIVerticalBarBehavior {
+
+	Automatic = 0,
+
+	Disabled = 1
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIVerticalBarCompressionBehavior {
+
+	Automatic = 0,
+
+	PrefersBarItems = 1,
+
+	PrefersTabBar = 2
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIVerticalBarEdge {
+
+	Unspecified = 0,
+
+	Leading = 1,
+
+	Trailing = 2
 }
 
 /**
@@ -41796,6 +42184,16 @@ declare class UIView extends UIResponder implements CALayerDelegate, CLBodyIdent
 	removeMotionEffect(effect: UIMotionEffect): void;
 
 	/**
+	 * @since 27.1
+	 */
+	reservedRegionsOfKind(kind: UIViewReservedRegionKind): NSArray<UIViewReservedRegion>;
+
+	/**
+	 * @since 27.1
+	 */
+	reservedRegionsOfKindOptions(kind: UIViewReservedRegionKind, options: UIViewReservedRegionQueryOptions): NSArray<UIViewReservedRegion>;
+
+	/**
 	 * @since 7.0
 	 */
 	resizableSnapshotViewFromRectAfterScreenUpdatesWithCapInsets(rect: CGRect, afterUpdates: boolean, capInsets: UIEdgeInsets): UIView | null;
@@ -42205,6 +42603,11 @@ declare class UIViewController extends UIResponder implements NSCoding, NSExtens
 	additionalSafeAreaInsets: UIEdgeInsets;
 
 	/**
+	 * @since 27.1
+	 */
+	readonly arrangementViewController: UIArrangementViewController | null;
+
+	/**
 	 * @since 7.0
 	 * @deprecated 11.0
 	 */
@@ -42240,6 +42643,11 @@ declare class UIViewController extends UIResponder implements NSCoding, NSExtens
 	 * @since 14.0
 	 */
 	readonly childViewControllerForPointerLock: UIViewController | null;
+
+	/**
+	 * @since 27.1
+	 */
+	readonly childViewControllerForPreferredVerticalBarBehavior: UIViewController | null;
 
 	/**
 	 * @since 11.0
@@ -42420,6 +42828,11 @@ declare class UIViewController extends UIResponder implements NSCoding, NSExtens
 	 * @since 18.0
 	 */
 	preferredTransition: UIViewControllerTransition | null;
+
+	/**
+	 * @since 27.1
+	 */
+	readonly preferredVerticalBarBehavior: UIVerticalBarBehavior;
 
 	/**
 	 * @since 11.0
@@ -42890,6 +43303,11 @@ declare class UIViewController extends UIResponder implements NSCoding, NSExtens
 	 * @since 16.0
 	 */
 	setNeedsUpdateOfSupportedInterfaceOrientations(): void;
+
+	/**
+	 * @since 27.1
+	 */
+	setNeedsUpdateOfVerticalBarConfiguration(): void;
 
 	/**
 	 * @since 26.0
@@ -43417,6 +43835,26 @@ declare class UIViewLayoutRegion extends NSObject {
 
 	static alloc(): UIViewLayoutRegion; // inherited from NSObject
 
+	/**
+	 * @since 27.2
+	 */
+	static layoutRegionForBarOnDirectionalEdge(edge: NSDirectionalRectEdge): UIViewLayoutRegion;
+
+	/**
+	 * @since 27.1
+	 */
+	static layoutRegionForBarOnDirectionalEdgeExtent(edge: NSDirectionalRectEdge, extent: number): UIViewLayoutRegion;
+
+	/**
+	 * @since 27.2
+	 */
+	static layoutRegionForBarOnEdge(edge: UIRectEdge): UIViewLayoutRegion;
+
+	/**
+	 * @since 27.1
+	 */
+	static layoutRegionForBarOnEdgeExtent(edge: UIRectEdge, extent: number): UIViewLayoutRegion;
+
 	static marginsLayoutRegionWithCornerAdaptation(adaptivityAxis: UIViewLayoutRegionAdaptivityAxis): UIViewLayoutRegion;
 
 	static new(): UIViewLayoutRegion; // inherited from NSObject
@@ -43570,6 +44008,66 @@ declare class UIViewPropertyAnimator extends NSObject implements NSCopying, UIVi
 	startAnimationAfterDelay(delay: number): void;
 
 	stopAnimation(withoutFinishing: boolean): void;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIViewReservedRegion extends NSObject implements NSCopying {
+
+	static alloc(): UIViewReservedRegion; // inherited from NSObject
+
+	static new(): UIViewReservedRegion; // inherited from NSObject
+
+	readonly active: boolean;
+
+	readonly frame: CGRect;
+
+	readonly identifier: UIViewReservedRegionIdentifier;
+
+	readonly kind: UIViewReservedRegionKind;
+
+	readonly margins: UIEdgeInsets;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIViewReservedRegionIdentifier extends NSObject implements NSCopying {
+
+	static alloc(): UIViewReservedRegionIdentifier; // inherited from NSObject
+
+	static new(): UIViewReservedRegionIdentifier; // inherited from NSObject
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare class UIViewReservedRegionKind extends NSObject implements NSCopying {
+
+	static alloc(): UIViewReservedRegionKind; // inherited from NSObject
+
+	static divisionRegionKind(): UIViewReservedRegionKind;
+
+	static new(): UIViewReservedRegionKind; // inherited from NSObject
+
+	static occlusionRegionKind(): UIViewReservedRegionKind;
+
+	copyWithZone(zone: interop.Pointer | interop.Reference<any> | ArrayBufferLike | ArrayBufferView | null): any;
+}
+
+/**
+ * @since 27.1
+ */
+declare const enum UIViewReservedRegionQueryOptions {
+
+	None = 0,
+
+	IncludeInactive = 1
 }
 
 /**
@@ -44547,6 +45045,11 @@ declare var UIWindowSceneSessionRoleApplication: string;
  * @since 26.0
  */
 declare var UIWindowSceneSessionRoleAssistiveAccessApplication: string;
+
+/**
+ * @since 27.1
+ */
+declare var UIWindowSceneSessionRoleCameraCaptureAccessory: string;
 
 /**
  * @since 13.0

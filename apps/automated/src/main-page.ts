@@ -18,8 +18,8 @@ Trace.addCategories(Trace.categories.Test + ',' + Trace.categories.Error);
 function runTests() {
 	setTimeout(async () => {
 		try {
-			const tests = await import('./test-runner');
-			tests.runAll('');
+			const [tests, TKUnit] = await Promise.all([import('./test-runner'), import('./tk-unit')]);
+			TKUnit.scheduleRunnerStep(() => tests.runAll(''), 0);
 		} catch (e) {
 			console.error('[automated] failed to load test-runner', e);
 		}
