@@ -269,6 +269,24 @@ describe('bootFromDevServer', () => {
 			expect(extend).toHaveBeenCalledTimes(2);
 		});
 
+		it('polls the restart route over HTTP without probing the port again', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const connect = vi.fn(() => {
+				throw new Error('connect timed out');
+			});
+			stubAndroid(connect);
+			const { requests } = stubAndroidHttp();
+			await (
+				await freshLoader()
+			)(OPTIONS, device().importModule);
+			expect(connect).toHaveBeenCalledOnce();
+
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(connect).toHaveBeenCalledOnce();
+			expect(requests.map((request) => request.options.url)).toEqual([expect.stringContaining(`${SERVER.origin}/__ns_dev__/restart?`)]);
+		});
+
 		it('shows the waiting screen without probing when dev-server.json is missing', async () => {
 			vi.spyOn(console, 'error').mockImplementation(() => {});
 			const connect = vi.fn();

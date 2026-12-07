@@ -42,7 +42,6 @@ export const DEV_SERVER_FILE = './dev-server.json';
 const REACHABILITY_TIMEOUT_MS = 6000;
 const RECONNECT_INTERVAL_MS = 2000;
 const ANDROID_PROBE_TIMEOUT_MS = 2000;
-const ANDROID_RECONNECT_PROBE_TIMEOUT_MS = 500;
 // Copies of `NS_DEV_RESTART_PATH` and `NS_DEV_BOOT_FAILED_PATH` (`hmr/server/dev-routes.ts`).
 export const RESTART_PATH = '/__ns_dev__/restart';
 export const BOOT_FAILED_PATH = '/__ns_dev__/boot-failed';
@@ -184,11 +183,6 @@ function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure
 	// The fallback owns the app's launch now, so the app can't boot in this
 	// process: the dev server restarts it. It compares `age` with its own uptime.
 	const reconnect = () => {
-		// The probe gives up on an unroutable host sooner than a request.
-		if (platform === 'android' && probeAndroidDevServer(server.origin, ANDROID_RECONNECT_PROBE_TIMEOUT_MS)) {
-			setTimeout(reconnect, RECONNECT_INTERVAL_MS);
-			return;
-		}
 		const query = `reason=${encodeURIComponent('the dev server is reachable again')}&age=${Date.now() - startedAt}&token=${encodeURIComponent(server.token)}`;
 		requestRoute(platform, `${server.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
 			if (!ok) setTimeout(reconnect, RECONNECT_INTERVAL_MS);
