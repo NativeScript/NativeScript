@@ -33,7 +33,10 @@ export interface NsHmrStartOptions {
 	entryUrl: string;
 	/** The dev server origin the device booted from. A module's device URL is this origin followed by its Vite URL. */
 	origin: string;
-	/** Vite's project root; error locations under it are shown root-relative. */
+	/**
+	 * Vite's project root: error locations under it are shown root-relative,
+	 * and update payloads match modules given by absolute file path.
+	 */
 	root?: string;
 }
 
@@ -85,8 +88,8 @@ function stringList(value: unknown): string[] {
 	return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
-function updateModulesOf(announced: UpdateRerunEventData | undefined): UpdateModules {
-	return createUpdateModules({ changed: stringList(announced?.changed), rerun: stringList(announced?.rerun), root: typeof announced?.root === 'string' ? announced.root : undefined });
+function updateModulesOf(announced: UpdateRerunEventData | undefined, root: string | undefined): UpdateModules {
+	return createUpdateModules({ changed: stringList(announced?.changed), rerun: stringList(announced?.rerun), root });
 }
 
 function fullReloadReason(payload: DeviceFullReloadPayload): string {
@@ -130,7 +133,6 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	const announcedReruns = new Map<number, UpdateRerunEventData>();
 	let entryImportStarted = false;
 	let entryImportError: unknown;
-	let projectRoot = options.root;
 	// The message of the last soft reboot whose entry import failed; cleared by one whose import succeeds.
 	let failedRebootMessage: string | undefined;
 
@@ -269,7 +271,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 
 	async function notifyBeforeRerun(rerun: UpdateRerunEventData | undefined): Promise<void> {
 		if (!rerun) return;
-		const data: BeforeRerunEventData = { ...updateModulesOf(rerun), timestamp: rerun.timestamp };
+		const data: BeforeRerunEventData = { ...updateModulesOf(rerun, options.root), timestamp: rerun.timestamp };
 		const results = await client.notifyOwnerListeners(NS_BEFORE_RERUN_EVENT, data, Array.from(data.modules.keys()));
 		for (const result of results) {
 			if (result.status === 'rejected') client.logger.error(result.reason);
@@ -322,7 +324,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	}
 
 	async function handleReboot(payload: UpdatePayload, announced: UpdateRerunEventData | undefined): Promise<void> {
-		const event: RebootEventData = { ...updateModulesOf(announced), entry: entryPath };
+		const event: RebootEventData = { ...updateModulesOf(announced, options.root), entry: entryPath };
 		const detail = describePaths(event.changed.length ? event.changed : payload.updates.map((u) => u.path));
 		overlay.setUpdateStage('received', { detail });
 
@@ -477,7 +479,6 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				await client.notifyListeners(payload.event, payload.data);
 				if (payload.event === NS_UPDATE_RERUN_EVENT) {
 					const data = payload.data as UpdateRerunEventData | undefined;
-					if (typeof data?.root === 'string' && data.root) projectRoot = data.root;
 					if (typeof data?.timestamp === 'number') {
 						announcedReruns.set(data.timestamp, data);
 						// Bounded: an announced update may never arrive (dropped while a restart is pending).
@@ -511,7 +512,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				await client.notifyListeners('vite:error', payload);
 				const err = payload.err;
 				console.error(`[vite] Internal Server Error\n${err.message}\n${err.stack}`);
-				showFailed(describeServerError(err, projectRoot));
+				showFailed(describeServerError(err, options.root));
 				break;
 			}
 			case 'ping':

@@ -63,8 +63,6 @@ export interface UpdateRerunEventData {
 	 * without `t`/`import`, the form `createHotContext` owner paths take.
 	 */
 	rerun: string[];
-	/** The server's project root, so a module may look itself up by absolute file path. */
-	root: string;
 }
 
 /**

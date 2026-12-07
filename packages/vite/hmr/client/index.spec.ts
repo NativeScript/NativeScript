@@ -145,7 +145,7 @@ function jsUpdate(path: string, acceptedPath = path, extra: Partial<Update> = {}
 }
 
 function announceRerun(data: Partial<UpdateRerunEventData> = {}): DeviceHotPayload {
-	return { type: 'custom', event: NS_UPDATE_RERUN_EVENT, data: { timestamp: 123, changed: [], rerun: [], root: '/repo/app', ...data } };
+	return { type: 'custom', event: NS_UPDATE_RERUN_EVENT, data: { timestamp: 123, changed: [], rerun: [], ...data } };
 }
 
 const RESTART_ACTION = { label: 'Restart app', onTap: expect.any(Function) };
@@ -254,11 +254,11 @@ describe('soft reboot (an update whose boundary is the app entry)', () => {
 	});
 
 	it('the reboot payloads answer isRerun/isChanged for device URLs, owner paths and file paths', async () => {
-		const t = setup();
+		const t = setup({ root: '/repo/app' });
 		arrangeEntry(t, []);
 		const events = recordEvents(t, []);
 
-		await send(t.runtime, announceRerun({ changed: ['/src/edited.ts'], rerun: ['/src/edited.ts', '/src/a.vue?vue&type=style&index=0&lang.css', ENTRY_PATH], root: '/repo/app' }));
+		await send(t.runtime, announceRerun({ changed: ['/src/edited.ts'], rerun: ['/src/edited.ts', '/src/a.vue?vue&type=style&index=0&lang.css', ENTRY_PATH] }));
 		await send(t.runtime, update(jsUpdate(ENTRY_PATH)));
 
 		for (const data of [events.before[0], events.after[0]]) {
@@ -779,7 +779,7 @@ describe('error', () => {
 
 	it('shows the root-relative location, the message without ANSI and the code frame, and leaves the app alone', async () => {
 		quiet();
-		const t = setup();
+		const t = setup({ root: '/repo/app' });
 		const order: string[] = [];
 		const entry = new HMRContext(t.client, ENTRY_PATH);
 		entry.accept();
@@ -787,7 +787,6 @@ describe('error', () => {
 		new HMRContext(t.client, LIB).on(NS_BEFORE_REBOOT_EVENT, () => order.push('beforeReboot'));
 		const frame = '1 | const a = ;\n  |           ^';
 
-		await send(t.runtime, announceRerun({ timestamp: 1, root: '/repo/app' }));
 		await send(t.runtime, {
 			type: 'error',
 			err: { message: '\u001b[31mExpected an expression\u001b[39m', stack: 'at transform (vite/dist/node.js:1:1)', id: '/repo/app/src/app.ts', frame: `\n${frame}\n`, loc: { file: '/repo/app/src/app.ts', line: 1, column: 11 }, plugin: 'vite:oxc' },

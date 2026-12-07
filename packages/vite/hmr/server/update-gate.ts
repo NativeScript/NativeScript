@@ -324,7 +324,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					failedSaves.clear();
 					release();
 					const changed = takeChanged(saves);
-					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp: jsUpdates[0].timestamp!, changed: changed.map(deviceUrlForGraphUrl), rerun: rerun.map(deviceUrlForGraphUrl), root: server.config.root } satisfies UpdateRerunEventData);
+					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp: jsUpdates[0].timestamp!, changed: changed.map(deviceUrlForGraphUrl), rerun: rerun.map(deviceUrlForGraphUrl) } satisfies UpdateRerunEventData);
 					originalSend(...args);
 				};
 
@@ -370,7 +370,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					dropHeld();
 					failedSaves.clear();
 					const changed = takeChanged(saves);
-					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp, changed: changed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl), root: server.config.root } satisfies UpdateRerunEventData);
+					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp, changed: changed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl) } satisfies UpdateRerunEventData);
 					originalSend({ type: 'update', updates: [reboot.update, ...(updates.filter((u) => u.type !== 'js-update') as Update[])] } satisfies UpdatePayload);
 				};
 
@@ -468,7 +468,7 @@ export async function sendCatchUp(server: Pick<ViteDevServer, 'config' | 'enviro
 		client.send({ type: 'error', err: reboot.failure });
 		return 'error';
 	}
-	client.send(NS_UPDATE_RERUN_EVENT, { timestamp, changed: missed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl), root: server.config.root } satisfies UpdateRerunEventData);
+	client.send(NS_UPDATE_RERUN_EVENT, { timestamp, changed: missed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl) } satisfies UpdateRerunEventData);
 	client.send({ type: 'update', updates: [reboot.update] });
 	return 'reboot';
 }
