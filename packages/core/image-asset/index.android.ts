@@ -1,5 +1,5 @@
 import { ImageAssetBase, getRequestedImageSize } from './image-asset-common';
-import { path as fsPath, knownFolders } from '../file-system';
+import { resolveFilePath } from '../utils';
 import { Screen } from '../platform/screen';
 import { getNativeApp } from '../application/helpers-common';
 export * from './image-asset-common';
@@ -9,11 +9,8 @@ export class ImageAsset extends ImageAssetBase {
 
 	constructor(asset: string) {
 		super();
-		let fileName = typeof asset === 'string' ? asset.trim() : '';
-		if (fileName.indexOf('~/') === 0) {
-			fileName = fsPath.join(knownFolders.currentApp().path, fileName.replace('~/', ''));
-		}
-		this.android = fileName;
+		const fileName = typeof asset === 'string' ? asset.trim() : '';
+		this.android = resolveFilePath(fileName) ?? fileName;
 	}
 
 	// @ts-ignore

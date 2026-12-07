@@ -4,9 +4,8 @@ import type { ImageBase } from '../ui/image/image-common';
 import { Font } from '../ui/styling/font';
 import { Color } from '../color';
 import { Trace } from '../trace';
-import { path as fsPath, knownFolders } from '../file-system';
 import { requestInternal as httpRequest } from '../http/http-request-internal';
-import { isFileOrResourcePath, RESOURCE_PREFIX, SYSTEM_PREFIX } from '../utils';
+import { isFileOrResourcePath, resolveFilePath, RESOURCE_PREFIX, SYSTEM_PREFIX } from '../utils';
 import { getScaledDimensions } from './image-source-common';
 
 export { isFileOrResourcePath };
@@ -484,12 +483,9 @@ export class ImageSource implements ImageSourceDefinition {
 }
 
 function getFileName(path: string): string {
-	let fileName = typeof path === 'string' ? path.trim() : '';
-	if (fileName.indexOf('~/') === 0) {
-		fileName = fsPath.join(knownFolders.currentApp().path, fileName.replace('~/', ''));
-	}
+	const fileName = typeof path === 'string' ? path.trim() : '';
 
-	return fileName;
+	return resolveFilePath(fileName) ?? fileName;
 }
 
 function getImageData(instance: UIImage, format: 'png' | 'jpeg' | 'jpg', quality = 0.9): NSData {
