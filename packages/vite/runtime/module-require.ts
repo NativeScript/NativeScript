@@ -1,6 +1,5 @@
 // Statically imported: a static import serves every isolate (workers too) synchronously.
 import { createRequire } from 'ns:module';
-import { knownFolders } from '@nativescript/core/file-system';
 
 /**
  * How a dependency's hoisted `import * as ns` maps to what `require` returns:
@@ -74,8 +73,8 @@ export function createModuleRequire(importer: string, deps: ModuleRequireDeps): 
 				return exportsOf(namespace, kind);
 			}
 			if (runtimeSpecifierRE.test(specifier)) {
-				// The runtime refuses http(s) bases, so files resolve against the app root on disk.
-				runtimeRequire ??= createRequire(`${knownFolders.currentApp().path}/`);
+				// The runtime refuses http(s) bases; `app:///` is the app root on disk.
+				runtimeRequire ??= createRequire('app:///');
 				return runtimeRequire(specifier);
 			}
 		}

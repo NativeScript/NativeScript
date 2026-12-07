@@ -5,7 +5,6 @@ const viteInteropHelper = (m: any, n: number) => (n || !m?.__esModule ? { ...((t
 
 const { createRequire } = vi.hoisted(() => ({ createRequire: vi.fn((base: string) => (specifier: string) => ({ base, specifier })) }));
 vi.mock('ns:module', () => ({ createRequire }));
-vi.mock('@nativescript/core/file-system', () => ({ knownFolders: { currentApp: () => ({ path: '/data/app' }) } }));
 
 const load = () => import('./module-require.js');
 
@@ -72,11 +71,11 @@ describe('createModuleRequire', () => {
 		expect(createModuleRequire('src/a.ts', { './d.json': [{ default: data, a: 1 }, 'default'] })('./d.json')).toBe(data);
 	});
 
-	it('delegates ns: and node: specifiers to the runtime createRequire with an app-root base', async () => {
+	it('delegates ns: and node: specifiers to the runtime createRequire with the app:/// base', async () => {
 		const { createModuleRequire } = await load();
 		const require = createModuleRequire('src/a.ts', {});
-		expect(require('ns:util')).toEqual({ base: '/data/app/', specifier: 'ns:util' });
-		expect(require('node:module')).toEqual({ base: '/data/app/', specifier: 'node:module' });
+		expect(require('ns:util')).toEqual({ base: 'app:///', specifier: 'ns:util' });
+		expect(require('node:module')).toEqual({ base: 'app:///', specifier: 'node:module' });
 		expect(createRequire).toHaveBeenCalledTimes(1);
 	});
 
@@ -85,8 +84,8 @@ describe('createModuleRequire', () => {
 		const require = createModuleRequire('src/a.ts', {});
 		const file = ['/data', 'app', 'config.json'].join('/');
 		const url = `file://${file}`;
-		expect(require(file)).toEqual({ base: '/data/app/', specifier: file });
-		expect(require(url)).toEqual({ base: '/data/app/', specifier: url });
+		expect(require(file)).toEqual({ base: 'app:///', specifier: file });
+		expect(require(url)).toEqual({ base: 'app:///', specifier: url });
 		const relative = ['.', 'config.json'].join('/');
 		expect(() => require(relative)).toThrow(/require\("\.\/config\.json"\) in src\/a\.ts/);
 	});
