@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
-import { excludedSpecifierPattern, getNsOptimizeDepsExclude, getOptimizeDepsDefine, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE, optimizeDepsEsmRequirePlugin } from './optimize-deps.js';
+import { excludedSpecifierPattern, getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE, optimizeDepsEsmRequirePlugin } from './optimize-deps.js';
 
 describe('isExcludedSpecifier / excludedSpecifierPattern', () => {
 	const names = ['@nativescript/core', 'node:module', 'set-value'];
@@ -103,33 +103,5 @@ describe('optimizeDepsEsmRequirePlugin', () => {
 			const appId = (await env.pluginContainer.resolveId(spec, importer))!.id;
 			expect(served!.code).toContain(`from "${appId.slice(root.length)}"`);
 		}
-	});
-
-	it('pre-bundles __non_webpack_require__ like require(): literal calls bundled or imported, non-literal ones through __require', async () => {
-		tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-optimize-deps-nwr-')));
-		const root = tmp;
-		write(path.join(root, 'package.json'), '{"name":"app","private":true}');
-		write(path.join(root, 'node_modules/cjs-dep/package.json'), '{"name":"cjs-dep","version":"1.0.0","main":"index.js"}');
-		write(path.join(root, 'node_modules/cjs-dep/index.js'), "exports.app = __non_webpack_require__('excluded-pkg').app;\nexports.local = __non_webpack_require__('./local.js').local;\nexports.load = (name) => __non_webpack_require__(name);\n");
-		write(path.join(root, 'node_modules/cjs-dep/local.js'), "exports.local = 'local-value';\n");
-		write(path.join(root, 'node_modules/excluded-pkg/package.json'), '{"name":"excluded-pkg","version":"1.0.0","main":"index.js","type":"module"}');
-		write(path.join(root, 'node_modules/excluded-pkg/index.js'), "export const app = 'app';\n");
-		const exclude = ['excluded-pkg'];
-		server = await createServer({
-			root,
-			configFile: false,
-			logLevel: 'silent',
-			appType: 'custom',
-			server: { middlewareMode: true, ws: false, watch: null },
-			optimizeDeps: { noDiscovery: true, include: ['cjs-dep'], exclude, rolldownOptions: { plugins: [optimizeDepsEsmRequirePlugin(exclude)], transform: { define: getOptimizeDepsDefine('development') } } },
-		});
-		const env = server.environments.client;
-		await env.depsOptimizer!.init();
-		const prebundle = fs.readFileSync(env.depsOptimizer!.metadata.optimized['cjs-dep'].file, 'utf8');
-		expect(prebundle).not.toContain('__non_webpack_require__');
-		expect(prebundle).toMatch(/^import \* as \S+ from "excluded-pkg";$/m);
-		expect(prebundle).toContain('local-value');
-		expect(prebundle).not.toMatch(/__require\(\s*["'`]/);
-		expect(prebundle).toMatch(/__require\(name\)/);
 	});
 });

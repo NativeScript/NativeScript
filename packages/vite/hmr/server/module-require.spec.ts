@@ -44,8 +44,8 @@ describe('findFreeRequireUse', () => {
 		expect(use("for (const require of list) require('x');").require).toBe(false);
 	});
 
-	it('finds free __non_webpack_require__ and its literal specifiers', () => {
-		expect(use("__non_webpack_require__('./config.json');")).toEqual({ require: false, nonWebpackRequire: true, specifiers: ['./config.json'] });
+	it('finds free __non_webpack_require__ without collecting its specifiers', () => {
+		expect(use("__non_webpack_require__('./config.json');")).toEqual({ require: false, nonWebpackRequire: true, specifiers: [] });
 		expect(use("const __non_webpack_require__ = r; __non_webpack_require__('x');").nonWebpackRequire).toBe(false);
 	});
 });
@@ -112,13 +112,6 @@ describe('nsModuleRequirePlugin', () => {
 		expect(plugin.applyToEnvironment({ config: { consumer: 'server' } })).toBe(false);
 	});
 
-	it('drops the __non_webpack_require__ define and keeps the others', () => {
-		const plugin = nsModuleRequirePlugin() as any;
-		const config = { define: { __non_webpack_require__: 'globalThis.require', __DEV__: 'true' } };
-		plugin.config(config);
-		expect(config.define).toEqual({ __DEV__: 'true' });
-	});
-
 	it('hoists an import of each resolvable literal specifier and binds a module-scoped require', async () => {
 		const { transform } = setup({ resolve: { '@nativescript/core/color': '/app/node_modules/@nativescript/core/color/index.js' } });
 		const out = await transform("const { Color } = require('@nativescript/core/color');\nrequire(dynamic);\n");
@@ -153,12 +146,13 @@ describe('nsModuleRequirePlugin', () => {
 		expect(await transform(code, '/app/src/a.mjs')).toContain('{"cjs-dep":[__nsRequireDep0,"default"],"esm-dep":[__nsRequireDep1,"esm"],"discovered-cjs":[__nsRequireDep2,"default"]}');
 	});
 
-	it('binds __non_webpack_require__ to the same require, or alone when require is bound locally', async () => {
-		const { transform } = setup();
-		expect(await transform("require('a'); __non_webpack_require__('b');")).toContain('const require = __nsCreateModuleRequire("src/a.ts",{});const __non_webpack_require__ = require;');
-		const alone = await transform("const require = createRequire(x); __non_webpack_require__('b');");
-		expect(alone).toContain('const __non_webpack_require__ = __nsCreateModuleRequire("src/a.ts",{});');
-		expect(alone).not.toContain('const require = __ns');
+	it('leaves __non_webpack_require__ and its specifiers to nonWebpackRequirePlugin', async () => {
+		const { transform, resolved } = setup({ resolve: { './b.json': '/app/src/b.json' } });
+		expect(await transform("__non_webpack_require__('./b.json');")).toBeUndefined();
+		const out = await transform("require('a'); __non_webpack_require__('./b.json');");
+		expect(out).toContain('const require = __nsCreateModuleRequire("src/a.ts",{});');
+		expect(out).not.toContain('const __non_webpack_require__');
+		expect(resolved).toEqual(['a']);
 	});
 
 	it('skips modules without free require, pre-bundles, the Vite client and CSS', async () => {

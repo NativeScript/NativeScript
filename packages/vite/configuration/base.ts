@@ -36,6 +36,7 @@ import { normalizeModuleId } from '../helpers/normalize-id.js';
 import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr-scope.js';
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
+import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
 import { chunkFileNames } from '../helpers/chunk-file-names.js';
 import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
@@ -239,7 +240,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			transform: {
 				define: getOptimizeDepsDefine(targetMode),
 			},
-			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), nativescriptBuiltinModules(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
+			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
 	};
 
@@ -291,6 +292,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
+			nonWebpackRequirePlugin(),
 			// Dev only: points `new Worker(new URL(...))` at the worker's module URL on the dev origin.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),

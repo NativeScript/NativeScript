@@ -28,13 +28,6 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__DEV__: JSON.stringify(opts.targetMode === 'development'),
 		__COMMONJS__: false,
 		__NS_WEBPACK__: false,
-		// webpack exposes `__non_webpack_require__` (its APIPlugin) as the native,
-		// non-bundler require. Some NativeScript plugins (e.g. @nativescript/firebase-core's
-		// Android config reader) reference it unguarded. Map it to the runtime's
-		// global require so those plugins work under Vite/Rolldown too. Raw
-		// expression (NOT JSON.stringified) so it substitutes as code, not a string.
-		// The dev server drops it: served modules get their own require (hmr/server/module-require.ts).
-		__non_webpack_require__: 'globalThis.require',
 		__NS_ENV_VERBOSE__: JSON.stringify(!!opts.verbose),
 		// whether to show the HMR in-progress overlay.
 		__NS_HMR_PROGRESS_OVERLAY_ENABLED__: JSON.stringify(isHmrProgressOverlayEnabled()),

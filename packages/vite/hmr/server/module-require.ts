@@ -15,7 +15,7 @@ const REQUIRE_NAMES = new Set([REQUIRE, NON_WEBPACK_REQUIRE]);
 export interface FreeRequireUse {
 	require: boolean;
 	nonWebpackRequire: boolean;
-	/** String-literal specifiers of free `require(...)` / `__non_webpack_require__(...)` calls, deduplicated, in source order. */
+	/** String-literal specifiers of free `require(...)` calls, deduplicated, in source order. */
 	specifiers: string[];
 }
 
@@ -59,7 +59,7 @@ function literalSpecifier(node: AstNode | undefined): string | null {
 /**
  * Finds the references to `require` and `__non_webpack_require__` that no
  * enclosing scope binds (module scope included), and the string-literal
- * specifiers they are called with.
+ * specifiers `require` is called with.
  */
 export function findFreeRequireUse(program: AstNode): FreeRequireUse {
 	const scopes = new WeakMap<AstNode, Set<string>>();
@@ -134,8 +134,11 @@ export function findFreeRequireUse(program: AstNode): FreeRequireUse {
 	const use: FreeRequireUse = { require: false, nonWebpackRequire: false, specifiers: [] };
 	for (const { id, parent, parents } of candidates) {
 		if (isBound(id.name, parents)) continue;
-		if (id.name === REQUIRE) use.require = true;
-		else use.nonWebpackRequire = true;
+		if (id.name !== REQUIRE) {
+			use.nonWebpackRequire = true;
+			continue;
+		}
+		use.require = true;
 		if (parent.type === 'CallExpression' && parent.callee === id) {
 			const specifier = literalSpecifier(parent.arguments[0]);
 			if (specifier != null && !use.specifiers.includes(specifier)) use.specifiers.push(specifier);
@@ -186,10 +189,10 @@ const viteClientRE = /\/vite\/dist\/client\//;
 const ownRuntimeRE = /\/runtime\/(?:module-require|strict-global-require)\.[cm]?[jt]s$/;
 
 /**
- * Dev server only: gives each served module that uses a free `require` (or
- * webpack's `__non_webpack_require__`) a module-scoped `require` from
- * {@link MODULE_REQUIRE_HELPER}, so served code never reaches the runtime's
- * global `require`.
+ * Dev server only: gives each served module that uses a free `require` a
+ * module-scoped `require` from {@link MODULE_REQUIRE_HELPER}, so served code
+ * never reaches the runtime's global `require`. `__non_webpack_require__` is
+ * `nonWebpackRequirePlugin`'s, in every mode.
  *
  * A string-literal specifier that resolves when the module is served becomes a
  * hoisted `import * as` of that same specifier (import analysis writes its URL,
@@ -205,11 +208,6 @@ export function nsModuleRequirePlugin(): Plugin {
 		apply: 'serve',
 		// After the framework compilers and Vite's TS transform, before import analysis.
 		enforce: 'post',
-		config(userConfig) {
-			// `/@vite/env` turns each define into a global at boot, which would hand served
-			// code the runtime's global require; served modules get the per-module one.
-			if (userConfig.define && NON_WEBPACK_REQUIRE in userConfig.define) delete userConfig.define[NON_WEBPACK_REQUIRE];
-		},
 		configResolved(resolved) {
 			config = resolved;
 			const nodeMode = createNodeModeCheck();
@@ -240,7 +238,7 @@ export function nsModuleRequirePlugin(): Plugin {
 				return null;
 			}
 			const use = findFreeRequireUse(program);
-			if (!use.require && !use.nonWebpackRequire) return null;
+			if (!use.require) return null;
 
 			const deps: Array<{ specifier: string; local: string; kind: ModuleRequireKind }> = [];
 			for (const specifier of use.specifiers) {
@@ -269,12 +267,7 @@ export function nsModuleRequirePlugin(): Plugin {
 			const factory = `__nsCreateModuleRequire(${JSON.stringify(importer)},${table})`;
 			let prelude = `import { createModuleRequire as __nsCreateModuleRequire } from ${JSON.stringify(MODULE_REQUIRE_HELPER)};`;
 			for (const dep of deps) prelude += `import * as ${dep.local} from ${JSON.stringify(dep.specifier)};`;
-			if (use.require) {
-				prelude += `const ${REQUIRE} = ${factory};`;
-				if (use.nonWebpackRequire) prelude += `const ${NON_WEBPACK_REQUIRE} = ${REQUIRE};`;
-			} else {
-				prelude += `const ${NON_WEBPACK_REQUIRE} = ${factory};`;
-			}
+			prelude += `const ${REQUIRE} = ${factory};`;
 			// Kept on the first line (after a hashbang) so no line moves and the incoming source map still fits.
 			const at = code.startsWith('#!') ? code.indexOf('\n') + 1 : 0;
 			if (code.startsWith('#!') && at === 0) return null;

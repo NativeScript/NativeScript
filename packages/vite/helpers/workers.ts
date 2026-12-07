@@ -6,6 +6,7 @@ import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
 import { normalizeModuleId } from './normalize-id.js';
 import { sbgClassNamesPlugin } from './sbg-class-names.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
+import { nonWebpackRequirePlugin } from './non-webpack-require.js';
 import { NS_BEFORE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 
 export interface WorkerPluginsOptions {
@@ -105,6 +106,7 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 	// worker bundle.
 	plugins.push(packagePlatformResolverPlugin({ tsConfig, platform, verbose }));
 	plugins.push(nativescriptWorkerLoaderStubPlugin());
+	plugins.push(nonWebpackRequirePlugin());
 	if (platform === 'android') {
 		plugins.push(sbgClassNamesPlugin());
 	}
