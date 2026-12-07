@@ -132,8 +132,8 @@ describe('ensureFlavorBuildDependencies', () => {
 
 	it("adds the flavor's Vite plugins at this package's peer ranges", () => {
 		const pkg = { devDependencies: { typescript: '~6.0.0' } };
-		expect(ensureFlavorBuildDependencies(pkg, 'vue')).toEqual(['@vitejs/plugin-vue', '@vitejs/plugin-vue-jsx']);
-		expect(pkg.devDependencies).toEqual({ typescript: '~6.0.0', '@vitejs/plugin-vue': peers['@vitejs/plugin-vue'], '@vitejs/plugin-vue-jsx': peers['@vitejs/plugin-vue-jsx'] });
+		expect(ensureFlavorBuildDependencies(pkg, 'vue')).toEqual(['@vitejs/plugin-vue', '@vitejs/plugin-vue-jsx', 'vue-tsc']);
+		expect(pkg.devDependencies).toEqual({ typescript: '~6.0.0', '@vitejs/plugin-vue': peers['@vitejs/plugin-vue'], '@vitejs/plugin-vue-jsx': peers['@vitejs/plugin-vue-jsx'], 'vue-tsc': peers['vue-tsc'] });
 	});
 
 	it("versions @angular/build with the app's Angular tooling", () => {
