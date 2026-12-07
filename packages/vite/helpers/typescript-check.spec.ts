@@ -212,4 +212,23 @@ describe('type check failure policy', () => {
 		expect(output(warn)).toContain('TypeScript found 1 error; continuing build');
 		expect(output(warn)).not.toContain('HMR');
 	});
+
+	it('re-checks edited and added files across watch rebuilds of one plugin instance', async () => {
+		const plugin = pluginFor({ mode: 'development' });
+		const rebuild = () => (plugin.buildStart as unknown as () => Promise<void>)();
+		let tick = Date.now() / 1000;
+		const write = (file: string, code: string) => {
+			fs.writeFileSync(path.join(root, 'src', file), code);
+			tick += 10;
+			fs.utimesSync(path.join(root, 'src', file), tick, tick);
+		};
+
+		await expect(rebuild()).rejects.toThrow('TypeScript found 1 error.');
+		write('main.ts', 'export const count: number = 1;\n');
+		await expect(rebuild()).resolves.toBeUndefined();
+		write('extra.ts', "import { count } from './main';\nexport const label: string = count;\n");
+		await expect(rebuild()).rejects.toThrow('TypeScript found 1 error.');
+		write('main.ts', "export const count: string = 'one';\n");
+		await expect(rebuild()).resolves.toBeUndefined();
+	});
 });

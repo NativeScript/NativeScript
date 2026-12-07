@@ -316,8 +316,65 @@ function getTypeCheckOptions(setting?: TypeCheckSetting): ResolvedTypeCheckOptio
 	return resolved;
 }
 
-function collectDiagnostics(ts: TypeScript, program: TS.Program, parsedConfig: TS.ParsedCommandLine): readonly TS.Diagnostic[] {
+function collectDiagnostics(ts: TypeScript, program: TS.Program | TS.BuilderProgram, parsedConfig: TS.ParsedCommandLine): readonly TS.Diagnostic[] {
 	return ts.sortAndDeduplicateDiagnostics([...parsedConfig.errors, ...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics(), ...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()]);
+}
+
+interface CachedSourceFile {
+	mtime: number | undefined;
+	impliedNodeFormat: TS.ResolutionMode;
+	sourceFile: TS.SourceFile;
+}
+
+/** Parsed sources and semantic results kept by one plugin instance across `vite build --watch` rebuilds. */
+interface TypeCheckCache {
+	optionsKey?: string;
+	sourceFiles: Map<string, CachedSourceFile>;
+	builder?: TS.SemanticDiagnosticsBuilderProgram;
+}
+
+function createTypeCheckCache(): TypeCheckCache {
+	return { sourceFiles: new Map() };
+}
+
+/**
+ * A fresh host per check so its fileExists/readFile memoization never hides an
+ * added or deleted file; only parsed SourceFiles carry over, keyed on mtime.
+ * The incremental host stamps each SourceFile with a content hash, which the
+ * builder compares to decide which files to re-check.
+ */
+function createCachingCompilerHost(ts: TypeScript, options: TS.CompilerOptions, cache: TypeCheckCache): TS.CompilerHost {
+	const host = ts.createIncrementalCompilerHost(options);
+	const getSourceFile = host.getSourceFile;
+	host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
+		const mtime = ts.sys.getModifiedTime?.(fileName)?.getTime();
+		const impliedNodeFormat = typeof languageVersionOrOptions === 'object' ? languageVersionOrOptions.impliedNodeFormat : undefined;
+		const cached = cache.sourceFiles.get(fileName);
+		if (cached && !shouldCreateNewSourceFile && cached.mtime === mtime && cached.impliedNodeFormat === impliedNodeFormat) {
+			return cached.sourceFile;
+		}
+		const sourceFile = getSourceFile.call(host, fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+		if (sourceFile) {
+			cache.sourceFiles.set(fileName, { mtime, impliedNodeFormat, sourceFile });
+		} else {
+			cache.sourceFiles.delete(fileName);
+		}
+		return sourceFile;
+	};
+	return host;
+}
+
+function createTypeCheckProgram(ts: TypeScript, parsedConfig: TS.ParsedCommandLine, rootNames: readonly string[], cache: TypeCheckCache): TS.SemanticDiagnosticsBuilderProgram {
+	// Parsing depends on the compiler options (target, module detection), so cached SourceFiles only outlive a check under identical options.
+	const optionsKey = JSON.stringify(parsedConfig.options);
+	if (cache.optionsKey !== optionsKey) {
+		cache.optionsKey = optionsKey;
+		cache.sourceFiles.clear();
+		cache.builder = undefined;
+	}
+	const host = createCachingCompilerHost(ts, parsedConfig.options, cache);
+	cache.builder = ts.createSemanticDiagnosticsBuilderProgram(rootNames, parsedConfig.options, host, cache.builder, undefined, parsedConfig.projectReferences);
+	return cache.builder;
 }
 
 function isProjectDiagnostic(diagnostic: TS.Diagnostic, projectRoot: string): boolean {
@@ -386,6 +443,7 @@ function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | un
 }
 
 export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
+	const cache = createTypeCheckCache();
 	return {
 		name: 'ns-typescript-check',
 		apply: appliesToBuild,
@@ -410,11 +468,7 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 				return;
 			}
 
-			const program = ts.createProgram({
-				rootNames,
-				options: parsedConfig.options,
-				projectReferences: parsedConfig.projectReferences,
-			});
+			const program = createTypeCheckProgram(ts, parsedConfig, rootNames, cache);
 			const diagnostics = collectDiagnostics(ts, program, parsedConfig).filter((diagnostic) => isProjectDiagnostic(diagnostic, projectRoot) && isPlatformRelevantDiagnostic(diagnostic, opts.platform));
 
 			if (!diagnostics.length) {
