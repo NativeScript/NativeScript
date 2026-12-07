@@ -17,6 +17,21 @@ const sdkVersion = parseInt(Device.sdkVersion);
 
 Trace.enable();
 
+/**
+ * Schedules a step of the runner itself. The iOS runtime never runs a timer
+ * task inside another one, so a test that runs from a setTimeout callback
+ * would never see a setTimeout fire while waitUntilReady spins the run loop.
+ * A dedicated NSTimer keeps test bodies outside the runtime's timer tasks.
+ */
+export function scheduleRunnerStep(callback: () => void, delayMs: number): void {
+	if (__APPLE__) {
+		const timer = NSTimer.timerWithTimeIntervalRepeatsBlock(delayMs / 1000, false, () => callback());
+		NSRunLoop.currentRunLoop.addTimerForMode(timer, NSRunLoopCommonModes);
+	} else {
+		setTimeout(callback, delayMs);
+	}
+}
+
 export interface TestInfoEntry {
 	testFunc: () => void;
 	instance: Object;
@@ -118,7 +133,7 @@ function runAsync(testInfo: TestInfoEntry, recursiveIndex: number, testTimeout?:
 				testInfo.errorMessage = 'Test timeout.';
 				runTests(testsQueue, recursiveIndex + 1);
 			} else {
-				setTimeout(checkFinished, 20);
+				scheduleRunnerStep(checkFinished, 20);
 			}
 		}
 	};
@@ -134,7 +149,7 @@ function runAsync(testInfo: TestInfoEntry, recursiveIndex: number, testTimeout?:
 		doneCallback(e);
 	}
 
-	setTimeout(checkFinished, 20);
+	scheduleRunnerStep(checkFinished, 20);
 }
 
 export function runTests(tests: Array<TestInfoEntry>, recursiveIndex) {
