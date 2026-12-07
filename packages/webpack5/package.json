@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/webpack",
-	"version": "5.0.43-next.9",
+	"version": "5.0.44-next.1",
 	"private": false,
 	"main": "dist/index.js",
 	"files": [
@@ -9,7 +9,7 @@
 	"bin": {
 		"nativescript-webpack": "dist/bin/index.js"
 	},
-	"license": "Apache-2.0",
+	"license": "MIT",
 	"scripts": {
 		"test": "jest",
 		"copy-stubs": "mkdirp dist/stubs && cp -R src/stubs/* dist/stubs"

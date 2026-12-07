@@ -1,0 +1,16 @@
+<Page loaded="pageLoaded">
+    <ListView id="lv-sections" items="{{ sections }}" sectioned="true" stickyHeader="true" stickyHeaderHeight="36"
+        itemTemplateSelector="age % 2 === 0 ? 'green':'red'" itemTap="onItemTap">
+        <ListView.stickyHeaderTemplate>
+            <Label text="{{ title }}" backgroundColor="#333" color="white" fontWeight="bold" padding="8 12"/>
+        </ListView.stickyHeaderTemplate>
+        <ListView.itemTemplates>
+            <template key="red">
+                <Label text="{{ name + ' ' + id + ' (age ' + age + ')' }}" style.backgroundColor="red"/>
+            </template>
+            <template key="green">
+                <Label text="{{ name + ' ' + id + ' (age ' + age + ')' }}" style.backgroundColor="green"/>
+            </template>
+        </ListView.itemTemplates>
+    </ListView>
+</Page>
