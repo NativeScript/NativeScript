@@ -22,7 +22,7 @@ So a flavor brings no HMR code of its own. Its framework's Vite plugin must emit
 | Part | Responsibility |
 | --- | --- |
 | **Config helper** | Calls `registerFrameworkFlavor`, wraps `baseConfig({ mode, flavor })`, adds the framework's Vite plugin. |
-| **`server`** (optional) | Device loader configuration: import-map specifiers, volatile URL patterns, query-identity paths. |
+| **`server`** (optional) | Dev server configuration: import-map specifiers, volatile URL patterns, the entry boundary, transform checks and gated events. |
 
 ## Package layout
 
@@ -100,6 +100,9 @@ registerFrameworkFlavor({
 | --- | --- | --- |
 | `importMapSpecifiers()` | Bare specifiers the device import map must carry beyond the app's `dependencies`. | Vue: `['nativescript-vue', 'vue']`; Solid: `['solid-js']` |
 | `volatilePatterns()` | URL substrings the runtime drops from its registry before every dynamic import of a matching URL, so each import re-fetches. | Angular: `['/@ng/component']` |
+| `entryBoundary` | A `FrameworkEntryBoundary` (`{ module, dispose, settled? }`): the module and exports that turn an edit reaching the app entry into a soft reboot. Without one, such an edit gets Vite's `full-reload`. | TypeScript and JavaScript: `@nativescript/vite/hmr/frameworks/core/client/reboot.js` |
+| `verifyTransform(module)` | Rejects a module whose transform succeeded but whose output can't run, before an update carrying it goes out. | Angular: a component its compiler gave up on |
+| `gatedEvents` | Custom events held until the update of the same save has passed its compile check, and dropped when it failed. | Angular: `['angular:component-update']` |
 
 ## Checklist
 
@@ -111,7 +114,7 @@ registerFrameworkFlavor({
 
 ## Reference
 
-- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `getTypeCheckPlugins`; types `FrameworkFlavorDefinition`, `FrameworkServerStrategy`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`.
+- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `getTypeCheckPlugins`; types `FrameworkFlavorDefinition`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`.
 - `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy }`, documented in `hmr/framework-flavors.ts`.
-- `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?() }`, documented in `hmr/server/framework-strategy.ts`.
+- `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?(); entryBoundary?; verifyTransform?(); gatedEvents? }`, documented in `hmr/server/framework-strategy.ts`.
 - Worked example: [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane).

@@ -24,9 +24,12 @@
 
 ---
 
-## Prerequisites
+## Requirements
 
-- NativeScript 9 or higher
+- NativeScript CLI 9.2 or newer.
+- The 9.2 runtimes: `@nativescript/ios` 9.2 and `@nativescript/android` 9.2.
+
+Older CLIs and runtimes are not supported.
 
 ## Install
 
@@ -86,7 +89,7 @@ The CLI picks the dev-server settings for each session on its own:
 - **Staging directory** — `.ns-vite-build/<platform>`, so iOS and Android
   builds never overwrite each other's output.
 
-Both can still be pinned explicitly:
+Both can be pinned explicitly:
 
 | Environment variable | Purpose | Default |
 | --- | --- | --- |
@@ -109,19 +112,7 @@ ns debug ios       # dev server on 5173
 ns debug android   # 5173 is busy → dev server on 5174
 ```
 
-Each session gets its own port and staging directory. Older CLIs that don't
-pick ports need them set by hand per terminal:
-
-```bash
-# Terminal 1: iOS
-NS_HMR_PORT=5173 NS_VITE_DIST_DIR=.ns-vite-build/ios ns debug ios
-
-# Terminal 2: Android
-NS_HMR_PORT=5174 NS_VITE_DIST_DIR=.ns-vite-build/android ns debug android
-```
-
-The inline environment syntax above is for POSIX shells; use the equivalent
-assignment on Windows.
+Each session gets its own port and staging directory.
 
 ### Advanced: running `vite serve` yourself
 
@@ -214,6 +205,55 @@ export default defineConfig(({ mode }): UserConfig => {
 	});
 });
 ```
+
+### Runtime `require`
+
+`__non_webpack_require__` is the runtime's own `require`, created with `createRequire('app:///')` from `node:module`. It is the same in dev and in builds. Specifiers reach the runtime unchanged and resolve from the app root on the device, as under webpack: a relative path is relative to where the bundle lives, not to the source file.
+
+New code that needs a runtime `require` should create one:
+
+```ts
+import { createRequire } from 'node:module';
+
+const require = createRequire('app:///');
+```
+
+`app:///` is the app root, so `app:///x` is the same file as `~/x`.
+
+Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they throw, because the session replaces the runtime's global `require` with one that throws. Set `NS_VITE_STRICT_REQUIRE=0` to turn that check off.
+
+### Build output
+
+A build (release, or a `--no-hmr` run) writes these files at the app root:
+
+- `bundle.mjs`, the entry.
+- Chunks as flat `<name>-<hash>.mjs` files next to `bundle.mjs`.
+- Workers, emitted the same way as chunks.
+- On Android, custom `Activity` and `Application` components as `<name>.mjs`.
+- Other emitted assets, such as images imported from JS, in `bundle-assets/`.
+- The app's `assets/` and `fonts/` folders (in the app source folder, e.g. `src/`), copied as-is.
+
+Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
+
+### CSS
+
+`url()` in CSS is never rewritten, in dev or in builds. Core resolves it on the device, so `url(~/assets/x.png)` loads the copied `assets/x.png` at runtime.
+
+The app's PostCSS config (`postcss.config.*`, `package.json#postcss`, or an inline `css.postcss` object in the Vite config) is loaded and merged with ours. Plugins run in this order:
+
+1. The platform-aware `postcss-import`, when it resolves and the app's config has no `postcss-import` of its own.
+2. The app's plugins, in order.
+3. Our plugin that keeps `url()` as written.
+
+Editing the PostCSS config restarts the dev server.
+
+### Workers
+
+```ts
+const worker = new Worker(new URL('./x.worker.ts', import.meta.url));
+```
+
+This works in dev and in builds. The runtime reads the module format from the file, so the `type` option is not needed.
 
 ## Explore More
 
