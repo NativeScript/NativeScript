@@ -53,7 +53,7 @@ export interface NsHmrRuntimeDeps {
 	rebootSettledTimeoutMs?: number;
 	/** How long `nativescript:beforeRestart` listeners may hold up a restart. */
 	beforeRestartTimeoutMs?: number;
-	/** The runtime's `ns:module` API; read from the runtime when absent. */
+	/** The runtime's `ns:module` API; the builtin when absent. */
 	devHost?: Pick<NsRuntimeDevHostApi, 'invalidateModules'>;
 }
 
@@ -161,8 +161,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	function invalidateModules(urls: string[]): void {
 		if (!urls.length) return;
 		try {
-			const invalidate = (deps.devHost ?? nsRuntimeDevHostApi()).invalidateModules;
-			if (typeof invalidate === 'function') invalidate(urls);
+			(deps.devHost ?? nsRuntimeDevHostApi()).invalidateModules(urls);
 		} catch (err) {
 			client.logger.error(err);
 		}

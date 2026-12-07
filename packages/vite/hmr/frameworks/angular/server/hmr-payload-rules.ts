@@ -218,7 +218,7 @@ export function applyComponentUpdateRules(payload: unknown, context: ComponentUp
 /**
  * Answer for a `/@ng/component` fetch that must not replace metadata: Angular's
  * `<Class>_HmrLoad` runs `m.default && ɵɵreplaceMetadata(...)`, so a module
- * without a default is a no-op. The iOS HTTP loader rejects an empty body.
+ * without a default is a no-op.
  */
 export const NG_COMPONENT_NO_UPDATE_MODULE = 'export default undefined;\n';
 

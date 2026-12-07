@@ -43,17 +43,24 @@ export interface NsRuntimeConfigurePayload {
  * client sweeps tracked instances during a full reload
  * (`worker.terminate()` cascades to nested workers natively).
  *
- * Every member is optional: a non-dev environment (or a test) may expose
- * none or only some of them, and callers degrade gracefully. Missing
- * members are absent — never present-but-throwing — so feature checks work.
+ * The exports every runtime build has; debug builds add diagnostics this
+ * package doesn't use.
  */
 export interface NsRuntimeDevHostApi {
-	/** `configureLoader` — import map + volatile URL patterns for the sync resolver. */
-	configureLoader?: (config: NsRuntimeConfigurePayload) => void;
-	/** `invalidateModules` — registry eviction. */
-	invalidateModules?: (urls: string[]) => void;
-	/** `createRequire` — a CommonJS `require` resolving against a local file path or `file:` URL. */
-	createRequire?: (filenameOrURL: string | URL) => (specifier: string) => unknown;
+	/** Import map + volatile URL patterns for the sync resolver. */
+	configureLoader: (config: NsRuntimeConfigurePayload) => void;
+	/** Registry eviction. */
+	invalidateModules: (urls: string[]) => void;
+	/** URLs of every module in the registry. */
+	getLoadedModuleUrls: () => string[];
+	/** Turns the runtime's HTTP module cache on or off. */
+	setHttpCacheEnabled: (enabled: boolean) => void;
+	/** Empties the runtime's HTTP module cache. */
+	clearHttpCache: () => void;
+	/** A CommonJS `require` resolving against a local file path, `file:` URL or `app:` URL. */
+	createRequire: (filenameOrURL: string | URL) => (specifier: string) => unknown;
+	/** {@link NsRuntimeDevHostApi.createRequire}, settling async module graphs by pumping the event loop. */
+	createPumpingRequire: (filenameOrURL: string | URL, options?: { deadlineSeconds?: number; onTimeout?: 'throw' | 'return-pending'; pumpRunLoop?: boolean }) => (specifier: string) => unknown;
 }
 
 function isNonEmptyString(value: unknown): value is string {

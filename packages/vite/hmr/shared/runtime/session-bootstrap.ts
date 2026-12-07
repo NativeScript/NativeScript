@@ -1,6 +1,6 @@
 import { Application } from '@nativescript/core/application';
 import { assertNsDevSessionDescriptor, type NsDevSessionDescriptor, type NsRuntimeConfigurePayload, type NsRuntimeDevHostApi } from './browser-runtime-contract.js';
-import { loadNsRuntimeDevHostApi } from './runtime-host.js';
+import { nsRuntimeDevHostApi } from './runtime-host.js';
 import { ensureHmrDevOverlayRuntimeInstalled } from './dev-overlay.js';
 import { formatBootTimeline, type BootTrace } from './boot-timeline.js';
 import { nsDev } from './dev-globals.js';
@@ -33,17 +33,10 @@ function describeError(error: unknown) {
 }
 
 function configureLoaderImportMap(config: NsRuntimeConfigurePayload, origin: string, runtimeApi: NsRuntimeDevHostApi) {
-	const configureLoader = runtimeApi.configureLoader;
-	if (typeof configureLoader !== 'function') {
-		// Not verbose-gated: without the import map every bare specifier the
-		// device resolves at runtime fails, far from this cause.
-		console.error('[ns-entry] ns:module configureLoader is unavailable — the import map cannot be installed and bare-specifier imports WILL fail. Update @nativescript/ios to a runtime that provides the ns:module builtin module.');
-		return;
-	}
 	if (!config || typeof config !== 'object' || !config.importMap || typeof config.importMap !== 'object') {
 		throw new Error('Invalid NativeScript import map payload');
 	}
-	configureLoader({
+	runtimeApi.configureLoader({
 		importMap: importMapOnOrigin(config.importMap, origin),
 		volatilePatterns: Array.isArray(config.volatilePatterns) ? config.volatilePatterns : [],
 	});
@@ -104,7 +97,7 @@ export async function startBrowserRuntimeSession(source: DevSessionSource, verbo
 		trace.session = { ok: true, ms: Date.now() - trace.t0 };
 
 		const tImap = Date.now();
-		configureLoaderImportMap(configModule.default, origin, await loadNsRuntimeDevHostApi());
+		configureLoaderImportMap(configModule.default, origin, nsRuntimeDevHostApi());
 		trace.importMap = { ok: true, ms: Date.now() - tImap };
 		nsDev().httpOrigin = origin;
 		stamp(verbose, 'session ready');

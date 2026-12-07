@@ -27,6 +27,8 @@ const app = vi.hoisted(() => {
 vi.mock('@nativescript/core/application', () => ({ Application: app }));
 vi.mock('@nativescript/core/color', () => ({}));
 vi.mock('@nativescript/core/ui', () => ({}));
+const runtimeApi = vi.hoisted(() => ({}) as Record<string, unknown>);
+vi.mock('ns:module', () => ({ default: runtimeApi }));
 
 import { getGlobalScope } from './global-scope.js';
 import { NS_DEV_SYMBOL_KEY, nsDev } from './dev-globals.js';
@@ -50,7 +52,8 @@ const ENTRY_URL = `${ORIGIN}${SESSION.entryPath}`;
 const LOADER_CONFIG = { importMap: { imports: { '@nativescript/core': '/node_modules/@nativescript/core/index.js' } }, volatilePatterns: ['/@ng/component'] };
 
 function stubRuntime(api: Record<string, unknown>) {
-	vi.doMock('ns:module', () => ({ default: api }));
+	for (const key of Object.keys(runtimeApi)) delete runtimeApi[key];
+	Object.assign(runtimeApi, api);
 }
 
 function modules(overrides: Record<string, () => Promise<unknown>> = {}) {
@@ -77,7 +80,6 @@ beforeEach(async () => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
-	vi.doUnmock('ns:module');
 	vi.useRealTimers();
 	delete getGlobalScope()[Symbol.for(NS_DEV_SYMBOL_KEY)];
 });
@@ -195,12 +197,5 @@ describe('startBrowserRuntimeSession', () => {
 		stubRuntime({ configureLoader: vi.fn() });
 		await startBrowserRuntimeSession(SOURCE, true, modules({ [URLS.importMapUrl]: () => Promise.reject(new Error('offline')) }));
 		expect(info.mock.calls.map((call) => String(call[0])).some((line) => /^\[ns-boot\] FAILED total=\d+ms: offline$/.test(line))).toBe(true);
-	});
-
-	it('reports a missing configureLoader loudly and still boots', async () => {
-		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		stubRuntime({});
-		await expect(startBrowserRuntimeSession(SOURCE, false, modules())).resolves.toBeUndefined();
-		expect(error.mock.calls[0][0]).toContain('configureLoader is unavailable');
 	});
 });

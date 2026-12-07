@@ -1,27 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-afterEach(() => {
-	vi.doUnmock('ns:module');
-	vi.resetModules();
-});
+const api = vi.hoisted(() => ({ configureLoader: () => undefined, invalidateModules: () => undefined }));
+vi.mock('ns:module', () => ({ default: api }));
 
-describe('loadNsRuntimeDevHostApi', () => {
-	it("loads the dev surface from the ns:module builtin's default export", async () => {
-		const configureLoader = () => undefined;
-		const invalidateModules = () => undefined;
-		vi.doMock('ns:module', () => ({ default: { configureLoader, invalidateModules } }));
-		const { loadNsRuntimeDevHostApi, nsRuntimeDevHostApi } = await import('./runtime-host.js');
+import { nsRuntimeDevHostApi } from './runtime-host.js';
 
-		expect(nsRuntimeDevHostApi()).toEqual({});
-		const api = await loadNsRuntimeDevHostApi();
-		expect(api.configureLoader).toBe(configureLoader);
-		expect(nsRuntimeDevHostApi().invalidateModules).toBe(invalidateModules);
-	});
-
-	it('leaves an empty surface when the runtime has no ns:module builtin', async () => {
-		const { loadNsRuntimeDevHostApi, nsRuntimeDevHostApi } = await import('./runtime-host.js');
-
-		expect(await loadNsRuntimeDevHostApi()).toEqual({});
-		expect(nsRuntimeDevHostApi()).toEqual({});
+describe('nsRuntimeDevHostApi', () => {
+	it("is the ns:module builtin's default export", () => {
+		expect(nsRuntimeDevHostApi()).toBe(api);
 	});
 });

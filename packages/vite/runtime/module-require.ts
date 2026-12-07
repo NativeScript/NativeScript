@@ -1,5 +1,4 @@
-// Statically imported: a runtime without the builtin has no createRequire to delegate to,
-// and a static import serves every isolate (workers too) synchronously.
+// Statically imported: a static import serves every isolate (workers too) synchronously.
 import { createRequire } from 'ns:module';
 import { knownFolders } from '@nativescript/core/file-system';
 
