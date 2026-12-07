@@ -111,14 +111,6 @@ export function registerImportMapRoute(server: ViteDevServer, options: RegisterI
 			const urlObj = new URL(req.url || '', 'http://localhost');
 			if (urlObj.pathname !== IMPORT_MAP_PATH) return next();
 
-			res.setHeader('Access-Control-Allow-Origin', '*');
-			res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-			if (req.method === 'OPTIONS') {
-				res.statusCode = 204;
-				res.end();
-				return;
-			}
-
 			const strategy = getStrategy();
 			const runtimeConfig = buildRuntimeConfig({
 				projectRoot: server.config.root,

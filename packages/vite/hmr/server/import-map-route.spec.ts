@@ -28,7 +28,7 @@ type FakeRes = {
 function makeRes(): FakeRes {
 	return {
 		// Node's ServerResponse defaults to 200; the handler only overrides it
-		// for the 204 (OPTIONS) and 500 (error) paths.
+		// on the 500 (error) path.
 		statusCode: 200,
 		headers: {},
 		ended: false,
@@ -83,19 +83,6 @@ describe('registerImportMapRoute', () => {
 		expect(mockBuildRuntimeConfig).not.toHaveBeenCalled();
 	});
 
-	it('answers OPTIONS preflight with 204 + CORS and no body', async () => {
-		const { handler } = mount();
-		const next = vi.fn();
-		const res = makeRes();
-		await handler({ url: IMPORT_MAP_PATH, method: 'OPTIONS', headers: {} }, res, next);
-		expect(next).not.toHaveBeenCalled();
-		expect(res.statusCode).toBe(204);
-		expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
-		expect(res.headers['Access-Control-Allow-Methods']).toBe('GET, OPTIONS');
-		expect(res.body).toBeUndefined();
-		expect(mockBuildRuntimeConfig).not.toHaveBeenCalled();
-	});
-
 	it('serves the runtime config as a module on GET', async () => {
 		const { handler } = mount();
 		const next = vi.fn();
@@ -103,7 +90,7 @@ describe('registerImportMapRoute', () => {
 		await handler({ url: IMPORT_MAP_PATH, method: 'GET', headers: { host: 'localhost:5173' } }, res, next);
 		expect(next).not.toHaveBeenCalled();
 		expect(res.statusCode).toBe(200);
-		expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
+		expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
 		expect(String(res.headers['Content-Type'])).toContain('application/javascript');
 		expect(mockBuildRuntimeConfig).toHaveBeenCalledTimes(1);
 		const parsed = moduleDefault(res.body);

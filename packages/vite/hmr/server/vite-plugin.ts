@@ -129,17 +129,6 @@ export function startDevClient(deviceOptions) {
 `;
 }
 
-function sendCorsPreflight(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): boolean {
-	res.setHeader('Access-Control-Allow-Origin', '*');
-	res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-	if (req.method === 'OPTIONS') {
-		res.statusCode = 204;
-		res.end();
-		return true;
-	}
-	return false;
-}
-
 /** The dev server's WebSocket token, chosen by the NativeScript CLI, which hands it to each device in its `dev-server.json`. */
 export const HMR_TOKEN_ENV = 'NS_HMR_TOKEN';
 
@@ -292,7 +281,6 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 				try {
 					const url = new URL(req.url || '', 'http://localhost');
 					if (url.pathname !== NS_DEV_SESSION_PATH) return next();
-					if (sendCorsPreflight(req, res)) return;
 
 					const descriptor = createNsDevSessionDescriptor({
 						projectRoot: config?.root || process.cwd(),
