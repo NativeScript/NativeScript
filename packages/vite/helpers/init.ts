@@ -31,7 +31,7 @@ interface BuildDependency {
 const FLAVOR_BUILD_DEPS: Record<string, readonly BuildDependency[]> = {
 	angular: [{ name: '@analogjs/vite-plugin-angular' }, { name: '@angular/build', versionFrom: ['@angular-devkit/build-angular', '@angular/core'] }],
 	vue: [{ name: '@vitejs/plugin-vue' }, { name: '@vitejs/plugin-vue-jsx' }, { name: 'vue-tsc' }],
-	solid: [{ name: 'vite-plugin-solid' }],
+	solid: [{ name: '@solidjs/vite-plugin' }],
 };
 
 function readPackageJson(): PackageJson {

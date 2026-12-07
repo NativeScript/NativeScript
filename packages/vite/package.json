@@ -100,12 +100,12 @@
 	"peerDependencies": {
 		"@analogjs/vite-plugin-angular": "^3.0.1",
 		"@angular/build": "^21.0.0 || ^22.0.0",
+		"@solidjs/vite-plugin": "^3.0.1",
 		"@vitejs/plugin-vue": "^6.0.5",
 		"@vitejs/plugin-vue-jsx": "^5.1.5",
 		"@vue/compiler-sfc": "^3.5.0",
 		"react-reconciler": "^0.32.0",
 		"typescript": "*",
-		"vite-plugin-solid": "^2.11.11",
 		"vue-tsc": "^3.2.0"
 	},
 	"peerDependenciesMeta": {
@@ -113,6 +113,9 @@
 			"optional": true
 		},
 		"@angular/build": {
+			"optional": true
+		},
+		"@solidjs/vite-plugin": {
 			"optional": true
 		},
 		"@vitejs/plugin-vue": {
@@ -130,9 +133,6 @@
 		"typescript": {
 			"optional": true
 		},
-		"vite-plugin-solid": {
-			"optional": true
-		},
 		"vue-tsc": {
 			"optional": true
 		}
@@ -140,13 +140,13 @@
 	"devDependencies": {
 		"@analogjs/vite-plugin-angular": "^3.0.1",
 		"@angular/build": "^22.0.0",
+		"@solidjs/vite-plugin": "^3.0.1",
 		"@types/css": "^0.0.38",
 		"@types/node": "^24.9.1",
 		"@vitejs/plugin-vue": "^6.0.5",
 		"@vitejs/plugin-vue-jsx": "^5.1.5",
 		"@vue/compiler-sfc": "^3.5.0",
 		"react-reconciler": "^0.32.0",
-		"vite-plugin-solid": "^2.11.11",
 		"vitest": "~4.0.9",
 		"vue-tsc": "^3.2.0"
 	},
