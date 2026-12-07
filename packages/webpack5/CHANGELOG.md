@@ -1,3 +1,59 @@
+## 5.0.43 (2026-12-02)
+
+### 🩹 Fixes
+
+- **webpack:** keep a newline before downleveled native classes ([#11683](https://github.com/NativeScript/NativeScript/pull/11683), [#11681](https://github.com/NativeScript/NativeScript/issues/11681))
+
+### ❤️ Thank You
+
+- Martin Richtsfeld @mrichtsfeld
+- Nathan Walker
+
+## 5.0.42 (2026-11-21)
+
+### 🩹 Fixes
+
+- **webpack:** keep source map positions in native-class loaders ([#11647](https://github.com/NativeScript/NativeScript/pull/11647))
+- **webpack:** keep source map positions in app-css-loader ([#11646](https://github.com/NativeScript/NativeScript/pull/11646))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
+## 5.0.41 (2026-11-10)
+
+### 🩹 Fixes
+
+- **webpack:** find ExternalModuleFactoryPlugin where webpack 5.112 moved it ([#11633](https://github.com/NativeScript/NativeScript/pull/11633))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
+## 5.0.40 (2026-11-09)
+
+### 🚀 Features
+
+- **webpack,vite:** keep ns: builtin module imports for the runtime  [skip ci] ([#11626](https://github.com/NativeScript/NativeScript/pull/11626))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
+## 5.0.39 (2026-10-16)
+
+### 🩹 Fixes
+
+- **webpack:** find WorkerDependency where webpack 5.112 moved it ([#11547](https://github.com/NativeScript/NativeScript/pull/11547))
+- keep escaped commas inside CSS selectors ([#11463](https://github.com/NativeScript/NativeScript/pull/11463))
+- **webpack:** downlevel NativeClass classes in files updated by earlier transformers ([#11314](https://github.com/NativeScript/NativeScript/pull/11314))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+- Nathan Walker
+- Osei Fortune @triniwiz
+
 ## 5.0.38 (2026-07-22)
 
 This was a version bump only for webpack5 to align it with other projects, there were no code changes.

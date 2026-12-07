@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { setUserDefineEntries } from '../../helpers/global-defines.js';
@@ -63,6 +64,20 @@ describe('buildDepsBundleEntryCode', () => {
 		expect(code).toContain('globalThis.__NS_DEPS_MODULES__');
 		expect(code).toContain(`__nsDepsReg["node_modules/pkg-a/index.js"] = __ns_dep_0__;`);
 		expect(code).toContain(`__nsDepsReg["node_modules/pkg-b/lib/x.js"] = __ns_dep_1__;`);
+		expect(code).not.toContain('__nsDepsLazy');
+	});
+
+	it('registers lazy files behind a getter instead of importing them', () => {
+		const code = buildDepsBundleEntryCode([
+			{ key: 'node_modules/pkg-a/index.js', absPath: '/proj/node_modules/pkg-a/index.js' },
+			{ key: 'node_modules/pkg-a/esm.js', absPath: '/proj/node_modules/pkg-a/esm.js', lazy: true },
+			{ key: 'node_modules/pkg-a/cjs.js', absPath: '/proj/node_modules/pkg-a/cjs.js', lazy: true, cjs: true },
+		]);
+		expect(code).toContain(`import * as __ns_dep_0__ from "/proj/node_modules/pkg-a/index.js";`);
+		expect(code).not.toContain('from "/proj/node_modules/pkg-a/esm.js"');
+		expect(code).not.toContain('from "/proj/node_modules/pkg-a/cjs.js"');
+		expect(code).toContain(`__nsDepsLazy("node_modules/pkg-a/esm.js", () => require("/proj/node_modules/pkg-a/esm.js"));`);
+		expect(code).toContain(`__nsDepsLazy("node_modules/pkg-a/cjs.js", () => __nsDepsCjsNamespace(require("/proj/node_modules/pkg-a/cjs.js")));`);
 	});
 });
 
@@ -184,6 +199,13 @@ describe('collectDepsModuleExportInfo', () => {
 		expect(info.hasDefault).toBe(false);
 	});
 
+	it('reads a minified one-line .mjs as ESM (clsx shape)', () => {
+		const abs = write('min/clsx.mjs', `function r(e){return e}export function clsx(){return r(arguments[0])}export default clsx;`);
+		const info = collectDepsModuleExportInfo(abs, 'ios');
+		expect(info.names).toEqual(['clsx']);
+		expect(info.hasDefault).toBe(true);
+	});
+
 	it('flags UMD factories with no static export names as opaque CJS', () => {
 		const abs = write('umd.js', `!function(e,t){"object"==typeof exports?module.exports=t():e.lib=t()}(this,function(){return {}});\n`);
 		const info = collectDepsModuleExportInfo(abs, 'ios');
@@ -220,11 +242,12 @@ describe('buildDepsShimCode', () => {
 	});
 
 	it('filters reserved words and non-identifier names but keeps Unicode identifiers', () => {
-		const code = buildDepsShimCode('node_modules/pkg-a/index.js', ['ok', 'default', 'class', 'not-an-ident', '\u0275\u0275defineInjectable'], false);
+		const code = buildDepsShimCode('node_modules/pkg-a/index.js', ['ok', 'default', 'class', 'package', 'not-an-ident', '\u0275\u0275defineInjectable'], false);
 		expect(code).toContain('export const ok = ');
 		expect(code).toContain('export const \u0275\u0275defineInjectable = ');
 		expect(code).not.toContain('export const default');
 		expect(code).not.toContain('export const class');
+		expect(code).not.toContain('export const package');
 		expect(code).not.toContain('not-an-ident');
 	});
 });
@@ -246,7 +269,14 @@ function createFixtureProject(): string {
 	write('node_modules/pkg-a/index.js', `import { helper } from './helper.js';\nexport const A = 'a' + helper;\nexport * from './extra.js';\nexport const load = () => import('./lazy.js');\n`);
 	write('node_modules/pkg-a/helper.js', `export const helper = 'h';\n`);
 	write('node_modules/pkg-a/extra.js', `export const EXTRA = 1;\n`);
-	write('node_modules/pkg-a/lazy.js', `export const LAZY = 1;\n`);
+	write('node_modules/pkg-a/lazy.js', `import { LAZY_DEP } from './lazy-dep.js';\nexport const LAZY = LAZY_DEP;\nexport const loadMore = () => import('./lazier.js');\n`);
+	write('node_modules/pkg-a/lazy-dep.js', `export const LAZY_DEP = 1;\n`);
+	write('node_modules/pkg-a/lazier.js', `export const LAZIER = 2;\n`);
+	// A dynamic import whose closure cannot resolve, next to one that can.
+	write('node_modules/pkg-k/package.json', JSON.stringify({ name: 'pkg-k', version: '1.0.0', module: 'index.js' }));
+	write('node_modules/pkg-k/index.js', `export const K = 'k';\nexport const broken = () => import('./broken.js');\nexport const fine = () => import('./fine.js');\n`);
+	write('node_modules/pkg-k/broken.js', `export * from './not-shipped.js';\n`);
+	write('node_modules/pkg-k/fine.js', `export const FINE = 1;\n`);
 	// CJS package: bundleable, but not shim-servable (no static ESM exports).
 	write('node_modules/pkg-b/package.json', JSON.stringify({ name: 'pkg-b', version: '1.0.0', main: 'index.js' }));
 	write('node_modules/pkg-b/index.js', `module.exports = { b: 1 };\n`);
@@ -286,6 +316,14 @@ function createFixtureProject(): string {
 	// Dep code reading app-level `__FOO__` defines (Vue feature-flag shape).
 	write('node_modules/pkg-flags/package.json', JSON.stringify({ name: 'pkg-flags', version: '1.0.0', module: 'index.js' }));
 	write('node_modules/pkg-flags/index.js', `export const optionsApi = typeof __VUE_OPTIONS_API__ === 'boolean' ? __VUE_OPTIONS_API__ : 'unset';\nexport const bad = typeof __BAD_DEFINE__ === 'undefined' ? 'unset' : __BAD_DEFINE__;\n`);
+	// A package probing an optional dependency with a guarded require. The dependency throws on
+	// evaluation, by design.
+	write('node_modules/pkg-guard/package.json', JSON.stringify({ name: 'pkg-guard', version: '1.0.0', module: 'index.js' }));
+	write('node_modules/pkg-guard/index.js', `export { helper } from './helper.js';\nexport function probe() {\n  try {\n    return require('pkg-media').Audio;\n  } catch (e) {\n    return 'caught';\n  }\n}\n`);
+	write('node_modules/pkg-guard/helper.js', `exports.helper = () => 'helped';\n`);
+	write('node_modules/pkg-media/package.json', JSON.stringify({ name: 'pkg-media', version: '1.0.0', module: 'index.js' }));
+	write('node_modules/pkg-media/index.js', `export { Audio } from './audio';\n`);
+	write('node_modules/pkg-media/audio.js', `throw new Error('pkg-media is not supported here');\n`);
 	return projectRoot;
 }
 
@@ -339,9 +377,13 @@ describe('generateDepsBundle', () => {
 		expect(state!.keys).toContain('node_modules/pkg-a/extra.js');
 		expect(state!.keys).toContain('node_modules/pkg-b/index.js');
 		expect(state!.keys).toContain('node_modules/pkg-c/dist/entry.mjs');
-		// Dynamic import target stays external at its canonical /ns/m URL.
-		expect(state!.keys).not.toContain('node_modules/pkg-a/lazy.js');
+		// Dynamic import targets stay external at their canonical /ns/m URL, but
+		// they and their closures (including chained import()s) are registered.
 		expect(state!.code).toContain('"/ns/m/node_modules/pkg-a/lazy"');
+		expect(state!.code).toContain('"/ns/m/node_modules/pkg-a/lazier"');
+		expect(state!.keys).toContain('node_modules/pkg-a/lazy.js');
+		expect(state!.keys).toContain('node_modules/pkg-a/lazy-dep.js');
+		expect(state!.keys).toContain('node_modules/pkg-a/lazier.js');
 		expect(state!.code).toContain('__NS_DEPS_MODULES__');
 		expect(state!.specToKey.get('/node_modules/pkg-c')).toBe('node_modules/pkg-c/dist/entry.mjs');
 	});
@@ -355,6 +397,46 @@ describe('generateDepsBundle', () => {
 		expect(second!.hash).toBe(first!.hash);
 		expect(second!.code).toBe(first!.code);
 		expect(second!.keys).toEqual(first!.keys);
+	});
+
+	it('evaluates transitive files on first use, so a guarded require of a throwing module stays guarded', async () => {
+		const state = await generateDepsBundle({ projectRoot, platform: 'ios', mode: 'development', flavor: 'typescript', recordedPaths: ['/ns/m/node_modules/pkg-guard/index.js'] });
+		expect(state).not.toBeNull();
+		expect(state!.keys).toContain('node_modules/pkg-media/index.js');
+		expect(state!.keys).toContain('node_modules/pkg-media/audio.js');
+
+		// Each copy evaluates as its own module instance: esbuild's CommonJS wrapper remembers a
+		// module whose first evaluation threw, so each check needs a fresh one.
+		const evaluate = async (name: string) => {
+			const file = path.join(projectRoot, `deps-bundle-${name}-${Date.now()}.mjs`);
+			writeFileSync(file, state!.code);
+			(globalThis as any).__NS_DEPS_MODULES__ = undefined;
+			// Evaluating the bundle must not evaluate the throwing file.
+			await import(pathToFileURL(file).href);
+			return (globalThis as any).__NS_DEPS_MODULES__;
+		};
+		const previous = (globalThis as any).__NS_DEPS_MODULES__;
+		try {
+			// The guarded require still sees the throw...
+			const guarded = await evaluate('guarded');
+			expect(guarded['node_modules/pkg-guard/index.js'].probe()).toBe('caught');
+			expect(guarded['node_modules/pkg-guard/helper.js'].helper()).toBe('helped');
+			expect(guarded['node_modules/pkg-guard/helper.js'].default.helper()).toBe('helped');
+			// ...and a direct read reports it, as importing the module would.
+			const registry = await evaluate('direct');
+			expect(() => registry['node_modules/pkg-media/audio.js']).toThrow('pkg-media is not supported here');
+		} finally {
+			(globalThis as any).__NS_DEPS_MODULES__ = previous;
+		}
+	});
+
+	it('leaves a dynamic import whose closure fails to build per-module', async () => {
+		const state = await generateDepsBundle({ projectRoot, platform: 'ios', mode: 'development', flavor: 'typescript', recordedPaths: ['/ns/m/node_modules/pkg-k/index.js'] });
+		expect(state).not.toBeNull();
+		expect(state!.keys).toContain('node_modules/pkg-k/index.js');
+		expect(state!.keys).toContain('node_modules/pkg-k/fine.js');
+		expect(state!.keys).not.toContain('node_modules/pkg-k/broken.js');
+		expect(state!.code).toContain('"/ns/m/node_modules/pkg-k/broken"');
 	});
 
 	it('returns null when the recording has no bundleable node_modules entries', async () => {
@@ -541,18 +623,58 @@ describe('createDepsBundleService', () => {
 		expect(cjsShim).toContain('export const eTwo = ');
 	});
 
-	it('serves a default-only shim for bundled opaque CJS (no static export names)', async () => {
-		// pkg-b is `module.exports = { b: 1 }` — statically opaque. Its bundled
-		// namespace is `{ default: { b: 1 } }`, so the shim re-exports exactly
-		// that. Falling through to the per-module transform here would evaluate
-		// the package a SECOND time (the moment-timezone realm split from the
-		// §4.4 flag-on qualification).
+	it('serves a shim for bundled opaque CJS (no static export names), with the names it has when loaded', async () => {
+		// pkg-b is `module.exports = { b: 1 }` — statically opaque. Falling
+		// through to the per-module transform here would evaluate the package a
+		// SECOND time (the moment-timezone realm split from the §4.4 flag-on
+		// qualification).
 		const service = makeService();
 		await service.ensureBuilt();
 		const shim = service.getShimForSpec('/node_modules/pkg-b/index.js');
 		expect(shim).toContain(`import "${DEPS_BUNDLE_PATH}";`);
 		expect(shim).toContain('export default __ns_dep_ns__.default;');
-		expect(shim).not.toContain('export const ');
+		expect(shim).toContain('export const b = __ns_dep_ns__.b;');
+	});
+
+	it('exports the names of CJS and minified ESM entries a line scan cannot see (react, clsx), without loading files that never reference exports (zone.js)', async () => {
+		const root = mkdtempSync(path.join(realpathSync(tmpdir()), 'ns-deps-named-'));
+		try {
+			const write = (rel: string, contents: string) => {
+				mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+				writeFileSync(path.join(root, rel), contents);
+			};
+			write('package.json', JSON.stringify({ name: 'fixture-app', version: '1.0.0' }));
+			write('node_modules/react-like/package.json', JSON.stringify({ name: 'react-like', version: '1.0.0', main: 'index.js' }));
+			write('node_modules/react-like/index.js', `if (process.env.NODE_ENV === 'production') {\n  module.exports = require('./cjs/react.production.js');\n} else {\n  module.exports = require('./cjs/react.development.js');\n}\n`);
+			write('node_modules/react-like/cjs/react.production.js', `exports.Fragment = Symbol.for('react.fragment');\nexports.createElement = () => null;\n`);
+			write('node_modules/react-like/cjs/react.development.js', `exports.Fragment = Symbol.for('react.fragment');\nexports.createElement = () => null;\n`);
+			write('node_modules/clsx-like/package.json', JSON.stringify({ name: 'clsx-like', version: '1.0.0', exports: { '.': { import: './dist/clsx.mjs', default: './dist/clsx.js' } } }));
+			write('node_modules/clsx-like/dist/clsx.mjs', `function r(e){return e}export function clsx(){return r(arguments[0])}export default clsx;`);
+			write('node_modules/clsx-like/dist/clsx.js', `function clsx(){}module.exports = clsx;module.exports.clsx = clsx;`);
+			write('node_modules/zone-like/package.json', JSON.stringify({ name: 'zone-like', version: '1.0.0', main: 'zone.js' }));
+			write('node_modules/zone-like/zone.js', `globalThis.__nsZoneLikeLoaded = true;\n`);
+			const service = createDepsBundleService({
+				projectRoot: root,
+				platform: 'ios',
+				mode: 'development',
+				flavor: 'typescript',
+				getRecordedPaths: () => ['/ns/m/node_modules/react-like/index.js', '/ns/m/node_modules/clsx-like/dist/clsx.mjs', '/ns/m/node_modules/zone-like/zone.js'],
+			});
+			await service.ensureBuilt();
+			const reactShim = service.getShimForSpec('/node_modules/react-like/index.js');
+			expect(reactShim).toContain('export const Fragment = __ns_dep_ns__.Fragment;');
+			expect(reactShim).toContain('export const createElement = __ns_dep_ns__.createElement;');
+			expect(reactShim).toContain('export default __ns_dep_ns__.default;');
+			const clsxShim = service.getShimForSpec('/node_modules/clsx-like/dist/clsx.mjs');
+			expect(clsxShim).toContain('export const clsx = __ns_dep_ns__.clsx;');
+			expect(clsxShim).toContain('export default __ns_dep_ns__.default;');
+			const zoneShim = service.getShimForSpec('/node_modules/zone-like/zone.js');
+			expect(zoneShim).toContain('export default __ns_dep_ns__.default;');
+			expect(zoneShim).not.toContain('export const ');
+			expect((globalThis as any).__nsZoneLikeLoaded).toBeUndefined();
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it('falls through to per-module serving for unbundled and non-node_modules specs', async () => {
@@ -609,6 +731,37 @@ describe('createDepsBundleService', () => {
 			expect(shim).toContain('export const createApp = ');
 			expect(shim).toContain('export const ref = ');
 		}
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it('pins Solid runtime packages to their dev builds for bare imports, recorded roots, and root URLs', async () => {
+		const root = mkdtempSync(path.join(realpathSync(tmpdir()), 'ns-deps-solid-'));
+		const write = (rel: string, contents: string) => {
+			const abs = path.join(root, rel);
+			mkdirSync(path.dirname(abs), { recursive: true });
+			writeFileSync(abs, contents);
+		};
+		write('package.json', JSON.stringify({ name: 'fixture-app', version: '1.0.0', dependencies: { 'solid-js': '2.0.0' } }));
+		write('node_modules/solid-js/package.json', JSON.stringify({ name: 'solid-js', version: '2.0.0', exports: { '.': { browser: { development: { default: './dist/solid.dev.js' }, default: './dist/solid.js' }, development: { default: './dist/solid.dev.js' }, default: './dist/solid.js' } } }));
+		write('node_modules/solid-js/dist/solid.dev.js', `import { DEV } from '@solidjs/signals';\nexport const guideUrl = DEV.guideUrl;\n`);
+		write('node_modules/solid-js/dist/solid.js', `import { DEV } from '@solidjs/signals';\nexport const guideUrl = DEV;\n`);
+		write('node_modules/@solidjs/signals/package.json', JSON.stringify({ name: '@solidjs/signals', version: '2.0.0', exports: { '.': { development: './dist/dev.js', default: './dist/prod/index.js' } } }));
+		write('node_modules/@solidjs/signals/dist/dev.js', `export const DEV = { guideUrl: () => '' };\n`);
+		write('node_modules/@solidjs/signals/dist/prod/index.js', `export const DEV = undefined;\n`);
+		const service = createDepsBundleService({
+			projectRoot: root,
+			platform: 'ios',
+			mode: 'development',
+			flavor: 'solid',
+			getRecordedPaths: () => ['/ns/m/node_modules/solid-js', '/ns/m/node_modules/@solidjs/signals'],
+		});
+		const state = await service.ensureBuilt();
+		expect(state!.keys).toContain('node_modules/solid-js/dist/solid.dev.js');
+		expect(state!.keys).toContain('node_modules/@solidjs/signals/dist/dev.js');
+		expect(state!.keys).not.toContain('node_modules/solid-js/dist/solid.js');
+		expect(state!.keys).not.toContain('node_modules/@solidjs/signals/dist/prod/index.js');
+		expect(service.getShimForSpec('/node_modules/@solidjs/signals')).toContain('"node_modules/@solidjs/signals/dist/dev.js"');
+		expect(service.getShimForSpec('/node_modules/solid-js')).toContain('"node_modules/solid-js/dist/solid.dev.js"');
 		rmSync(root, { recursive: true, force: true });
 	});
 

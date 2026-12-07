@@ -60,6 +60,15 @@ export abstract class ListViewBase extends ContainerView implements ListViewDefi
 	public showSearch: boolean;
 	public searchAutoHide: boolean;
 	public iosSearchInsetBehavior: ListViewSearchInsetBehavior;
+	public iosScrollEdgeEffect: CoreTypes.ScrollEdgeEffectType;
+
+	public addScrollEdgeContainer(view: View, edge: CoreTypes.ScrollEdgeType): void {
+		// iOS 26+ only; see the iOS implementation.
+	}
+
+	public removeScrollEdgeContainer(view: View): void {
+		// iOS 26+ only; see the iOS implementation.
+	}
 
 	get separatorColor(): Color {
 		return this.style.separatorColor;
@@ -214,6 +223,32 @@ export abstract class ListViewBase extends ContainerView implements ListViewDefi
 		});
 
 		return lbl;
+	}
+
+	public _resolveStickyHeaderView(section: number): View {
+		const template = this.stickyHeaderTemplate;
+		let view: View;
+		try {
+			if (__UI_USE_EXTERNAL_RENDERER__) {
+				if (isFunction(template)) {
+					view = (<Template>template)();
+				}
+			} else if (template) {
+				view = Builder.parse(template, this);
+			}
+		} catch (error) {
+			if (Trace.isEnabled()) {
+				Trace.write(`ListView: sticky header template error: ${error}`, Trace.categories.Debug);
+			}
+		}
+
+		if (!view) {
+			const lbl = new Label();
+			lbl.text = `Section ${section}`;
+			view = lbl;
+		}
+
+		return view;
 	}
 
 	public _onItemsChanged(args: ChangedData<any>) {
@@ -393,3 +428,9 @@ export const iosSearchInsetBehaviorProperty = new Property<ListViewBase, ListVie
 	name: 'iosSearchInsetBehavior',
 });
 iosSearchInsetBehaviorProperty.register(ListViewBase);
+
+export const iosScrollEdgeEffectProperty = new Property<ListViewBase, CoreTypes.ScrollEdgeEffectType>({
+	name: 'iosScrollEdgeEffect',
+	defaultValue: 'automatic',
+});
+iosScrollEdgeEffectProperty.register(ListViewBase);

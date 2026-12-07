@@ -8,14 +8,16 @@ import { getMonorepoWorkspaceRoot } from '../../helpers/project.js';
 import { isRuntimeGraphExcludedPath } from './runtime-graph-filter.js';
 import { buildPiniaVendorShim, buildVueVendorShim } from './vendor-bare-module-shims.js';
 import { collapseLegacyNsMTags } from './websocket-ns-m-paths.js';
-import { createNsMRequestContext, resolveNsMTransformedModule } from './websocket-ns-m-request.js';
+import { createNsMRequestContext, resolveFsAnchoredSpec, resolveNsMTransformedModule } from './websocket-ns-m-request.js';
 import { setDeviceModuleHeaders } from './route-helpers.js';
+import { RAW_QUERY_PATTERN } from './constants.js';
 import { CSS_MODULE_RE, buildCssRegisterSnippetFromVar, normalizeCssForDevice } from './css-device-module.js';
-import { assertNoOptimizedArtifacts, buildBootProgressSnippet, canonicalizeRtImports, dedupeRtNamedImportsAgainstDestructures, deduplicateLinkerImports, ensureDestructureCoreImports, ensureGuardPlainDynamicImports, ensureVariableDynamicImportHelper, expandStarExports, hoistTopLevelStaticImports, MODULE_IMPORT_ANALYSIS_PLUGINS, wrapCommonJsModuleForDevice, ensureWorkerEntryGlobalsImport, classifyServedRequest } from './websocket-served-module-helpers.js';
+import { assertNoOptimizedArtifacts, buildBootProgressSnippet, canonicalizeRtImports, dedupeRtNamedImportsAgainstDestructures, deduplicateLinkerImports, ensureDestructureCoreImports, ensureGuardPlainDynamicImports, ensureVariableDynamicImportHelper, expandStarExports, hasEsmDefaultExport, hoistTopLevelStaticImports, MODULE_IMPORT_ANALYSIS_PLUGINS, wrapCommonJsModuleForDevice, ensureWorkerEntryGlobalsImport, classifyServedRequest } from './websocket-served-module-helpers.js';
 import { cleanCode, collectImportDependencies, isWorkerEntryModuleId, processCodeForDevice, rewriteImports } from './websocket-device-transform.js';
 import { REQUIRE_GUARD_SNIPPET } from './require-guard.js';
 import { getServerOrigin } from './server-origin.js';
 import { createNsMResponseMemo } from './ns-m-response-memo.js';
+import { appendInlineSourceMap, buildServedModuleSourceMap, type InputSourceMap } from './served-module-sourcemap.js';
 import { getSharedDepsBundleService, registerDepsBundleRoute, type DepsBundleService } from './deps-bundle.js';
 import type { FrameworkServedModuleContext, FrameworkServerStrategy } from './framework-strategy.js';
 
@@ -168,6 +170,16 @@ export function registerNsModuleServerRoute(server: ViteDevServer, options: Regi
 				} catch {}
 			}
 
+			if (RAW_QUERY_PATTERN.test(urlObj.search)) {
+				const rawSpec = resolveFsAnchoredSpec(spec, serverRoot, monorepoWorkspaceRoot) || spec;
+				const rawRes = await sharedTransformRequest(`${rawSpec}?raw`);
+				if (rawRes?.code) {
+					res.statusCode = 200;
+					res.end(rawRes.code);
+					return;
+				}
+			}
+
 			// Worker-realm serves must NOT take the deps-bundle bridge: the
 			// bundle evaluates the full dependency closure in the worker realm,
 			// where Angular's injectables reject the entry evaluation
@@ -200,7 +212,11 @@ export function registerNsModuleServerRoute(server: ViteDevServer, options: Regi
 			// string for `import css from './x.css'`. `app.css` has its own path.
 			if (CSS_MODULE_RE.test(spec)) {
 				try {
-					const inlineRes = await sharedTransformRequest(`${spec}?inline`);
+					// Workspace css outside the vite root must be anchored to /@fs or
+					// `?inline` is denied and the DOM css module (__vite__updateStyle)
+					// is served instead.
+					const inlineSpec = resolveFsAnchoredSpec(spec, serverRoot, monorepoWorkspaceRoot) || spec;
+					const inlineRes = await sharedTransformRequest(`${inlineSpec}?inline`);
 					const inlineCode = inlineRes?.code || '';
 					// `?inline` output is `export default "<compiled css>"`.
 					const m = inlineCode.match(/export\s+default\s+("(?:[^"\\]|\\.)*")\s*;?/s);
@@ -550,7 +566,8 @@ export function registerNsModuleServerRoute(server: ViteDevServer, options: Regi
 								}
 							} catch {}
 							if (!targetCode) continue;
-							const hasDefault = /\bexport\s+default\b/.test(targetCode) || /export\s*\{\s*default\s*(?:as\s*default)?\s*\}/.test(targetCode);
+							const hasDefault = hasEsmDefaultExport(targetCode);
+							if (hasDefault === null) continue;
 							if (!hasDefault) {
 								// CJS/UMD modules won't have `export default` — they get CJS-wrapped
 								// by the serving pipeline. Only warn, don't fatally block the importer.
@@ -591,6 +608,15 @@ export function registerNsModuleServerRoute(server: ViteDevServer, options: Regi
 				});
 			}
 
+			if (!isNodeMod && transformed.map) {
+				try {
+					const moduleFile = await resolveServedModuleFile(server, resolvedCandidate || spec);
+					if (moduleFile) {
+						code = appendInlineSourceMap(code, buildServedModuleSourceMap(transformed.code, code, transformed.map as InputSourceMap, moduleFile));
+					}
+				} catch {}
+			}
+
 			// Only fully successful serves are memoized — every early-return
 			// above (link-check throw module, 404 stubs, 500s) stays uncached.
 			if (memoKey) {
@@ -604,4 +630,10 @@ export function registerNsModuleServerRoute(server: ViteDevServer, options: Regi
 			res.end('export {}\n');
 		}
 	});
+}
+
+async function resolveServedModuleFile(server: ViteDevServer, candidate: string): Promise<string | null> {
+	const graph = server.moduleGraph;
+	const mod = graph.getModuleById(candidate) ?? graph.getModuleById(candidate.replace(/[?#].*$/, '')) ?? (await graph.getModuleByUrl(candidate).catch(() => undefined));
+	return mod?.file ?? null;
 }

@@ -144,13 +144,24 @@ export function setAppMainEntry(entry: any /* NavigationEntry */) {
 
 // Aids avoiding circular dependencies by allowing the application event listeners to be toggled
 let _toggleApplicationEventListenersHandler: (toAdd: boolean, callback: (args: any) => void) => void;
+// Listeners requested before the platform installs its handler
+const _pendingApplicationEventListeners = new Set<(args: any) => void>();
 export function toggleApplicationEventListeners(toAdd: boolean, callback: (args: any) => void) {
 	if (_toggleApplicationEventListenersHandler) {
 		_toggleApplicationEventListenersHandler(toAdd, callback);
+	} else if (toAdd) {
+		_pendingApplicationEventListeners.add(callback);
+	} else {
+		_pendingApplicationEventListeners.delete(callback);
 	}
 }
 export function setToggleApplicationEventListenersCallback(callback: (toAdd: boolean, callback: (args: any) => void) => void) {
 	_toggleApplicationEventListenersHandler = callback;
+
+	for (const listener of _pendingApplicationEventListeners) {
+		callback(true, listener);
+	}
+	_pendingApplicationEventListeners.clear();
 }
 
 // Aids avoiding circular dependencies by allowing the application properties to be retrieved
@@ -173,6 +184,69 @@ export function setA11yUpdatePropertiesCallback(callback: (view: any /* View */)
 export function updateA11yPropertiesCallback(view: any /* View */) {
 	if (_a11yUpdatePropertiesCallback) {
 		_a11yUpdatePropertiesCallback(view);
+	}
+}
+
+let _a11ySetupViewCallback: (view: any /* View */) => void;
+export function setA11ySetupViewCallback(callback: (view: any /* View */) => void) {
+	_a11ySetupViewCallback = callback;
+}
+export function setupA11yViewCallback(view: any /* View */) {
+	if (_a11ySetupViewCallback) {
+		_a11ySetupViewCallback(view);
+	}
+}
+
+let _a11yTeardownViewCallback: (view: any /* View */) => void;
+export function setA11yTeardownViewCallback(callback: (view: any /* View */) => void) {
+	_a11yTeardownViewCallback = callback;
+}
+export function teardownA11yViewCallback(view: any /* View */) {
+	if (_a11yTeardownViewCallback) {
+		_a11yTeardownViewCallback(view);
+	}
+}
+
+export function forEachLoadedView(app: { getRootView(): any; _getWindows(): Array<{ rootView?: any }> }, visit: (view: any) => boolean | void): void {
+	const roots = new Set<any>();
+	const primary = app.getRootView();
+	if (primary) {
+		roots.add(primary);
+	}
+	for (const window of app._getWindows()) {
+		if (window.rootView) {
+			roots.add(window.rootView);
+		}
+	}
+	for (const root of [...roots]) {
+		const modals = root._getRootModalViews?.();
+		if (modals) {
+			for (const modal of modals) {
+				if (modal) {
+					roots.add(modal);
+				}
+			}
+		}
+	}
+
+	let stopped = false;
+	const walk = (view: any): boolean => {
+		if (stopped) {
+			return false;
+		}
+		if (visit(view) === false) {
+			stopped = true;
+			return false;
+		}
+		view.eachChild?.(walk);
+		return !stopped;
+	};
+
+	for (const root of roots) {
+		if (stopped) {
+			break;
+		}
+		walk(root);
 	}
 }
 

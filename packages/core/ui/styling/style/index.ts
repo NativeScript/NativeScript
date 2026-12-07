@@ -12,6 +12,7 @@ import { AccessibilityLiveRegion, AccessibilityRole, AccessibilityState } from '
 import { ShadowCSSValues } from '../css-shadow';
 import { StrokeCSSValues } from '../css-stroke';
 import { ClipPathFunction } from '../clip-path-function';
+import type { CssPendingSubstitution } from '../../core/properties';
 
 export interface CommonLayoutParams {
 	width: number;
@@ -260,9 +261,10 @@ export class Style extends Observable {
 	public iosAccessibilityMinFontScale: number;
 	public iosAccessibilityMaxFontScale: number;
 
+	// Values are stylesheet text, or the converted values of expanded shorthand longhands.
 	public PropertyBag: {
-		new (): { [property: string]: string };
-		prototype: { [property: string]: string };
+		new (): { [property: string]: any };
+		prototype: { [property: string]: any };
 	};
 
 	public viewRef: WeakRef<ViewBase>;
@@ -273,6 +275,13 @@ export class Style extends Observable {
 	 */
 	public _localValueVersion: number;
 
+	/**
+	 * Local values specified with var()/calc(), by css name, with the variables their
+	 * last substitution read and what it produced. The cascade substitutes them again
+	 * when those variables change.
+	 */
+	public _localCssExpressions: Map<string, { specified: string | CssPendingSubstitution; substituted: unknown; reads: Map<string, string | null> }>;
+
 	public get view(): ViewBase {
 		if (this.viewRef) {
 			return this.viewRef.get();
@@ -282,6 +291,6 @@ export class Style extends Observable {
 	}
 }
 Style.prototype.PropertyBag = class {
-	[property: string]: string;
+	[property: string]: any;
 };
 Style.prototype._localValueVersion = 0;

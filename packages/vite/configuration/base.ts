@@ -10,7 +10,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { getCliFlags } from '../helpers/cli-flags.js';
 import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
-import { findMonorepoWorkspaceRoot, getProjectRootPath } from '../helpers/project.js';
+import { getDevServerFsAllow, getProjectRootPath } from '../helpers/project.js';
 import { aliasCssTree } from '../helpers/css-tree.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, workerUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
@@ -44,6 +44,9 @@ import { resolveRelativeToImportMeta } from '../helpers/import-meta-path.js';
 import { normalizeModuleId } from '../helpers/normalize-id.js';
 import { getHmrWatchIgnoreGlobs } from '../helpers/hmr-scope.js';
 import { NS_OPTIMIZE_DEPS_EXCLUDE } from '../helpers/optimize-deps.js';
+import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
+import { chunkFileNames } from '../helpers/chunk-file-names.js';
+import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
 const require = createRequire(import.meta.url);
 // Optional PostCSS import plugin (only used if available)
 // Try to load postcss-import to control CSS @import resolution simply
@@ -257,12 +260,14 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		// keeps `solid-js` resolving through the stable resolve.alias →
 		// `dist/dev.js` URL for the whole session, so there is a single core and
 		// no mid-boot reload. Mirrors Angular, which has run this way reliably.
+		// falls through
 		case 'solid':
 		// React (rendering through dominative via @nativescript-community/react)
 		// has the same single-instance requirement as Solid: two copies of `react`
 		// — one pre-bundled by Vite's depscanner, one served through `/ns/m/` —
 		// means two reconciler/dispatcher realms, so hooks/context silently break.
 		// Disable discovery under HMR so `react` resolves through one stable path.
+		// falls through
 		case 'react':
 			disableOptimizeDeps = hmrActive || process.env.NS_DISABLE_OPTIMIZEDEPS === '1' || process.env.NS_DISABLE_OPTIMIZEDEPS === 'true';
 			break;
@@ -306,7 +311,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 							'process.env.NODE_ENV': JSON.stringify(debug ? 'development' : 'production'),
 						},
 					},
-					plugins: [],
+					plugins: [nativescriptBuiltinModules()],
 				},
 			}
 		: {
@@ -323,9 +328,14 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 							'process.env.NODE_ENV': JSON.stringify(debug ? 'development' : 'production'),
 						},
 					},
-					plugins: [optimizeDepsPlatformResolver({ platform, verbose })],
+					plugins: [nativescriptBuiltinModules(), optimizeDepsPlatformResolver({ platform, verbose })],
 				},
 			};
+
+	// The Android static binding generator finds a decorated class only from its own
+	// `X = __decorate([JavaProxy('name')], X)` statement; compressing statements into comma
+	// sequences hides those classes from it.
+	const sbgMinifyOutput = platform === 'android' && !debug ? { minify: { compress: { sequences: false }, mangle: true, codegen: true } } : {};
 
 	const baseViteConfig = {
 		// Suppress logs during HMR development if desired:
@@ -336,9 +346,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		define: defineConfig,
 		optimizeDeps: optimizeDepsConfig,
 		plugins: [
-			// Merge any dependency-provided `nativescript.vite.mjs` configs. Runs
-			// in an awaited `config` hook so ESM configs load correctly.
-			externalConfigsPlugin(),
+			// Must stay first: Vite stubs `node:` builtins for the browser otherwise.
+			nativescriptBuiltinModules(),
+			// Apply any dependency-provided `nativescript.vite.mjs` configs.
+			...externalConfigsPlugin(),
 			// Under HMR, rewrite every bare `@nativescript/core*` specifier to
 			// the full /ns/core HTTP URL so bundle.mjs contains NO bundled copy
 			// of the core runtime (see helpers/ns-core-external-urls.ts).
@@ -416,6 +427,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...(!hmrActive ? [angularWorkerUrlPreservePlugin({ verbose })] : []),
 			// Transform Vite worker URLs to NativeScript format AFTER bundling
 			workerUrlPlugin(),
+			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			// Dev/HMR only: safety-net TypeScript transform for `.ts`/`.tsx` files
 			// that escape the Angular plugin's fileEmitter (e.g. worker entry files
 			// loaded via `new Worker(new URL('./foo.worker', import.meta.url))`,
@@ -498,13 +510,14 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// though the file is right there on disk.
 					//
 					// Detect the real workspace root once at config time and
-					// add it to `fs.allow`. `mergeConfig` concatenates arrays,
-					// so apps that pass their own `server.fs.allow` keep
-					// their entries on top of this baseline.
+					// add it to `fs.allow`, alongside the workspace roots of any
+					// linked dependency checkouts whose files the dev server must
+					// serve. `mergeConfig` concatenates arrays, so apps that pass
+					// their own `server.fs.allow` keep their entries on top of
+					// this baseline.
 					...(() => {
-						const monorepoRoot = findMonorepoWorkspaceRoot(projectRoot);
-						if (!monorepoRoot || monorepoRoot === projectRoot) return {};
-						return { fs: { allow: [monorepoRoot, projectRoot] } };
+						const allow = getDevServerFsAllow(projectRoot);
+						return allow.length ? { fs: { allow } } : {};
 					})(),
 				}
 			: {},
@@ -518,6 +531,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 				// Don't externalize anything - bundle everything into the worker
 				external: [],
 				output: {
+					...sbgMinifyOutput,
 					// Inline all dynamic imports into a single worker bundle.
 					// `codeSplitting: false` is the modern Rolldown spelling of the
 					// deprecated `inlineDynamicImports: true`. See:
@@ -577,6 +591,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 				input: 'virtual:entry-with-polyfills',
 				output: {
 					format: 'es', // Emit ES modules (.mjs)
+					...sbgMinifyOutput,
 					entryFileNames: 'bundle.mjs',
 					// Prepend a tiny polyfill prelude to every emitted chunk so timer
 					// globals (`setTimeout`, `setInterval`, `clearTimeout`,
@@ -601,14 +616,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// Chrome DevTools can fetch them even though the running code comes
 					// from file:///app on the simulator/device.
 					sourcemapBaseUrl: pathToFileURL(path.resolve(projectRoot, distOutputFolder)).toString() + '/',
-					chunkFileNames: (chunk) => {
-						if (chunk.name === 'vendor') return 'vendor.mjs';
-						// Place worker files at root level, not in assets/
-						if (chunk.name && chunk.name.includes('worker')) {
-							return '[name]-[hash].js';
-						}
-						return '[name]-[hash].mjs';
-					},
+					chunkFileNames,
 					assetFileNames: 'assets/[name][extname]',
 					// Create single vendor chunk for most third-party modules.
 					// Keep critical NativeScript core bootstrap/lifecycle modules in the main bundle

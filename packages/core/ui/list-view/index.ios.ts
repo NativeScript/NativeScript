@@ -1,7 +1,8 @@
 import { ItemEventData, SearchEventData, ItemsSource } from '.';
-import { ListViewBase, separatorColorProperty, itemTemplatesProperty, iosEstimatedRowHeightProperty, stickyHeaderProperty, stickyHeaderTemplateProperty, stickyHeaderHeightProperty, sectionedProperty, showSearchProperty, searchAutoHideProperty, iosSearchInsetBehaviorProperty, ListViewSearchInsetBehavior } from './list-view-common';
+import { ListViewBase, separatorColorProperty, itemTemplatesProperty, iosEstimatedRowHeightProperty, stickyHeaderProperty, stickyHeaderTemplateProperty, stickyHeaderHeightProperty, sectionedProperty, showSearchProperty, searchAutoHideProperty, iosSearchInsetBehaviorProperty, iosScrollEdgeEffectProperty, ListViewSearchInsetBehavior } from './list-view-common';
 import { CoreTypes } from '../../core-types';
 import { View, type KeyedTemplate, type Template } from '../core/view';
+import { IOSHelper, ScrollEdgeContainers } from '../core/view/view-helper';
 import { Length } from '../styling/length-shared';
 import { Observable, EventData } from '../../data/observable';
 import { Color } from '../../color';
@@ -11,9 +12,6 @@ import { StackLayout } from '../layouts/stack-layout';
 import { ProxyViewContainer } from '../proxy-view-container';
 import { profile } from '../../profiling';
 import { Trace } from '../../trace';
-import { Builder } from '../builder';
-import { Label } from '../label';
-import { isFunction } from '../../utils/types';
 
 export * from './list-view-common';
 
@@ -59,11 +57,25 @@ class ListViewCell extends UITableViewCell {
 		}
 	}
 
+	public didMoveToSuperview(): void {
+		super.didMoveToSuperview();
+
+		// UIKit can put a cell back into the table without asking for it in tableView:cellForRowAtIndexPath:.
+		const listView = this.listView?.deref();
+		if (this.superview && listView && !listView._hasCellContent(this)) {
+			const indexPath = (listView.nativeViewProtected as UITableView)?.indexPathForCell(this);
+			if (indexPath) {
+				listView._prepareCellForDisplay(this, indexPath);
+			}
+		}
+	}
+
 	public get view(): View {
 		return this.owner ? this.owner.deref() : null;
 	}
 
 	public owner: WeakRef<View>;
+	public listView: WeakRef<ListView>;
 }
 
 @NativeClass
@@ -165,18 +177,7 @@ class DataSource extends NSObject implements UITableViewDataSource {
 		if (owner) {
 			const template = owner.sectioned ? owner._getItemTemplateInSection(indexPath.section, indexPath.row) : owner._getItemTemplate(indexPath.row);
 			cell = <ListViewCell>(tableView.dequeueReusableCellWithIdentifier(template.key) || ListViewCell.initWithEmptyBackground());
-			owner._prepareCell(cell, indexPath);
-
-			const cellView: View = cell.view;
-			if (cellView && cellView.isLayoutRequired) {
-				// Arrange cell views. We do it here instead of _layoutCell because _layoutCell is called
-				// from 'tableViewHeightForRowAtIndexPath' method too (in iOS 7.1) and we don't want to arrange the fake cell.
-				const width = layout.getMeasureSpecSize(owner.widthMeasureSpec);
-				const rowHeight = owner._effectiveRowHeight;
-				const cellHeight = rowHeight > 0 ? rowHeight : owner.getHeight(indexPath.row, indexPath.section);
-				cellView.iosOverflowSafeAreaEnabled = false;
-				View.layoutChild(owner, cellView, 0, 0, width, cellHeight);
-			}
+			owner._prepareCellForDisplay(cell, indexPath);
 		} else {
 			cell = <ListViewCell>ListViewCell.initWithEmptyBackground();
 		}
@@ -203,6 +204,11 @@ class UITableViewDelegateImpl extends NSObject implements UITableViewDelegate {
 
 	public tableViewWillDisplayCellForRowAtIndexPath(tableView: UITableView, cell: UITableViewCell, indexPath: NSIndexPath) {
 		const owner = this._owner?.deref();
+		// UIKit also announces cells it has already taken out of the table and will drop; preparing
+		// those would keep them and their item views in the ListView's map for good.
+		if (owner && cell instanceof ListViewCell && cell.superview && !owner._hasCellContent(cell)) {
+			owner._prepareCellForDisplay(cell, indexPath);
+		}
 		if (owner && indexPath.row === owner.items.length - 1) {
 			owner.notify(<EventData>{
 				eventName: LOADMOREITEMS,
@@ -314,6 +320,11 @@ class UITableViewRowHeightDelegateImpl extends NSObject implements UITableViewDe
 
 	public tableViewWillDisplayCellForRowAtIndexPath(tableView: UITableView, cell: UITableViewCell, indexPath: NSIndexPath) {
 		const owner = this._owner?.deref();
+		// UIKit also announces cells it has already taken out of the table and will drop; preparing
+		// those would keep them and their item views in the ListView's map for good.
+		if (owner && cell instanceof ListViewCell && cell.superview && !owner._hasCellContent(cell)) {
+			owner._prepareCellForDisplay(cell, indexPath);
+		}
 		if (owner && indexPath.row === owner.items.length - 1) {
 			owner.notify(<EventData>{
 				eventName: LOADMOREITEMS,
@@ -445,11 +456,11 @@ export class ListView extends ListViewBase {
 	private _map: Map<ListViewCell, ItemView>;
 	private _headerMap: Map<ListViewHeaderCell, View>;
 	private _preparingHeader: boolean;
-	private _headerTemplateCache: View;
 	private _searchController: UISearchController;
 	private _searchDelegate: UISearchResultsUpdatingImpl;
 	_isSearchActive: boolean = false;
 	widthMeasureSpec = 0;
+	private _scrollEdgeContainers: ScrollEdgeContainers;
 
 	constructor() {
 		super();
@@ -481,13 +492,26 @@ export class ListView extends ListViewBase {
 		}
 
 		this._setNativeClipToBounds();
+		this._scrollEdgeContainers?.attach();
 	}
 
 	disposeNativeView() {
+		this._scrollEdgeContainers?.detach();
 		this._cleanupSearchController();
 		this._delegate = null;
 		this._dataSource = null;
 		super.disposeNativeView();
+	}
+
+	public addScrollEdgeContainer(view: View, edge: CoreTypes.ScrollEdgeType): void {
+		if (!this._scrollEdgeContainers) {
+			this._scrollEdgeContainers = new ScrollEdgeContainers(this);
+		}
+		this._scrollEdgeContainers.add(view, edge);
+	}
+
+	public removeScrollEdgeContainer(view: View): void {
+		this._scrollEdgeContainers?.remove(view);
 	}
 
 	private _setupSearchController() {
@@ -852,8 +876,6 @@ export class ListView extends ListViewBase {
 			if (!cell.view) {
 				cell.owner = new WeakRef(view);
 			} else if (cell.view !== view) {
-				// Remove view from super view now as nativeViewProtected will be null afterwards
-				(<UIView>cell.view.nativeViewProtected)?.removeFromSuperview();
 				this._removeContainer(cell);
 				cell.owner = new WeakRef(view);
 			}
@@ -867,6 +889,9 @@ export class ListView extends ListViewBase {
 				view._listViewItemIndex = indexPath.row;
 			}
 			this._map.set(cell, view);
+			if (cell.listView?.deref() !== this) {
+				cell.listView = new WeakRef(this);
+			}
 
 			// We expect that views returned from itemLoading are new (e.g. not reused).
 			if (view && !view.parent) {
@@ -882,8 +907,33 @@ export class ListView extends ListViewBase {
 		return cellHeight;
 	}
 
+	public _hasCellContent(cell: ListViewCell): boolean {
+		const view = cell.view;
+
+		return !!view && this._map.get(cell) === view;
+	}
+
+	public _prepareCellForDisplay(cell: ListViewCell, indexPath: NSIndexPath): void {
+		this._prepareCell(cell, indexPath);
+
+		const cellView: View = cell.view;
+		if (cellView && cellView.isLayoutRequired) {
+			// Arrange cell views. We do it here instead of _layoutCell because _layoutCell is called
+			// from 'tableViewHeightForRowAtIndexPath' method too (in iOS 7.1) and we don't want to arrange the fake cell.
+			const width = layout.getMeasureSpecSize(this.widthMeasureSpec);
+			const rowHeight = this._effectiveRowHeight;
+			const cellHeight = rowHeight > 0 ? rowHeight : this.getHeight(indexPath.row, indexPath.section);
+			cellView.iosOverflowSafeAreaEnabled = false;
+			View.layoutChild(this, cellView, 0, 0, width, cellHeight);
+		}
+	}
+
 	public _removeContainer(cell: ListViewCell): void {
 		const view: ItemView = cell.view;
+		// ListView does not detach its children's native views, and nativeViewProtected is gone after _removeView.
+		const root = view.parent instanceof ListView ? view : view.parent;
+		(root.nativeViewProtected as UIView)?.removeFromSuperview();
+
 		// This is to clear the StackLayout that is used to wrap ProxyViewContainer instances.
 		if (!(view.parent instanceof ListView)) {
 			this._removeView(view.parent);
@@ -897,6 +947,9 @@ export class ListView extends ListViewBase {
 		view._listViewSectionIndex = undefined;
 		this._preparingCell = preparing;
 		this._map.delete(cell);
+		// Drop the reference so the next prepare builds a new view rather than reviving this one: its graph
+		// is no longer rooted, so native parts of it (such as cached colors) may already be released.
+		cell.owner = undefined;
 	}
 
 	public _prepareHeader(headerCell: ListViewHeaderCell, section: number): number {
@@ -905,24 +958,13 @@ export class ListView extends ListViewBase {
 			this._preparingHeader = true;
 			let view: View = headerCell.view;
 			if (!view) {
-				view = this._getHeaderTemplate();
-				if (!view) {
-					if (Trace.isEnabled()) {
-						Trace.write(`ListView: Failed to create header view for section ${section}`, Trace.categories.Debug);
-					}
-					// Create a fallback view
-					const lbl = new Label();
-					lbl.text = `Section ${section}`;
-					view = lbl;
-				}
+				view = this._resolveStickyHeaderView(section);
 			}
 
 			// Handle header cell reuse
 			if (!headerCell.view) {
 				headerCell.owner = new WeakRef(view);
 			} else if (headerCell.view !== view) {
-				// Remove old view and set new one
-				(<UIView>headerCell.view.nativeViewProtected)?.removeFromSuperview();
 				this._removeHeaderContainer(headerCell);
 				headerCell.owner = new WeakRef(view);
 			}
@@ -995,54 +1037,11 @@ export class ListView extends ListViewBase {
 		return 44;
 	}
 
-	private _getHeaderTemplate(): View {
-		if (this.stickyHeaderTemplate) {
-			if (__UI_USE_EXTERNAL_RENDERER__) {
-				if (isFunction(this.stickyHeaderTemplate)) {
-					return (<Template>this.stickyHeaderTemplate)();
-				}
-			} else {
-				if (typeof this.stickyHeaderTemplate === 'string') {
-					try {
-						const parsed = Builder.parse(this.stickyHeaderTemplate, this);
-						if (!parsed) {
-							// Create a simple fallback
-							const fallbackLabel = new Label();
-							fallbackLabel.text = 'Parse Failed';
-							return fallbackLabel;
-						}
-						return parsed;
-					} catch (error) {
-						if (Trace.isEnabled()) {
-							Trace.write(`ListView: Template parsing error: ${error}`, Trace.categories.Debug);
-						}
-						// Create a simple fallback
-						const errorLabel = new Label();
-						errorLabel.text = 'Template Error';
-						return errorLabel;
-					}
-				} else {
-					const view = (<Template>this.stickyHeaderTemplate)();
-					if (Trace.isEnabled()) {
-						Trace.write(`ListView: Created header view from template function: ${!!view} (type: ${view?.constructor?.name})`, Trace.categories.Debug);
-					}
-					return view;
-				}
-			}
-		}
-
-		if (Trace.isEnabled()) {
-			Trace.write(`ListView: No sticky header template, creating default`, Trace.categories.Debug);
-		}
-
-		// Return a default header if no template is provided
-		const lbl = new Label();
-		lbl.text = 'Default Header';
-		return lbl;
-	}
-
 	public _removeHeaderContainer(headerCell: ListViewHeaderCell): void {
 		const view: View = headerCell.view;
+		const root = view.parent instanceof ListView ? view : view.parent;
+		(root.nativeViewProtected as UIView)?.removeFromSuperview();
+
 		// This is to clear the StackLayout that is used to wrap ProxyViewContainer instances.
 		if (!(view.parent instanceof ListView)) {
 			this._removeView(view.parent);
@@ -1054,6 +1053,7 @@ export class ListView extends ListViewBase {
 		view.parent._removeView(view);
 		this._preparingHeader = preparing;
 		this._headerMap.delete(headerCell);
+		headerCell.owner = undefined;
 	}
 
 	[separatorColorProperty.getDefault](): UIColor {
@@ -1107,8 +1107,6 @@ export class ListView extends ListViewBase {
 		if (Trace.isEnabled()) {
 			Trace.write(`ListView: stickyHeaderTemplate set: ${typeof value} ${value ? '(has value)' : '(null)'}`, Trace.categories.Debug);
 		}
-		// Clear any cached template
-		this._headerTemplateCache = null;
 		// Immediately refresh to apply changes
 		if (this.isLoaded) {
 			this.refresh();
@@ -1190,5 +1188,12 @@ export class ListView extends ListViewBase {
 			}
 		}
 		// If search is not enabled yet, the property will be used when _setupSearchController is called
+	}
+
+	// Keep this after the `string | Template` setNative: TypeScript folds the
+	// computed symbol members into one index signature, and a string-union
+	// member declared ahead of that one fails the index-type check (TS2411).
+	[iosScrollEdgeEffectProperty.setNative](value: CoreTypes.ScrollEdgeEffectType) {
+		IOSHelper.setScrollEdgeEffect(this.nativeViewProtected, value);
 	}
 }

@@ -2,10 +2,11 @@ import type { Point, Position } from './view-interfaces';
 import type { GestureTypes, GestureEventData } from '../../gestures';
 import { getNativeScriptGlobals } from '../../../globals/global-utils';
 import { ViewCommon, isEnabledProperty, originXProperty, originYProperty, isUserInteractionEnabledProperty, testIDProperty, AndroidHelper, androidOverflowEdgeProperty, statusBarStyleProperty } from './view-common';
+import { OverflowEdgeIgnore, OverflowEdgeNone, parseEdges } from './overflow-edges.android';
 import { directionProperty } from '../../styling/style-properties';
 import { layout } from '../../../utils';
 import { Trace } from '../../../trace';
-import { ShowModalOptions, hiddenProperty } from '../view-base';
+import { ShowModalOptions, ViewBase, hiddenProperty } from '../view-base';
 import { isCssWideKeyword } from '../properties/property-shared';
 import { EventData } from '../../../data/observable';
 
@@ -18,7 +19,7 @@ import { topmost } from '../../frame/frame-stack';
 import { Screen } from '../../../platform';
 import { AndroidActivityBackPressedEventData } from '../../../application/application-interfaces';
 import { isAppInBackground, updateA11yPropertiesCallback } from '../../../application/helpers-common';
-import { updateContentDescription } from '../../../application/helpers';
+import { setupAccessibleView, updateContentDescription } from '../../../application/helpers';
 import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilityHintProperty, accessibilityIdentifierProperty, accessibilityLabelProperty, accessibilityLiveRegionProperty, accessibilityMediaSessionProperty, accessibilityRoleProperty, accessibilityStateProperty, accessibilityValueProperty } from '../../../accessibility/accessibility-properties';
 import { AccessibilityLiveRegion, AccessibilityRole, AndroidAccessibilityEvent, AccessibilityState } from '../../../accessibility';
 import * as Utils from '../../../utils';
@@ -135,8 +136,6 @@ function initializeTouchListener(): void {
 		constructor(owner: View) {
 			super();
 			this.owner = new WeakRef(owner);
-
-			return global.__native(this);
 		}
 
 		onTouch(view: android.view.View, event: android.view.MotionEvent): boolean {
@@ -181,8 +180,6 @@ function initializeDialogFragment() {
 
 				this.getOnBackPressedDispatcher().addCallback(this, callback);
 			}
-
-			return global.__native(this);
 		}
 
 		public onDetachedFromWindow(): void {
@@ -225,14 +222,13 @@ function initializeDialogFragment() {
 		private _animated: boolean;
 		private _stretched: boolean;
 		private _cancelable: boolean;
+		private _nightMode: number;
 		private _shownCallback: () => void;
 		private _dismissCallback: () => void;
 		private activity: WeakRef<android.app.Activity>;
 
 		constructor() {
 			super();
-
-			return global.__native(this);
 		}
 		public onCreate(savedInstanceState: android.os.Bundle) {
 			super.onCreate(savedInstanceState);
@@ -263,6 +259,7 @@ function initializeDialogFragment() {
 			const dialog = new DialogImpl(this, this.getActivity(), theme);
 
 			if (this._fullscreen) {
+				this._nightMode = this.getNightMode();
 				Utils.android.enableEdgeToEdge(this.getActivity(), dialog.getWindow());
 			}
 
@@ -323,6 +320,33 @@ function initializeDialogFragment() {
 			}
 
 			this._shownCallback();
+		}
+
+		private getNightMode(): number {
+			return this.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+		}
+
+		public onConfigurationChanged(newConfig: android.content.res.Configuration): void {
+			super.onConfigurationChanged(newConfig);
+
+			if (!this._fullscreen) {
+				return;
+			}
+
+			// A fullscreen modal styles its own window, which the activity-level refresh
+			// never reaches, so without this the bar icons stay on whichever theme was
+			// active when the modal opened.
+			const nightMode = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+			if (this._nightMode === nightMode) {
+				return;
+			}
+			this._nightMode = nightMode;
+
+			const activity = this.getActivity();
+			const window = this.getDialog()?.getWindow();
+			if (activity && window) {
+				Utils.android.enableEdgeToEdge(activity, window);
+			}
 		}
 
 		public onDismiss(dialog: android.content.DialogInterface): void {
@@ -395,22 +419,6 @@ const INSET_CUTOUT_LEFT_CONSUMED = 56;
 const INSET_CUTOUT_TOP_CONSUMED = 60;
 const INSET_CUTOUT_RIGHT_CONSUMED = 64;
 const INSET_CUTOUT_BOTTOM_CONSUMED = 68;
-
-const OverflowEdgeIgnore = -1;
-const OverflowEdgeNone: number = 0;
-const OverflowEdgeLeft: number = 1 << 1;
-const OverflowEdgeTop: number = 1 << 2;
-const OverflowEdgeRight: number = 1 << 3;
-const OverflowEdgeBottom: number = 1 << 4;
-const OverflowEdgeDontApply: number = 1 << 5;
-const OverflowEdgeLeftDontConsume: number = 1 << 6;
-const OverflowEdgeTopDontConsume: number = 1 << 7;
-const OverflowEdgeRightDontConsume: number = 1 << 8;
-const OverflowEdgeBottomDontConsume: number = 1 << 9;
-const OverflowEdgeAllButLeft: number = 1 << 10;
-const OverflowEdgeAllButTop: number = 1 << 11;
-const OverflowEdgeAllButRight: number = 1 << 12;
-const OverflowEdgeAllButBottom: number = 1 << 13;
 
 class Inset {
 	private view: DataView;
@@ -565,7 +573,14 @@ class Inset {
 	}
 
 	toString() {
-		return `Inset: left=${this.left}, top=${this.top}, right=${this.right}, bottom=${this.bottom}, ` + `leftConsumed=${this.leftConsumed}, topConsumed=${this.topConsumed}, ` + `rightConsumed=${this.rightConsumed}, bottomConsumed=${this.bottomConsumed}, ` + `cutoutLeft=${this.cutoutLeft}, cutoutTop=${this.cutoutTop}, cutoutRight=${this.cutoutRight}, cutoutBottom=${this.cutoutBottom}, ` + `cutoutLeftConsumed=${this.cutoutLeftConsumed}, cutoutTopConsumed=${this.cutoutTopConsumed}, ` + `cutoutRightConsumed=${this.cutoutRightConsumed}, cutoutBottomConsumed=${this.cutoutBottomConsumed}`;
+		return (
+			`Inset: left=${this.left}, top=${this.top}, right=${this.right}, bottom=${this.bottom}, imeBottom=${this.imeBottom}, ` +
+			`leftConsumed=${this.leftConsumed}, topConsumed=${this.topConsumed}, ` +
+			`rightConsumed=${this.rightConsumed}, bottomConsumed=${this.bottomConsumed}, imeBottomConsumed=${this.imeBottomConsumed}, ` +
+			`cutoutLeft=${this.cutoutLeft}, cutoutTop=${this.cutoutTop}, cutoutRight=${this.cutoutRight}, cutoutBottom=${this.cutoutBottom}, ` +
+			`cutoutLeftConsumed=${this.cutoutLeftConsumed}, cutoutTopConsumed=${this.cutoutTopConsumed}, ` +
+			`cutoutRightConsumed=${this.cutoutRightConsumed}, cutoutBottomConsumed=${this.cutoutBottomConsumed}`
+		);
 	}
 
 	toJSON() {
@@ -574,10 +589,12 @@ class Inset {
 			top: this.top,
 			right: this.right,
 			bottom: this.bottom,
+			imeBottom: this.imeBottom,
 			leftConsumed: this.leftConsumed,
 			topConsumed: this.topConsumed,
 			rightConsumed: this.rightConsumed,
 			bottomConsumed: this.bottomConsumed,
+			imeBottomConsumed: this.imeBottomConsumed,
 			cutoutLeft: this.cutoutLeft,
 			cutoutTop: this.cutoutTop,
 			cutoutRight: this.cutoutRight,
@@ -601,7 +618,6 @@ export class View extends ViewCommon {
 	private layoutChangeListener: android.view.View.OnLayoutChangeListener;
 	private _rootManager: androidx.fragment.app.FragmentManager;
 	private insetListenerIsSet: boolean;
-	private needsInsetListener: boolean;
 
 	nativeViewProtected: android.view.View;
 
@@ -640,9 +656,10 @@ export class View extends ViewCommon {
 
 		const isInsetEvent = typeof eventNames === 'string' ? eventNames.indexOf(ViewCommon.androidOverflowInsetEvent) !== -1 : false;
 
-		if (this.insetListenerIsSet && isInsetEvent && this.nativeViewProtected && (this.nativeViewProtected as any).setInsetListener) {
-			(this.nativeViewProtected as any).setInsetListener(null);
-			this.insetListenerIsSet = false;
+		// Same rule as the layout-changed listener above: one subscriber leaving must not
+		// silence the native listener while others are still subscribed.
+		if (this.insetListenerIsSet && isInsetEvent && !this.needsInsetListener()) {
+			this.clearInsetListener();
 		}
 	}
 
@@ -670,10 +687,19 @@ export class View extends ViewCommon {
 				);
 				this.insetListenerIsSet = true;
 			}
-			this.needsInsetListener = false;
-		} else {
-			this.needsInsetListener = true;
 		}
+	}
+
+	private clearInsetListener() {
+		this.insetListenerIsSet = false;
+		const nativeView = this.nativeViewProtected as any;
+		if (nativeView?.setInsetListener) {
+			nativeView.setInsetListener(null);
+		}
+	}
+
+	private needsInsetListener() {
+		return this.hasListeners(ViewCommon.androidOverflowInsetEvent);
 	}
 
 	public _getChildFragmentManager(): androidx.fragment.app.FragmentManager {
@@ -691,7 +717,8 @@ export class View extends ViewCommon {
 	public _getFragmentManager(): androidx.fragment.app.FragmentManager {
 		let manager = this._manager;
 		if (!manager) {
-			let view: View = this;
+			// An ancestor may be a ViewBase that is no View (a TabViewItem), which has fragments of its own.
+			let view: ViewBase = this;
 			let frameOrTabViewItemFound = false;
 			while (view) {
 				// when interacting with nested fragments instead of using getSupportFragmentManager
@@ -700,7 +727,10 @@ export class View extends ViewCommon {
 				// modal dialog fragments
 
 				// modal -> frame / tabview (frame / tabview use modal CHILD fm)
-				const dialogFragment = view._dialogFragment;
+				let dialogFragment: androidx.fragment.app.DialogFragment | undefined;
+				if (view instanceof View) {
+					dialogFragment = view._dialogFragment;
+				}
 				if (dialogFragment) {
 					manager = dialogFragment.getChildFragmentManager();
 					break;
@@ -710,18 +740,17 @@ export class View extends ViewCommon {
 				// - tabview -> frame1 (frame1 uses tabview item CHILD fm)
 				// - frame1 -> tabview (tabview uses frame1 CHILD fm)
 				// - frame1 -> tabview -> frame2 (tabview uses frame1 CHILD fm; frame2 uses tabview item CHILD fm)
-				if (view._hasFragments) {
+				const fragments = view as any;
+				if (fragments._hasFragments) {
 					if (frameOrTabViewItemFound) {
-						manager = view._getChildFragmentManager();
+						manager = fragments._getChildFragmentManager();
 						break;
 					}
 
 					frameOrTabViewItemFound = true;
 				}
 
-				// the case is needed because _dialogFragment is on View
-				// but parent may be ViewBase.
-				view = view.parent as View;
+				view = view.parent;
 			}
 
 			if (!manager) {
@@ -768,6 +797,7 @@ export class View extends ViewCommon {
 		this._manager = null;
 		this._rootManager = null;
 		super.onLoaded();
+		setupAccessibleView(this);
 		this.setOnTouchListener();
 	}
 
@@ -837,7 +867,7 @@ export class View extends ViewCommon {
 			this.setOnLayoutChangeListener();
 		}
 
-		if (!this.insetListenerIsSet && this.needsInsetListener) {
+		if (!this.insetListenerIsSet && this.needsInsetListener()) {
 			this.setInsetListener();
 		}
 	}
@@ -860,6 +890,10 @@ export class View extends ViewCommon {
 				this.layoutChangeListener = null;
 			}
 		}
+		if (this.insetListenerIsSet) {
+			this.clearInsetListener();
+		}
+		this['_hasAppliedContentDescription'] = false;
 		super.disposeNativeView();
 	}
 
@@ -1418,6 +1452,10 @@ export class View extends ViewCommon {
 
 		if (this.testID && this.testID !== value) this.testID = value;
 		if (this.accessibilityIdentifier !== value) this.accessibilityIdentifier = value;
+
+		if (value != null) {
+			updateA11yPropertiesCallback(this);
+		}
 	}
 
 	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {
@@ -1773,36 +1811,6 @@ export class View extends ViewCommon {
 	}
 }
 
-const edgeMap: Record<string, number> = {
-	none: OverflowEdgeNone,
-	left: OverflowEdgeLeft,
-	top: OverflowEdgeTop,
-	right: OverflowEdgeRight,
-	bottom: OverflowEdgeBottom,
-	'dont-apply': OverflowEdgeDontApply,
-	'left-dont-consume': OverflowEdgeLeftDontConsume,
-	'top-dont-consume': OverflowEdgeTopDontConsume,
-	'right-dont-consume': OverflowEdgeRightDontConsume,
-	'bottom-dont-consume': OverflowEdgeBottomDontConsume,
-	'all-but-left': OverflowEdgeAllButLeft,
-	'all-but-top': OverflowEdgeAllButTop,
-	'all-but-right': OverflowEdgeAllButRight,
-	'all-but-bottom': OverflowEdgeAllButBottom,
-};
-
-function parseEdges(edges: string): number | null {
-	let result = 0;
-	const values = edges.split(',');
-	for (const raw of values) {
-		const value = edgeMap[raw.trim()];
-		if (value === undefined) continue;
-		// dont-apply overrides everything else
-		if (value === OverflowEdgeDontApply) return value;
-		result |= value;
-	}
-	return result === 0 ? null : result;
-}
-
 export class ContainerView extends View {
 	public iosOverflowSafeArea: boolean;
 
@@ -1826,7 +1834,7 @@ export class CustomLayoutView extends ContainerView {
 			if (Trace.isEnabled()) {
 				Trace.write(`${this}.nativeView.addView(${child}.nativeView, ${atIndex})`, Trace.categories.VisualTreeEvents);
 			}
-			this.nativeViewProtected.addView(child.nativeViewProtected, atIndex);
+			AndroidHelper.insertNativeSubview(this.nativeViewProtected, child.nativeViewProtected, atIndex);
 			if (child instanceof View) {
 				this._updateNativeLayoutParams(child);
 			}

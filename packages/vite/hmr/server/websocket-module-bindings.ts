@@ -8,6 +8,23 @@ import { getProjectRootPath } from '../../helpers/project.js';
 import { extractRootPackageName } from '../shared/package-classifier.js';
 import { isEsmFrameworkPackageSpecifier, isLikelyNativeScriptPluginSpecifier, isLikelyNativeScriptRuntimePluginSpecifier, normalizeNodeModulesSpecifier, resolveInternalRuntimePluginBareSpecifier, resolveNodeModulesPackageBoundary, resolveVendorFromCandidate, shouldPreserveBareRuntimePluginSubpathImport } from './websocket-module-specifiers.js';
 import { MODULE_IMPORT_ANALYSIS_PLUGINS } from './websocket-served-module-helpers.js';
+import { getVendorManifest } from '../shared/vendor/registry.js';
+import { isBuiltinModuleId } from '../../helpers/builtin-modules.js';
+
+/**
+ * True when a vendor manifest is active and the specifier's root package is
+ * not in it. Such imports must stay HTTP-served: a `__nsVendorRequire` for a
+ * package the device registry never received resolves to the missing-module
+ * stub. Without a manifest nothing is known, so callers keep vendor routing.
+ */
+function isUnvendoredPackage(specifier: string): boolean {
+	const manifest = getVendorManifest();
+	if (!manifest) {
+		return false;
+	}
+	const rootPackageName = extractRootPackageName(normalizeNodeModulesSpecifier(specifier) || specifier);
+	return !!rootPackageName && !manifest.modules?.[rootPackageName] && !manifest.aliases?.[rootPackageName];
+}
 
 export interface EnsureNativeScriptModuleBindingsOptions {
 	preserveNonPluginVendorImports?: boolean;
@@ -22,9 +39,9 @@ export interface EnsureNativeScriptModuleBindingsOptions {
 	 * shim's fallback to the native `require()` fails for every vendor
 	 * package (observed with `@nativescript/zip` in a zip worker on a fresh
 	 * install — the first boot's DB unzip was the first code path to ever
-	 * exercise a vendor require inside a worker). The HTTP form gives the
-	 * worker its own realm-local copy via the deps-bundle bridge — the same
-	 * isolation semantics webpack's per-worker bundles had.
+	 * exercise a vendor require inside a worker). The `?ns_worker=1` HTTP form
+	 * gives the worker its own per-module copy, bypassing the deps bundle —
+	 * the same isolation semantics webpack's per-worker bundles had.
 	 */
 	vendorImportsAsHttp?: boolean;
 }
@@ -88,6 +105,120 @@ function collectTopLevelImportRecords(code: string): TopLevelImportRecord[] {
 	}
 }
 
+/** Value re-exports (`export * from 'x'`, `export { a } from 'x'`), as the positions of their source literals. */
+function collectTopLevelReExportSources(code: string): Array<{ start: number; end: number; source: string }> {
+	try {
+		const ast = babelParse(code, {
+			sourceType: 'module',
+			plugins: [...MODULE_IMPORT_ANALYSIS_PLUGINS],
+		}) as any;
+		const body = ast?.program?.body;
+		if (!Array.isArray(body)) {
+			return [];
+		}
+
+		return body
+			.filter((node: any) => (node?.type === 'ExportAllDeclaration' || node?.type === 'ExportNamedDeclaration') && node.exportKind !== 'type' && typeof node.source?.value === 'string')
+			.map((node: any) => ({
+				start: node.source.start as number,
+				end: node.source.end as number,
+				source: node.source.value as string,
+			}));
+	} catch {
+		return [];
+	}
+}
+
+function collectReExportAndDynamicImportSources(code: string): Array<{ start: number; end: number; source: string }> {
+	let ast: any;
+	try {
+		ast = babelParse(code, {
+			sourceType: 'module',
+			plugins: [...MODULE_IMPORT_ANALYSIS_PLUGINS],
+		});
+	} catch {
+		return [];
+	}
+	const sources: Array<{ start: number; end: number; source: string }> = [];
+	const add = (literal: any) => {
+		if (literal?.type === 'StringLiteral' && typeof literal.start === 'number' && typeof literal.end === 'number') {
+			sources.push({ start: literal.start, end: literal.end, source: literal.value });
+		}
+	};
+	const visit = (node: any) => {
+		if (!node || typeof node.type !== 'string') {
+			return;
+		}
+		if ((node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') && node.exportKind !== 'type') {
+			add(node.source);
+		} else if (node.type === 'ImportExpression') {
+			add(node.source);
+		} else if (node.type === 'CallExpression' && node.callee?.type === 'Import') {
+			add(node.arguments?.[0]);
+		}
+		for (const key of Object.keys(node)) {
+			if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments') {
+				continue;
+			}
+			const value = node[key];
+			if (Array.isArray(value)) {
+				value.forEach(visit);
+			} else if (value && typeof value === 'object') {
+				visit(value);
+			}
+		}
+	};
+	visit(ast?.program);
+	return sources;
+}
+
+function rewritePreservedReExportAndDynamicImportSpecifiers(code: string, options: EnsureNativeScriptModuleBindingsOptions): string {
+	const records = collectReExportAndDynamicImportSources(code);
+	for (const record of records.sort((left, right) => right.start - left.start)) {
+		const specifier = record.source.replace(PAT.QUERY_PATTERN, '');
+		const preserved = getPreservedImportSpecifier(specifier, options);
+		if (preserved && preserved !== specifier) {
+			code = code.slice(0, record.start) + JSON.stringify(preserved) + code.slice(record.end);
+		}
+	}
+	return code;
+}
+
+/**
+ * The worker serve's URL for a node_modules module Vite already resolved
+ * (`/node_modules/<pkg>/<file>`, `/@fs/.../node_modules/<pkg>/<file>`), or
+ * null when the specifier is not one. A worker realm has no vendor registry
+ * and must not reach the deps-bundle bridge, so its imports and re-exports
+ * both name the resolved file: one URL per module, as on the web. The
+ * authored spelling (`getPreservedImportSpecifier`) is for the main realm's
+ * import map; a re-export never carries it, so a worker using it for imports
+ * would load a module once per spelling.
+ */
+function getWorkerNodeModulesSpecifier(specifier: string): string | null {
+	const nodeModulesSpecifier = normalizeNodeModulesSpecifier(specifier);
+	if (!nodeModulesSpecifier || /^@nativescript\/core(\b|\/)/i.test(nodeModulesSpecifier) || isEsmFrameworkPackageSpecifier(specifier)) {
+		return null;
+	}
+	return `/ns/m/node_modules/${nodeModulesSpecifier}?ns_worker=1`;
+}
+
+/**
+ * Left alone, `rewriteImports` hands a package's own `export * from './sub'`
+ * to the import map as a bare specifier, which routes it to the deps-bundle
+ * shim: the worker then evaluates the bundle too, and with it a second copy
+ * of the package it already loaded per module.
+ */
+function rewriteWorkerReExportSpecifiers(code: string): string {
+	const records = collectTopLevelReExportSources(code);
+	for (const record of [...records].sort((left, right) => right.start - left.start)) {
+		const workerSpecifier = getWorkerNodeModulesSpecifier(record.source.replace(PAT.QUERY_PATTERN, ''));
+		if (workerSpecifier) {
+			code = code.slice(0, record.start) + JSON.stringify(workerSpecifier) + code.slice(record.end);
+		}
+	}
+	return code;
+}
+
 function stripTopLevelImportRecords(code: string, records: TopLevelImportRecord[]): string {
 	let stripped = code;
 	for (const record of [...records].sort((left, right) => right.start - left.start)) {
@@ -97,6 +228,11 @@ function stripTopLevelImportRecords(code: string, records: TopLevelImportRecord[
 }
 
 export function ensureNativeScriptModuleBindings(code: string, options?: EnsureNativeScriptModuleBindingsOptions): string {
+	if (options?.vendorImportsAsHttp) {
+		code = rewriteWorkerReExportSpecifiers(code);
+	} else if (options?.resolvedSpecifierOverrides?.size) {
+		code = rewritePreservedReExportAndDynamicImportSpecifiers(code, options);
+	}
 	const importRecords = collectTopLevelImportRecords(code);
 	if (!importRecords.length) {
 		return code;
@@ -143,13 +279,18 @@ export function ensureNativeScriptModuleBindings(code: string, options?: EnsureN
 		if (!original) {
 			continue;
 		}
-		if (record.isTypeOnly) {
+		if (record.isTypeOnly || isBuiltinModuleId(record.source.replace(PAT.QUERY_PATTERN, ''))) {
 			preservedImports.push(original);
 			continue;
 		}
 
 		const rawSpec = record.source;
 		const specifier = rawSpec.replace(PAT.QUERY_PATTERN, '');
+		const workerSpecifier = options?.vendorImportsAsHttp ? getWorkerNodeModulesSpecifier(specifier) : null;
+		if (workerSpecifier) {
+			preservedImports.push(rewritePreservedImportSpecifier(original, rawSpec, workerSpecifier));
+			continue;
+		}
 		const preservedSpecifier = getPreservedImportSpecifier(specifier, options);
 
 		if (!record.clause) {
@@ -163,6 +304,9 @@ export function ensureNativeScriptModuleBindings(code: string, options?: EnsureN
 			}
 			const runtimePluginBareSpecifier = resolveInternalRuntimePluginBareSpecifier(specifier, getProjectRootPath());
 			let canonical = runtimePluginBareSpecifier || resolveVendorFromCandidate(specifier);
+			if (canonical && isUnvendoredPackage(canonical)) {
+				canonical = null;
+			}
 			const runtimePluginSpecifier = isLikelyNativeScriptRuntimePluginSpecifier(canonical || specifier, getProjectRootPath());
 			// Preserving a bare vendor id is only correct where the IMPORT MAP
 			// exists to route it (main realm). Worker realms have no import map —
@@ -174,7 +318,7 @@ export function ensureNativeScriptModuleBindings(code: string, options?: EnsureN
 				preservedImports.push(original);
 				continue;
 			}
-			if (!canonical && isLikelyNativeScriptPluginSpecifier(specifier, getProjectRootPath())) {
+			if (!canonical && isLikelyNativeScriptPluginSpecifier(specifier, getProjectRootPath()) && !isUnvendoredPackage(specifier)) {
 				canonical = specifier;
 			}
 			if (canonical && /^@nativescript\/core(\b|\/)/i.test(canonical)) {
@@ -218,6 +362,9 @@ export function ensureNativeScriptModuleBindings(code: string, options?: EnsureN
 		}
 		const runtimePluginBareSpecifier = resolveInternalRuntimePluginBareSpecifier(specifier, getProjectRootPath());
 		let canonical = runtimePluginBareSpecifier || resolveVendorFromCandidate(specifier);
+		if (canonical && isUnvendoredPackage(canonical)) {
+			canonical = null;
+		}
 		const runtimePluginSpecifier = isLikelyNativeScriptRuntimePluginSpecifier(canonical || specifier, getProjectRootPath());
 		// See the side-effect branch above: bare preservation relies on the main
 		// realm's import map; in a worker serve (vendorImportsAsHttp) it must not
@@ -226,7 +373,7 @@ export function ensureNativeScriptModuleBindings(code: string, options?: EnsureN
 			preservedImports.push(original);
 			continue;
 		}
-		if (!canonical && isLikelyNativeScriptPluginSpecifier(specifier, getProjectRootPath())) {
+		if (!canonical && isLikelyNativeScriptPluginSpecifier(specifier, getProjectRootPath()) && !isUnvendoredPackage(specifier)) {
 			canonical = specifier;
 		}
 		if (canonical && /^@nativescript\/core(\b|\/)/i.test(canonical)) {
@@ -488,9 +635,9 @@ function buildResolvedRuntimePluginSpecifierOverrides(source: string, projectRoo
 	const overrides = new Map<string, string>();
 	const extracted = astExtractImportsAndStripTypes(source);
 	const mixedRuntimePluginRootPackages = collectMixedRuntimePluginRootPackages(source, projectRoot, sourceFilePath);
+	const importSpecifiers = extracted.imports.map((importCode) => importCode.match(/from\s+["']([^"']+)["']/)?.[1] || importCode.match(/^\s*import\s+["']([^"']+)["']/)?.[1] || null);
 
-	for (const importCode of extracted.imports) {
-		const sourceSpecifier = importCode.match(/from\s+["']([^"']+)["']/)?.[1] || importCode.match(/^\s*import\s+["']([^"']+)["']/)?.[1] || null;
+	for (const sourceSpecifier of [...importSpecifiers, ...collectReExportAndDynamicImportSources(source).map((record) => record.source)]) {
 		const normalizedSpecifier = sourceSpecifier ? normalizeRuntimePluginSourceSpecifier(sourceSpecifier, sourceFilePath, projectRoot) : null;
 		if (normalizedSpecifier) {
 			const { packageName } = resolveNodeModulesPackageBoundary(normalizedSpecifier, projectRoot);

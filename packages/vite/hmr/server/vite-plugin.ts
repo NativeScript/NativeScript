@@ -137,6 +137,17 @@ import { vendorManifest as __nsBrowserRuntimeVendorManifest, __nsVendorModuleMap
 import { installNsHotRegistry as __nsBrowserRuntimeInstallHotRegistry } from ${JSON.stringify(resolvedHotContextImport)};
 import { installLaunchNotificationBridge as __nsBrowserRuntimeInstallLaunchBridge } from ${JSON.stringify(launchBridgeUrl)};
 import * as __nsBrowserRuntimeCoreBridge from ${JSON.stringify(coreBridgeUrl)};
+import { installHttpCoreCssSupport as __nsBrowserRuntimeInstallHttpCoreCssSupport } from ${JSON.stringify(entryRuntimeUrl)};
+
+// Seeded app.css must land in the /ns/core realm before the app entry
+// evaluates, as it does in non-HMR builds. Views mounted unstyled are
+// restyled later, but anything that caches measurements on first layout
+// (iOS ListView row heights) keeps the unstyled sizes.
+try {
+	__nsBrowserRuntimeInstallHttpCoreCssSupport(__nsBrowserRuntimeCoreBridge, ${options.verbose ? 'true' : 'false'});
+} catch (cssErr) {
+	console.warn('[ns-browser-runtime-client] pre-entry app.css install failed', cssErr);
+}
 
 // Launch-notification bridge — must precede the app entry (this wrapper is
 // imported by the session bootstrap BEFORE the entry graph). Passing the
@@ -633,12 +644,12 @@ export function nsHmrClientVitePlugin(opts: { platform: NsDevPlatform; verbose?:
 						const secure = !!config?.server?.https;
 						const origin = `${secure ? 'https' : 'http'}://${requestHost}`;
 						const wsUrl = `${secure ? 'wss' : 'ws'}://${requestHost}/ns-hmr`;
-						const clientFsPath = require.resolve('@nativescript/vite/hmr/client/index.js');
+						const clientFsPath = require.resolve('../client/index.js');
 						const projectRoot = config?.root || process.cwd();
 						const clientImport = computeClientImportSpecifier({ projectRoot, clientFsPath });
 						let hotContextImport: string | undefined;
 						try {
-							const hotContextFsPath = require.resolve('@nativescript/vite/hmr/client/hot-context.js');
+							const hotContextFsPath = require.resolve('../client/hot-context.js');
 							hotContextImport = computeClientImportSpecifier({ projectRoot, clientFsPath: hotContextFsPath });
 						} catch {}
 						const code = createNsDevClientBootstrapCode({
@@ -697,7 +708,7 @@ export function nsHmrClientVitePlugin(opts: { platform: NsDevPlatform; verbose?:
 			 * becoming bare import ids that Rollup/Vite cannot resolve.
 			 * We still resolve the real filesystem path for correctness, but convert it to a project-relative POSIX path before interpolating it into the generated module.
 			 **/
-			const clientFsPath = require.resolve('@nativescript/vite/hmr/client/index.js');
+			const clientFsPath = require.resolve('../client/index.js');
 			// Prefer project root when available; otherwise fall back to cwd.
 			const projectRoot = config?.root || process.cwd();
 			const clientImport = computeClientImportSpecifier({ projectRoot, clientFsPath });

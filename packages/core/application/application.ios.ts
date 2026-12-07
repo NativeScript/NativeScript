@@ -8,7 +8,7 @@ import { SDK_VERSION } from '../utils/constants';
 import { ios as iosUtils, dataSerialize, dataDeserialize } from '../utils/native-helper';
 import { ApplicationCommon } from './application-common';
 import { ApplicationEventData, SceneContinueUserActivityEventData, SceneEventData, SceneOpenURLContextsEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
-import { deliverShortcutItem, forwardContinueUserActivity, forwardOpenURLContexts, oneShotCompletion } from './scene-delegate-bridge';
+import { deliverShortcutItem, forwardContinueUserActivity, forwardOpenURLContexts, getLaunchUserActivities, oneShotCompletion } from './scene-delegate-bridge';
 import { Observable } from '../data/observable';
 import type { iOSApplication as IiOSApplication } from './application';
 import { Trace } from '../trace';
@@ -54,7 +54,7 @@ import {
 	enforceArray,
 } from '../accessibility/accessibility-common';
 import { CoreTypes } from '../core-types';
-import { getiOSWindow, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
+import { forEachLoadedView, getiOSWindow, setA11ySetupViewCallback, setA11yTeardownViewCallback, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 
 @NativeClass
 class NotificationObserver extends NSObject {
@@ -255,6 +255,104 @@ function getSceneConnectionData(connectionOptions: UISceneConnectionOptions): Re
 	return activity?.userInfo ? (dataDeserialize(activity.userInfo) as Record<string, any>) : undefined;
 }
 
+/**
+ * The activity type `openWindow()` uses to hand its data to the scene it opens.
+ */
+function getSceneActivityType(): string {
+	return `${NSBundle.mainBundle.bundleIdentifier}.scene`;
+}
+
+function deliverOpenURLContexts(windowScene: UIWindowScene, nativeWindow: IOSNativeWindow | undefined, URLContexts: NSSet<UIOpenURLContext>): void {
+	if (nativeWindow) {
+		nativeWindow.notify({
+			eventName: NativeWindowEvents.sceneOpenURLContexts,
+			object: nativeWindow,
+			window: nativeWindow,
+			scene: windowScene,
+			urlContexts: URLContexts,
+		} as SceneOpenURLContextsEventData);
+	}
+
+	Application.ios.notify({
+		eventName: NativeWindowEvents.sceneOpenURLContexts,
+		object: Application.ios,
+		window: nativeWindow,
+		scene: windowScene,
+		urlContexts: URLContexts,
+	} as SceneOpenURLContextsEventData);
+
+	forwardOpenURLContexts(Application.ios.delegate, UIApplication.sharedApplication, URLContexts);
+}
+
+function deliverUserActivity(windowScene: UIWindowScene, nativeWindow: IOSNativeWindow | undefined, userActivity: NSUserActivity): void {
+	if (nativeWindow) {
+		nativeWindow.notify({
+			eventName: NativeWindowEvents.sceneContinueUserActivity,
+			object: nativeWindow,
+			window: nativeWindow,
+			scene: windowScene,
+			userActivity,
+		} as SceneContinueUserActivityEventData);
+	}
+
+	Application.ios.notify({
+		eventName: NativeWindowEvents.sceneContinueUserActivity,
+		object: Application.ios,
+		window: nativeWindow,
+		scene: windowScene,
+		userActivity,
+	} as SceneContinueUserActivityEventData);
+
+	forwardContinueUserActivity(Application.ios.delegate, UIApplication.sharedApplication, userActivity);
+}
+
+function deliverShortcutAction(windowScene: UIWindowScene, nativeWindow: IOSNativeWindow | undefined, shortcutItem: UIApplicationShortcutItem, completionHandler: ((handled: boolean) => void) | undefined): void {
+	// Shared by the listeners and the legacy handler, so it has to tolerate several callers.
+	const deliver = oneShotCompletion(completionHandler);
+
+	if (nativeWindow) {
+		nativeWindow.notify({
+			eventName: NativeWindowEvents.scenePerformActionForShortcutItem,
+			object: nativeWindow,
+			window: nativeWindow,
+			scene: windowScene,
+			shortcutItem,
+			completionHandler: deliver,
+		} as ScenePerformActionForShortcutItemEventData);
+	}
+
+	Application.ios.notify({
+		eventName: NativeWindowEvents.scenePerformActionForShortcutItem,
+		object: Application.ios,
+		window: nativeWindow,
+		scene: windowScene,
+		shortcutItem,
+		completionHandler: deliver,
+	} as ScenePerformActionForShortcutItemEventData);
+
+	deliverShortcutItem(Application.ios.delegate, UIApplication.sharedApplication, shortcutItem, deliver);
+}
+
+/**
+ * UIKit hands the URLs, continuation activities and quick action that launched a scene only to
+ * `scene:willConnectToSession:options:`; the scene callbacks that carry them later never fire for
+ * the launch itself, so they are delivered here the same way.
+ */
+function deliverLaunchPayloads(windowScene: UIWindowScene, nativeWindow: IOSNativeWindow, connectionOptions: UISceneConnectionOptions): void {
+	if (connectionOptions?.URLContexts?.count) {
+		deliverOpenURLContexts(windowScene, nativeWindow, connectionOptions.URLContexts);
+	}
+
+	for (const userActivity of getLaunchUserActivities(connectionOptions, getSceneActivityType())) {
+		deliverUserActivity(windowScene, nativeWindow, userActivity);
+	}
+
+	if (connectionOptions?.shortcutItem) {
+		// A launch has no completion handler to report back to.
+		deliverShortcutAction(windowScene, nativeWindow, connectionOptions.shortcutItem, undefined);
+	}
+}
+
 @NativeClass
 class SceneDelegate extends UIResponder implements UIWindowSceneDelegate {
 	static ObjCProtocols = [UIWindowSceneDelegate];
@@ -351,6 +449,10 @@ class SceneDelegate extends UIResponder implements UIWindowSceneDelegate {
 				ios: { connectionOptions },
 			});
 		}
+
+		// After the content is resolved, matching the legacy order where `openURL` and friends
+		// arrived once launch had finished and the root view existed.
+		deliverLaunchPayloads(windowScene, nativeWindow, connectionOptions);
 	}
 
 	sceneDidBecomeActive(scene: UIScene): void {
@@ -505,80 +607,29 @@ class SceneDelegate extends UIResponder implements UIWindowSceneDelegate {
 
 	sceneOpenURLContexts(scene: UIScene, URLContexts: NSSet<UIOpenURLContext>): void {
 		const windowScene = scene as UIWindowScene;
-		const nativeWindow = Application.ios._getWindowForScene(windowScene);
 
-		if (nativeWindow) {
-			nativeWindow.notify({
-				eventName: NativeWindowEvents.sceneOpenURLContexts,
-				object: nativeWindow,
-				window: nativeWindow,
-				scene: windowScene,
-				urlContexts: URLContexts,
-			} as SceneOpenURLContextsEventData);
-		}
-
-		Application.ios.notify({
-			eventName: NativeWindowEvents.sceneOpenURLContexts,
-			object: Application.ios,
-			window: nativeWindow,
-			scene: windowScene,
-			urlContexts: URLContexts,
-		} as SceneOpenURLContextsEventData);
-
-		forwardOpenURLContexts(Application.ios.delegate, UIApplication.sharedApplication, URLContexts);
+		deliverOpenURLContexts(windowScene, Application.ios._getWindowForScene(windowScene), URLContexts);
 	}
 
 	sceneContinueUserActivity(scene: UIScene, userActivity: NSUserActivity): void {
 		const windowScene = scene as UIWindowScene;
-		const nativeWindow = Application.ios._getWindowForScene(windowScene);
 
-		if (nativeWindow) {
-			nativeWindow.notify({
-				eventName: NativeWindowEvents.sceneContinueUserActivity,
-				object: nativeWindow,
-				window: nativeWindow,
-				scene: windowScene,
-				userActivity,
-			} as SceneContinueUserActivityEventData);
-		}
+		deliverUserActivity(windowScene, Application.ios._getWindowForScene(windowScene), userActivity);
+	}
 
-		Application.ios.notify({
-			eventName: NativeWindowEvents.sceneContinueUserActivity,
-			object: Application.ios,
-			window: nativeWindow,
-			scene: windowScene,
-			userActivity,
-		} as SceneContinueUserActivityEventData);
+	// Scene-based apps get rotation here rather than through the status bar orientation notification.
+	// iOS 26+ calls both callbacks per rotation, earlier versions only the coordinate-space one;
+	// _setOrientation drops the repeat.
+	windowSceneDidUpdateEffectiveGeometry(windowScene: UIWindowScene, previousEffectiveGeometry: UIWindowSceneGeometry): void {
+		Application.ios._getWindowForScene(windowScene)?._syncOrientation();
+	}
 
-		forwardContinueUserActivity(Application.ios.delegate, UIApplication.sharedApplication, userActivity);
+	windowSceneDidUpdateCoordinateSpaceInterfaceOrientationTraitCollection(windowScene: UIWindowScene, previousCoordinateSpace: UICoordinateSpace, previousInterfaceOrientation: UIInterfaceOrientation, previousTraitCollection: UITraitCollection): void {
+		Application.ios._getWindowForScene(windowScene)?._syncOrientation();
 	}
 
 	windowScenePerformActionForShortcutItemCompletionHandler(windowScene: UIWindowScene, shortcutItem: UIApplicationShortcutItem, completionHandler: (p1: boolean) => void): void {
-		const nativeWindow = Application.ios._getWindowForScene(windowScene);
-		// Shared by the listeners and the legacy handler, so it has to tolerate several callers.
-		const deliver = oneShotCompletion(completionHandler);
-
-		if (nativeWindow) {
-			nativeWindow.notify({
-				eventName: NativeWindowEvents.scenePerformActionForShortcutItem,
-				object: nativeWindow,
-				window: nativeWindow,
-				scene: windowScene,
-				shortcutItem,
-				completionHandler: deliver,
-			} as ScenePerformActionForShortcutItemEventData);
-		}
-
-		Application.ios.notify({
-			eventName: NativeWindowEvents.scenePerformActionForShortcutItem,
-			object: Application.ios,
-			window: nativeWindow,
-			scene: windowScene,
-			shortcutItem,
-			completionHandler: deliver,
-		} as ScenePerformActionForShortcutItemEventData);
-
-		deliverShortcutItem(Application.ios.delegate, UIApplication.sharedApplication, shortcutItem, deliver);
+		deliverShortcutAction(windowScene, Application.ios._getWindowForScene(windowScene), shortcutItem, completionHandler);
 	}
 }
 // ensure available globally
@@ -1318,11 +1369,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	}
 
 	private willTerminate(notification: NSNotification) {
-		this.notify(<ApplicationEventData>{
-			eventName: this.exitEvent,
-			object: this,
-			ios: this.ios,
-		});
+		this.notifyExit({ ios: this.ios });
 
 		// const rootView = this._rootView;
 		// if (rootView && rootView.isLoaded) {
@@ -1342,12 +1389,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		// The notification is app-wide, but scenes rotate independently, so every attached
 		// window is refreshed from its own scene.
 		for (const nativeWindow of this._windows) {
-			if (nativeWindow.state !== 'attached') {
-				continue;
-			}
-
-			const orientation = nativeWindow.ios?.scene?.interfaceOrientation ?? UIApplication.sharedApplication.statusBarOrientation;
-			nativeWindow._setOrientation(this.getOrientationValue(orientation));
+			(nativeWindow as IOSNativeWindow)._syncOrientation();
 		}
 	}
 
@@ -1550,7 +1592,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 				try {
 					request = UISceneSessionActivationRequest.requestWithRole(UIWindowSceneSessionRoleApplication);
 
-					const activity = NSUserActivity.alloc().initWithActivityType(`${NSBundle.mainBundle.bundleIdentifier}.scene`);
+					const activity = NSUserActivity.alloc().initWithActivityType(getSceneActivityType());
 					activity.userInfo = dataSerialize(options?.data ?? {});
 					request.userActivity = activity;
 
@@ -1737,7 +1779,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		}
 
 		// Create user activity for the new scene
-		const userActivity = NSUserActivity.alloc().initWithActivityType(`${NSBundle.mainBundle.bundleIdentifier}.scene`);
+		const userActivity = NSUserActivity.alloc().initWithActivityType(getSceneActivityType());
 		userActivity.userInfo = dataSerialize(data ?? {});
 
 		// Use the legacy API
@@ -1903,8 +1945,55 @@ function inputArrayToBitMask(values: string | string[], map: Map<string, number>
 let AccessibilityTraitsMap: Map<string, number>;
 let RoleTypeMap: Map<AccessibilityRole, number>;
 
+const uiViewToView = new WeakMap<UIView, WeakRef<View>>();
 let nativeFocusedNotificationObserver;
 let lastFocusedView: WeakRef<View>;
+let voiceOverStatusObserver;
+let voiceOverResumeHandler: (() => void) | null = null;
+
+function registerAccessibleView(view: View): void {
+	const uiView = view.nativeViewProtected as UIView;
+	if (!uiView) {
+		return;
+	}
+
+	uiViewToView.set(uiView, new WeakRef(view));
+	view['_hasA11yFocusRegistration'] = true;
+}
+
+function setupAccessibleView(view: View): void {
+	if (!view.nativeViewProtected) {
+		return;
+	}
+
+	if (isAccessibilityServiceEnabled() || view.accessible || view.accessibilityRole) {
+		registerAccessibleView(view);
+		ensureNativeClasses();
+	}
+}
+
+function teardownAccessibleView(view: View): void {
+	if (!view['_hasA11yFocusRegistration']) {
+		return;
+	}
+
+	view['_hasA11yFocusRegistration'] = false;
+	const uiView = view.nativeViewProtected as UIView;
+	if (uiView && uiViewToView.get(uiView)?.deref() === view) {
+		uiViewToView.delete(uiView);
+	}
+}
+
+function backfillAccessibilityForLoadedViews(): void {
+	ensureNativeClasses();
+	forEachLoadedView(Application, (view) => {
+		if (view.isLoaded !== false) {
+			registerAccessibleView(view);
+		}
+		return true;
+	});
+}
+
 function ensureNativeClasses() {
 	if (AccessibilityTraitsMap && nativeFocusedNotificationObserver) {
 		return;
@@ -1939,24 +2028,22 @@ function ensureNativeClasses() {
 
 	nativeFocusedNotificationObserver = Application.ios.addNotificationObserver(UIAccessibilityElementFocusedNotification, (args: NSNotification) => {
 		const uiView = args.userInfo?.objectForKey(UIAccessibilityFocusedElementKey) as UIView;
-		if (!uiView?.tag) {
+		if (!uiView) {
 			return;
 		}
 
-		const rootView = Application.getRootView();
-
-		// We use the UIView's tag to find the NativeScript View by its domId.
-		let view = rootView.getViewByDomId<View>(uiView?.tag);
-		if (!view) {
-			for (const modalView of <Array<View>>rootView._getRootModalViews()) {
-				view = modalView.getViewByDomId(uiView?.tag);
-				if (view) {
-					break;
-				}
-			}
+		const cached = uiViewToView.get(uiView);
+		if (!cached) {
+			return;
 		}
 
-		if (!view) {
+		const view = cached.deref();
+		if (!view || view.nativeViewProtected !== uiView) {
+			uiViewToView.delete(uiView);
+			return;
+		}
+
+		if (view.isLoaded === false) {
 			return;
 		}
 
@@ -1975,7 +2062,7 @@ function ensureNativeClasses() {
 		notifyAccessibilityFocusState(view, true, false);
 	});
 
-	Application.on(Application.exitEvent, () => {
+	Application.once(Application.exitEvent, () => {
 		if (nativeFocusedNotificationObserver) {
 			Application.ios.removeNotificationObserver(nativeFocusedNotificationObserver, UIAccessibilityElementFocusedNotification);
 		}
@@ -1991,6 +2078,7 @@ export function updateAccessibilityProperties(view: View): void {
 		return;
 	}
 
+	registerAccessibleView(view);
 	ensureNativeClasses();
 
 	const accessibilityRole = view.accessibilityRole;
@@ -2072,6 +2160,8 @@ export function updateAccessibilityProperties(view: View): void {
 	uiView.accessibilityTraits = a11yTraits;
 }
 setA11yUpdatePropertiesCallback(updateAccessibilityProperties);
+setA11ySetupViewCallback(setupAccessibleView);
+setA11yTeardownViewCallback(teardownAccessibleView);
 
 export const sendAccessibilityEvent = (): void => {};
 
@@ -2086,13 +2176,20 @@ export function isAccessibilityServiceEnabled(): boolean {
 		isVoiceOverRunning = UIAccessibilityIsVoiceOverRunning;
 	} else {
 		// iOS is too old to tell us if voice over is enabled
-		if (typeof UIAccessibilityIsVoiceOverRunning !== 'function') {
-			setA11yEnabled(false);
-			return isA11yEnabled();
-		}
+		setA11yEnabled(false);
+		return isA11yEnabled();
 	}
 
 	setA11yEnabled(isVoiceOverRunning());
+
+	const updateVoiceOverState = () => {
+		const wasEnabled = isA11yEnabled();
+		const nowEnabled = isVoiceOverRunning();
+		setA11yEnabled(nowEnabled);
+		if (nowEnabled && wasEnabled === false) {
+			backfillAccessibilityForLoadedViews();
+		}
+	};
 
 	let voiceOverStatusChangedNotificationName: string | null = null;
 	if (typeof UIAccessibilityVoiceOverStatusDidChangeNotification !== 'undefined') {
@@ -2102,22 +2199,23 @@ export function isAccessibilityServiceEnabled(): boolean {
 	}
 
 	if (voiceOverStatusChangedNotificationName) {
-		nativeObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, () => {
-			setA11yEnabled(isVoiceOverRunning());
-		});
-
-		Application.on(Application.exitEvent, () => {
-			if (nativeObserver) {
-				Application.ios.removeNotificationObserver(nativeObserver, voiceOverStatusChangedNotificationName);
-			}
-
-			setA11yEnabled(undefined);
-			nativeObserver = null;
-		});
+		voiceOverStatusObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, updateVoiceOverState);
 	}
 
-	Application.on(Application.resumeEvent, () => {
-		setA11yEnabled(isVoiceOverRunning());
+	voiceOverResumeHandler = updateVoiceOverState;
+	Application.on(Application.resumeEvent, voiceOverResumeHandler);
+
+	Application.once(Application.exitEvent, () => {
+		if (voiceOverStatusObserver && voiceOverStatusChangedNotificationName) {
+			Application.ios.removeNotificationObserver(voiceOverStatusObserver, voiceOverStatusChangedNotificationName);
+		}
+		if (voiceOverResumeHandler) {
+			Application.off(Application.resumeEvent, voiceOverResumeHandler);
+		}
+
+		setA11yEnabled(undefined);
+		voiceOverStatusObserver = null;
+		voiceOverResumeHandler = null;
 	});
 
 	return isA11yEnabled();

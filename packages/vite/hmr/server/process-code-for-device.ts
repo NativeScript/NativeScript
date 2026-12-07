@@ -20,6 +20,7 @@ import { ensureNativeScriptModuleBindings, getProcessCodeResolvedSpecifierOverri
 import { deduplicateLinkerImports, ensureDestructureRtImports, ensureVariableDynamicImportHelper, hoistTopLevelStaticImports, repairImportEqualsAssignments, stripCoreGlobalsImports, stripViteDynamicImportVirtual } from './websocket-served-module-helpers.js';
 import { buildNodeModuleProvenancePrelude, normalizeImportPath, removeNamedImports, rewriteVitePrebundleImportsForDevice, shouldRemapImport } from './device-transform-helpers.js';
 import { nsConfigToJson } from '../../helpers/utils.js';
+import { unwrapBuiltinModuleIds } from '../../helpers/builtin-modules.js';
 
 // Build a serialized process.env object from CLI --env.* flags.
 // This is injected into every HTTP-served module so app code referencing
@@ -236,7 +237,7 @@ export interface CleanCodeOptions {
 }
 
 function cleanCode(code: string, strategy: FrameworkServerStrategy, options?: CleanCodeOptions): string {
-	let result = code;
+	let result = unwrapBuiltinModuleIds(code);
 
 	// Remove Vite client and hot module noise ('$1' keeps the preceding
 	// newline/semicolon boundary — see VITE_CLIENT_IMPORT in constants.ts).
@@ -299,14 +300,15 @@ function processCodeForDevice(code: string, isVitePreBundled: boolean, preserveV
 		resolvedSpecifierOverrides,
 		// Worker entries evaluate in their own realm, where the main realm's
 		// vendor registry / __nsRequire never exist — route their vendor
-		// imports to the /ns/m/node_modules HTTP ESM form instead (realm-local
-		// copy via the deps-bundle bridge, matching webpack's per-worker
-		// bundling semantics). Entry-level detection by the `.worker` filename
-		// convention; a worker's TRANSITIVE imports share URLs with the main
-		// realm and cannot be forked per-realm, so plugins consumed by worker
-		// code should be imported from the worker entry itself.
+		// imports to the per-module /ns/m/node_modules HTTP ESM form instead,
+		// matching webpack's per-worker bundling semantics. The entry is
+		// detected by the `.worker` filename convention; its transitive
+		// imports by the `?ns_worker=1` marker the /ns/m route propagates.
 		vendorImportsAsHttp: options?.workerRealm || isWorkerEntryModuleId(sourceId),
 	};
+
+	// Before the `/@id/` passes below, which delete or HTTP-route these ids.
+	result = unwrapBuiltinModuleIds(result);
 
 	// Ensure Angular partial declarations are linked before any sanitizers run so runtime never hits the JIT path.
 	result = linkAngularPartialsIfNeeded(result);

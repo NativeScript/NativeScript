@@ -1,17 +1,18 @@
 import { getNativeScriptGlobals } from '../../globals/global-utils';
 import { ViewBase } from '../core/view-base';
 import { View } from '../core/view';
-import { _evaluateCssVariableExpression, _evaluateCssCalcExpression, _expandCssShorthand, _isCssPendingSubstitution, _isCssValueStillApplied, CssPendingSubstitution, isCssVariable, isCssVariableExpression, isCssCalcExpression } from '../core/properties';
+import { _evaluateCssVariableExpression, _evaluateCssExpressions as evaluateCssExpressions, _isCssPendingSubstitution, _isCssValueStillApplied, _reevaluateLocalCssExpressions, _setLocalCssShorthandValue, _substituteCssShorthand, _SubstitutedCssShorthand, CssPendingSubstitution, isCssVariable, isCssVariableExpression, isCssCalcExpression } from '../core/properties';
 import { unsetValue } from '../core/properties/property-shared';
 import * as ReworkCSS from '../../css';
 
 import { RuleSet, StyleSheetSelectorScope, SelectorCore, SelectorTier, SelectorsMatch, ChangeMap, Changes, fromAstNode, Node, matchMediaQueryString, matchSelectorCandidates } from './css-selector';
 import { Trace } from './styling-shared';
+import { isEvaluableMediaQuery } from '../../css-mediaquery';
 import { File, knownFolders, path } from '../../file-system';
 import { Application, CssChangedEventData, LoadAppCSSEventData } from '../../application';
 import { profile } from './styling-profile';
 
-import { Keyframes, KeyframeAnimationInfo, KeyframeAnimation } from '../animation/keyframe-animation';
+import { Keyframes, KeyframeAnimationInfo, KeyframeAnimation, KeyframeInfo } from '../animation/keyframe-animation';
 
 import { CssAnimationParser } from './css-animation-parser';
 import { sanitizeModuleName } from '../../utils/common';
@@ -66,55 +67,91 @@ const tagToScopeTag: Map<string | number, string> = new Map();
 let currentScopeTag: string = null;
 
 const animationsSymbol = Symbol('animations');
+const animationVariablesSymbol = Symbol('animationVariables');
+const keyframeVariablesSymbol = Symbol('keyframeVariables');
+
+function isAnimationDeclaration(declaration: { property: string }): boolean {
+	return declaration.property.startsWith('animation');
+}
+
+function keyframesUseVariables(keyframes: Keyframes): boolean {
+	return keyframes.keyframes.some((keyframe) => keyframe.declarations.some((declaration) => typeof declaration.value === 'string' && isCssVariableExpression(declaration.value)));
+}
+
+function keyframesArrayFromCSS(keyframes: Keyframes, view?: ViewBase): KeyframeInfo[] | null {
+	let unparsed = keyframes.keyframes;
+	if (view) {
+		unparsed = unparsed.map((keyframe) => ({
+			values: keyframe.values,
+			declarations: keyframe.declarations.map(({ property, value }) => ({ property, value: _evaluateCssVariableExpression(view, property, value) })),
+		}));
+	}
+
+	try {
+		return CssAnimationParser.keyframesArrayFromCSS(unparsed);
+	} catch (e) {
+		Trace.write(`Failed to parse keyframes [${keyframes.name}]${view ? ` for ${view}` : ''}. ${e}`, Trace.categories.Animation, Trace.messageType.warn);
+
+		return null;
+	}
+}
 const kebabCasePattern = /-([a-z])/g;
 const kebabCaseReplacementFunc = (g: string) => g[1].toUpperCase();
 const pattern = /('|")(.*?)\1/;
 
-/**
- * Parse a pending-substitution shorthand once its expression has been evaluated
- * against the view; a value that does not survive evaluation leaves its longhands unset.
- */
-function resolvePendingSubstitution(view: ViewBase, pending: CssPendingSubstitution): Record<string, unknown> {
-	const value = evaluateCssExpressions(view, pending.shorthand, pending.value);
-	if (value === unsetValue) {
-		return CssState.emptyPropertyBag;
-	}
+function evaluateCssVariable(view: ViewBase, name: string, value: string): string | null {
+	const evaluated = evaluateCssExpressions(view, name, value);
 
-	const expanded = _expandCssShorthand(pending.shorthand, value);
-	if (!expanded) {
-		Trace.write(`Failed to expand shorthand [${pending.shorthand}] resolved to [${value}] for ${view}.`, Trace.categories.Style, Trace.messageType.warn);
-
-		return CssState.emptyPropertyBag;
-	}
-
-	const resolved: Record<string, unknown> = {};
-	for (let i = 0, length = expanded.length; i < length; i++) {
-		resolved[expanded[i][0]] = expanded[i][1];
-	}
-
-	return resolved;
+	return evaluated === unsetValue ? null : evaluated;
 }
 
-/**
- * Evaluate css-variable and css-calc expressions
- */
-function evaluateCssExpressions(view: ViewBase, property: string, value: string) {
-	const newValue = _evaluateCssVariableExpression(view, property, value);
-	if (newValue === 'unset') {
-		return unsetValue;
+function settleCssVariables(view: ViewBase, cssExpsProperties: Record<string, string>) {
+	let names: string[];
+	for (const property in cssExpsProperties) {
+		if (isCssVariable(property)) {
+			if (!names) {
+				names = [];
+			}
+			names.push(property);
+			view.style.setScopedCssVariable(property, evaluateCssVariable(view, property, cssExpsProperties[property]));
+		}
+	}
+	if (!names || names.length < 2 || !hasForwardCssVariableReference(names, cssExpsProperties)) {
+		return;
 	}
 
-	value = newValue;
+	for (let pass = 1; pass < names.length; pass++) {
+		let changed = false;
+		for (const name of names) {
+			const value = evaluateCssVariable(view, name, cssExpsProperties[name]);
+			if (value !== view.style.getCssVariable(name)) {
+				view.style.setScopedCssVariable(name, value);
+				changed = true;
+			}
+		}
+		if (!changed) {
+			return;
+		}
+	}
+}
 
-	try {
-		value = _evaluateCssCalcExpression(value);
-	} catch (e) {
-		Trace.write(`Failed to evaluate css-calc for property [${property}] for expression [${value}] to ${view}. ${e.stack}`, Trace.categories.Error, Trace.messageType.error);
-
-		return unsetValue;
+function hasForwardCssVariableReference(names: string[], values: Record<string, string>): boolean {
+	for (let i = 0; i < names.length; i++) {
+		const value = values[names[i]];
+		for (let j = i + 1; j < names.length; j++) {
+			const ref = `var(${names[j]}`;
+			let at = value.indexOf(ref);
+			while (at !== -1) {
+				const next = value[at + ref.length];
+				if (next === ')' || next === ',' || next === ' ' || next === undefined) {
+					return true;
+				}
+				at = value.indexOf(ref, at + 1);
+			}
+		}
 	}
 
-	return value;
+	return false;
 }
 
 /**
@@ -374,6 +411,9 @@ class CSSSource {
 			if (rulesets && rulesets.length) {
 				rulesets.forEach((rule) => {
 					rule[animationsSymbol] = CssAnimationParser.keyframeAnimationsFromCSSDeclarations(rule.declarations);
+					if (rule[animationsSymbol] && rule.declarations.some((declaration) => isAnimationDeclaration(declaration) && isCssVariableExpression(declaration.value))) {
+						rule[animationVariablesSymbol] = true;
+					}
 				});
 			}
 
@@ -496,6 +536,12 @@ export function _populateRules(nodes: ReworkCSS.Node[], rulesets: RuleSet[], key
 
 			keyframes.push(keyframeRule);
 		} else if (isMedia(node)) {
+			// A query the runtime cannot evaluate never matches, so its rules are dead weight
+			if (!isEvaluableMediaQuery(node.media)) {
+				Trace.write(`Dropping '@media ${node.media}': the runtime cannot evaluate it`, Trace.categories.MediaQuery, Trace.messageType.warn);
+				continue;
+			}
+
 			// Media query can be an array of strings in case of nested queries
 			let compositeMediaQuery: string | string[];
 
@@ -819,6 +865,14 @@ export class CssState {
 		return this.viewRef.get()._styleScope.getSelectorsVersion() === this._appliedSelectorsVersion;
 	}
 
+	/**
+	 * The value the cascade last resolved for a longhand, `undefined` if it resolved none.
+	 * Recorded even while a local value suppresses the write.
+	 */
+	public _getAppliedPropertyValue(property: string): unknown {
+		return this._appliedPropertyValues[property];
+	}
+
 	public onLoaded(): void {
 		if (this._matchInvalid) {
 			this.updateMatch();
@@ -881,9 +935,16 @@ export class CssState {
 		const animations: KeyframeAnimation[] = [];
 
 		matchingSelectors.forEach((selector) => {
-			const ruleAnimations: KeyframeAnimationInfo[] = selector.ruleset?.[animationsSymbol];
+			const ruleset = selector.ruleset;
+			let ruleAnimations: KeyframeAnimationInfo[] = ruleset?.[animationsSymbol];
+			if (ruleAnimations && ruleset[animationVariablesSymbol]) {
+				ruleAnimations = this.resolveAnimationVariables(ruleset);
+			}
 			if (ruleAnimations) {
-				for (const animationInfo of ruleAnimations) {
+				for (let animationInfo of ruleAnimations) {
+					if (animationInfo[keyframeVariablesSymbol]) {
+						animationInfo = this.resolveKeyframeVariables(animationInfo);
+					}
 					const animation = KeyframeAnimation.keyframeAnimationFromInfo(animationInfo);
 					if (animation) {
 						animations.push(animation);
@@ -904,6 +965,32 @@ export class CssState {
 			Object.freeze(animations);
 			this._appliedAnimations = animations;
 		}
+	}
+
+	private resolveAnimationVariables(ruleset: RuleSet): KeyframeAnimationInfo[] {
+		const view = this.viewRef.get();
+		const scope = view?._styleScope;
+		if (!scope) {
+			return null;
+		}
+
+		const declarations = ruleset.declarations.filter(isAnimationDeclaration).map(({ property, value }) => ({ property, value: _evaluateCssVariableExpression(view, property, value) }));
+		const animations = CssAnimationParser.keyframeAnimationsFromCSSDeclarations(declarations);
+		if (animations) {
+			for (const animation of animations) {
+				scope._applyKeyframes(animation);
+			}
+		}
+
+		return animations;
+	}
+
+	private resolveKeyframeVariables(animation: KeyframeAnimationInfo): KeyframeAnimationInfo {
+		const view = this.viewRef.get();
+		const resolved = Object.assign(new KeyframeAnimationInfo(), animation);
+		resolved.keyframes = view ? keyframesArrayFromCSS(animation[keyframeVariablesSymbol], view) : null;
+
+		return resolved;
 	}
 
 	private stopKeyframeAnimations(): void {
@@ -946,7 +1033,14 @@ export class CssState {
 		}
 
 		const newPropertyValues = new view.style.PropertyBag();
-		matchingSelectors.forEach((selector) => selector.ruleset.declarations.forEach((declaration) => (newPropertyValues[declaration.property] = declaration.value)));
+		for (let i = 0, length = matchingSelectors.length; i < length; i++) {
+			const ruleset = matchingSelectors[i].ruleset;
+			ruleset.expandLateShorthands();
+			const declarations = ruleset.declarations;
+			for (let j = 0, count = declarations.length; j < count; j++) {
+				newPropertyValues[declarations[j].property] = declarations[j].value;
+			}
+		}
 
 		const oldProperties = this._appliedPropertyValues;
 		// A local write is the only thing that can drop a value the cascade already
@@ -1009,6 +1103,9 @@ export class CssState {
 			valuesToApply[property] = value;
 		}
 		//we need to parse CSS vars first before evaluating css expressions
+		if (cssExpsProperties) {
+			settleCssVariables(view, cssExpsProperties);
+		}
 		for (const property in cssExpsProperties) {
 			const hadOldValue = property in oldProperties;
 			const oldValue = hadOldValue ? oldProperties[property] : undefined;
@@ -1016,13 +1113,12 @@ export class CssState {
 				delete oldProperties[property];
 			}
 
-			const value = evaluateCssExpressions(view, property, cssExpsProperties[property]);
-
 			if (isCssVariable(property)) {
-				view.style.setScopedCssVariable(property, value);
 				delete newPropertyValues[property];
 				continue;
 			}
+
+			const value = evaluateCssExpressions(view, property, cssExpsProperties[property]);
 
 			if (value === unsetValue) {
 				delete newPropertyValues[property];
@@ -1051,7 +1147,7 @@ export class CssState {
 
 			let resolved = resolvedShorthands.get(pending);
 			if (!resolved) {
-				resolved = resolvePendingSubstitution(view, pending);
+				resolved = _substituteCssShorthand(view, pending).values;
 				resolvedShorthands.set(pending, resolved);
 			}
 
@@ -1092,20 +1188,36 @@ export class CssState {
 		// Set new values to the style
 		for (const property in valuesToApply) {
 			const value = valuesToApply[property];
+			const inStyle = property in view.style;
+			const camelCasedProperty = inStyle ? undefined : property.replace(kebabCasePattern, kebabCaseReplacementFunc);
 			try {
-				if (property in view.style) {
+				if (inStyle) {
 					view.style[`css:${property}`] = value;
 				} else {
-					const camelCasedProperty = property.replace(kebabCasePattern, kebabCaseReplacementFunc);
 					view[camelCasedProperty] = value;
 				}
 			} catch (e) {
 				Trace.write(`Failed to apply property [${property}] with value [${value}] to ${view}. ${e.stack}`, Trace.categories.Error, Trace.messageType.error);
+				delete newPropertyValues[property];
+				try {
+					if (inStyle) {
+						view.style[`css:${property}`] = unsetValue;
+					} else {
+						view[camelCasedProperty] = unsetValue;
+					}
+				} catch (e) {
+					Trace.write(`Failed to unset property [${property}] on ${view}. ${e.stack}`, Trace.categories.Error, Trace.messageType.error);
+				}
 			}
 		}
 
 		this._appliedPropertyValues = newPropertyValues;
 		this._appliedLocalValueVersion = view.style._localValueVersion;
+
+		// Local expressions resolved to unset fall back to the values recorded above.
+		if (view.style._localCssExpressions) {
+			_reevaluateLocalCssExpressions(view);
+		}
 	}
 
 	private subscribeForDynamicUpdates(): void {
@@ -1251,7 +1363,7 @@ export class StyleScope {
 		const keyframeRule = this.findKeyframeRule(animationName);
 
 		const animation = new KeyframeAnimationInfo();
-		animation.keyframes = keyframeRule ? CssAnimationParser.keyframesArrayFromCSS(keyframeRule.keyframes) : null;
+		animation.keyframes = keyframeRule ? keyframesArrayFromCSS(keyframeRule) : null;
 
 		return animation;
 	}
@@ -1375,10 +1487,20 @@ export class StyleScope {
 
 			if (animations != null && animations.length) {
 				for (const animation of animations) {
-					const keyframeRule = this.findKeyframeRule(animation.name);
-					animation.keyframes = keyframeRule ? CssAnimationParser.keyframesArrayFromCSS(keyframeRule.keyframes) : null;
+					this._applyKeyframes(animation);
 				}
 			}
+		}
+	}
+
+	public _applyKeyframes(animation: KeyframeAnimationInfo): void {
+		const keyframeRule = this.findKeyframeRule(animation.name);
+		if (keyframeRule && keyframesUseVariables(keyframeRule)) {
+			animation[keyframeVariablesSymbol] = keyframeRule;
+			animation.keyframes = null;
+		} else {
+			animation[keyframeVariablesSymbol] = undefined;
+			animation.keyframes = keyframeRule ? keyframesArrayFromCSS(keyframeRule) : null;
 		}
 	}
 
@@ -1467,26 +1589,68 @@ function resolveFilePathFromImport(importSource: string, fileName: string): stri
 	return importSourceParts.join(path.separator);
 }
 
+// Holds longhand names, as declarations are expanded while parsing.
+const inlineStyleProperties = new WeakMap<ViewBase, Set<string>>();
+
+function setInlineValue(view: ViewBase, property: string, value: unknown): void {
+	if (property in view.style) {
+		view.style[property] = value;
+	} else {
+		view[property] = value;
+	}
+}
+
+function unsetInlineValue(view: ViewBase, property: string): void {
+	try {
+		setInlineValue(view, property, unsetValue);
+	} catch (e) {
+		Trace.write(`Failed to unset property [${property}] on ${view}. ${e}`, Trace.categories.Error, Trace.messageType.error);
+	}
+}
+
 export const applyInlineStyle = profile('applyInlineStyle', function applyInlineStyle(view: ViewBase, styleStr: string) {
 	const localStyle = `local { ${styleStr} }`;
 	const inlineRuleSet = CSSSource.fromSource(localStyle).selectors;
+	const declarations = inlineRuleSet[0].declarations;
 
 	// Reset unscoped css-variables
 	view.style.resetUnscopedCssVariables();
 
+	let declared: Set<string>;
 	// Set all the css-variables first, so we can be sure they are up-to-date
-	inlineRuleSet[0].declarations.forEach((d) => {
+	declarations.forEach((d) => {
 		// Use the actual property name so that a local value is set.
 		const property = d.property;
 		if (isCssVariable(property)) {
 			view.style.setUnscopedCssVariable(property, d.value);
+		} else {
+			if (!declared) {
+				declared = new Set();
+			}
+			declared.add(property);
 		}
 	});
 
-	// Pending-substitution longhands share one placeholder - resolve it once.
-	let resolvedShorthands: Map<CssPendingSubstitution, Record<string, unknown>>;
+	// Like the web's cssText, a new string replaces every previous inline declaration.
+	const previous = inlineStyleProperties.get(view);
+	if (previous) {
+		previous.forEach((property) => {
+			if (!declared?.has(property)) {
+				unsetInlineValue(view, property);
+			}
+		});
+	}
+	if (declared) {
+		inlineStyleProperties.set(view, declared);
+	} else if (previous) {
+		inlineStyleProperties.delete(view);
+	}
 
-	inlineRuleSet[0].declarations.forEach((d) => {
+	// Pending-substitution longhands share one placeholder - resolve it once.
+	let resolvedShorthands: Map<CssPendingSubstitution, _SubstitutedCssShorthand>;
+	let applied: Set<string>;
+
+	declarations.forEach((d) => {
 		// Use the actual property name so that a local value is set.
 		const property = d.property;
 		try {
@@ -1495,7 +1659,6 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 				return;
 			}
 
-			let value: unknown;
 			if (_isCssPendingSubstitution(d.value)) {
 				if (!resolvedShorthands) {
 					resolvedShorthands = new Map();
@@ -1503,24 +1666,39 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 
 				let resolved = resolvedShorthands.get(d.value);
 				if (!resolved) {
-					resolved = resolvePendingSubstitution(view, d.value);
+					resolved = _substituteCssShorthand(view, d.value);
 					resolvedShorthands.set(d.value, resolved);
 				}
 
-				value = property in resolved ? resolved[property] : unsetValue;
+				_setLocalCssShorthandValue(view.style, property, d.value, resolved);
+			} else if (property in view.style) {
+				// The style setter substitutes var()/calc() and keeps them current.
+				view.style[property] = d.value;
 			} else {
-				value = evaluateCssExpressions(view, property, d.value);
+				view[property] = evaluateCssExpressions(view, property, d.value);
 			}
 
-			if (property in view.style) {
-				view.style[property] = value;
-			} else {
-				view[property] = value;
+			if (!applied) {
+				applied = new Set();
 			}
+			applied.add(property);
 		} catch (e) {
 			Trace.write(`Failed to apply property [${d.property}] with value [${d.value}] to ${view}. ${e}`, Trace.categories.Error, Trace.messageType.error);
 		}
 	});
+
+	// A property whose every declaration was invalid counts as not declared.
+	declared?.forEach((property) => {
+		if (!applied?.has(property)) {
+			declared.delete(property);
+			if (previous?.has(property)) {
+				unsetInlineValue(view, property);
+			}
+		}
+	});
+	if (declared?.size === 0) {
+		inlineStyleProperties.delete(view);
+	}
 
 	// This is needed in case of changes to css-variable or css-calc expressions.
 	view._onCssStateChange();

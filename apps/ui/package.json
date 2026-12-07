@@ -11,11 +11,11 @@
     "nativescript-theme-core": "^1.0.4"
   },
   "devDependencies": {
-    "@nativescript/android": "~9.0.0",
+    "@nativescript/android": "~9.1.1",
     "@nativescript/ios": "~9.0.0",
     "@nativescript/visionos": "~9.0.0",
     "@nativescript/webpack": "file:../../dist/packages/webpack5",
-    "typescript": "~5.9.3"
+    "typescript": "~6.0.3"
   },
   "gitHead": "8ab7726d1ee9991706069c1359c552e67ee0d1a4",
   "readme": "NativeScript Application",
