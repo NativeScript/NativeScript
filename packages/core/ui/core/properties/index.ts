@@ -1024,8 +1024,6 @@ export class CssProperty<T extends Style, U> {
 				return;
 			}
 
-			this._localValueVersion++;
-
 			let reset = isResetValue(newValue) || newValue === '';
 			let valueSource = ValueSource.Local;
 			let value: U;
@@ -1043,9 +1041,11 @@ export class CssProperty<T extends Style, U> {
 				value = defaultValue;
 				delete this[sourceKey];
 			} else {
-				this[sourceKey] = valueSource;
 				value = valueConverter && typeof newValue === 'string' ? (overrideConverter ? valueConverter.call(this, newValue) : valueConverter(newValue)) : <U>newValue;
+				this[sourceKey] = valueSource;
 			}
+
+			this._localValueVersion++;
 
 			const oldValue = <U>(key in this ? this[key] : defaultValue);
 			const changed: boolean = equalityComparer ? !equalityComparer(oldValue, value) : oldValue !== value;
@@ -1507,10 +1507,6 @@ export class InheritedCssProperty<T extends Style, U> extends CssProperty<T, U> 
 					return;
 				}
 
-				if (isLocalWrite) {
-					this._localValueVersion++;
-				}
-
 				let reset = isResetValue(boxedValue) || boxedValue === '';
 				let newValueSource = valueSource;
 				if (reset && isLocalWrite) {
@@ -1554,13 +1550,17 @@ export class InheritedCssProperty<T extends Style, U> extends CssProperty<T, U> 
 						unsetNativeValue = true;
 					}
 				} else {
-					this[sourceKey] = newValueSource;
 					if (valueConverter && typeof boxedValue === 'string') {
 						value = overrideConverter ? valueConverter.call(this, boxedValue) : valueConverter(boxedValue);
 					} else {
 						value = boxedValue;
 					}
+					this[sourceKey] = newValueSource;
 					this[key] = value;
+				}
+
+				if (isLocalWrite) {
+					this._localValueVersion++;
 				}
 
 				const changed: boolean = equalityComparer ? !equalityComparer(oldValue, value) : oldValue !== value;
