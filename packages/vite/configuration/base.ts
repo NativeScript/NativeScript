@@ -16,7 +16,7 @@ import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugi
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
-import { mainEntryPlugin } from '../helpers/main-entry.js';
+import { mainEntryPlugin, mainEntrySideEffectsPlugin } from '../helpers/main-entry.js';
 import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
@@ -290,6 +290,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// the framework package (hoisted to the workspace root).
 			...(flavor === 'typescript' || flavor === 'javascript' ? [createUiRegistrationPlugin(flavor as 'typescript' | 'javascript')] : []),
 			// Ensure globals and Android activity are included early via virtual entry
+			mainEntrySideEffectsPlugin(),
 			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor }),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),

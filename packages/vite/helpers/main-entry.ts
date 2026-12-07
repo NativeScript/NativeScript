@@ -269,6 +269,27 @@ export function generateDevBootCode(opts: Omit<BootCodeOptions, 'isDevMode' | 'h
 	return generateBootCode({ ...opts, isDevMode: true, hmrActive: true });
 }
 
+/**
+ * The generated entry imports modules only for their side effects (globals,
+ * class registration such as core's `com.tns.NativeScriptActivity`). Vite's
+ * resolver applies each package.json `sideEffects` list, which would let
+ * Rolldown drop them from the bundle, and with them the classes the static
+ * binding generator must find in `bundle.mjs`.
+ */
+export function mainEntrySideEffectsPlugin() {
+	return {
+		name: 'main-entry-side-effects',
+		enforce: 'pre' as const,
+		apply: 'build' as const,
+		async resolveId(this: any, id: string, importer: string | undefined, options: Record<string, unknown>) {
+			if (importer !== RESOLVED || id.startsWith('virtual:') || id.startsWith('\0')) return null;
+			const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
+			if (!resolved || resolved.external) return resolved;
+			return { ...resolved, moduleSideEffects: true };
+		},
+	};
+}
+
 export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
 	let resolvedConfig: ResolvedConfig;
 	// Prefer the flavor the active config DECLARES (threaded from baseConfig)

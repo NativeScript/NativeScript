@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // The boot code names the app's main entry; cwd may be the workspace root.
 vi.mock('./project.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./project.js')>()), getPackageJson: () => ({ main: 'src/app.ts' }) }));
 
-import { generateDevBootCode, isStrictGlobalRequireEnabled, mainEntryPlugin } from './main-entry.js';
+import { generateDevBootCode, isStrictGlobalRequireEnabled, mainEntryPlugin, mainEntrySideEffectsPlugin } from './main-entry.js';
 
 const STRICT_IMPORT = "import '@nativescript/vite/runtime/strict-global-require.js';";
 
@@ -84,5 +84,31 @@ describe('Android dev boot module', () => {
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('entry side effects', () => {
+	const entryId = mainEntryPlugin({ platform: 'android', isDevMode: false, verbose: false, hmrActive: false, flavor: 'typescript' }).resolveId('virtual:entry-with-polyfills') as string;
+	const activityId = '/app/node_modules/@nativescript/core/ui/frame/activity.android.js';
+
+	function resolveWith(result: Record<string, unknown> | null) {
+		const plugin = mainEntrySideEffectsPlugin();
+		const context = { resolve: vi.fn(async () => result) };
+		return { context, run: (id: string, importer: string | undefined) => plugin.resolveId.call(context, id, importer, {}) };
+	}
+
+	it("keeps the entry's imports even when their package marks them side-effect free", async () => {
+		const { run } = resolveWith({ id: activityId, moduleSideEffects: false });
+		expect(await run('@nativescript/core/ui/frame/activity.android', entryId)).toEqual({ id: activityId, moduleSideEffects: true });
+	});
+
+	it('leaves other importers, virtual modules and externals alone', async () => {
+		const { context, run } = resolveWith({ id: activityId, moduleSideEffects: false });
+		expect(await run('@nativescript/core/ui/frame/activity.android', '/app/src/app.ts')).toBeNull();
+		expect(await run('virtual:ns-app-css', entryId)).toBeNull();
+		expect(context.resolve).not.toHaveBeenCalled();
+
+		const external = { id: 'ns:util', external: true };
+		expect(await resolveWith(external).run('ns:util', entryId)).toBe(external);
 	});
 });
