@@ -108,20 +108,94 @@ function javascriptImportAndConfig(): { importLine: string; configExpr: string }
 	};
 }
 
-function ensureViteConfig() {
+const VITE_CONFIG_NAMES = ['vite.config.mts', 'vite.config.ts', 'vite.config.mjs', 'vite.config.js', 'vite.config.cts', 'vite.config.cjs'];
+
+/** Returns the project's Vite config file name, scaffolding `vite.config.mts` when there is none. */
+function ensureViteConfig(): string {
 	const root = getProjectRootPath();
-	const existing = ['vite.config.mts', 'vite.config.ts', 'vite.config.mjs', 'vite.config.js', 'vite.config.cts', 'vite.config.cjs'].find((name) => fs.existsSync(path.join(root, name)));
+	const existing = VITE_CONFIG_NAMES.find((name) => fs.existsSync(path.join(root, name)));
 	if (existing) {
-		return;
+		return existing;
 	}
 	// `.mts` keeps the config ESM regardless of the app package.json `type`,
 	// which NativeScript apps leave unset — a `.ts` config there is CJS-scoped
 	// and trips Vite's `configLoader: 'native'` forward-compat warning.
-	const viteConfigPath = path.join(root, 'vite.config.mts');
+	const fileName = 'vite.config.mts';
 	const flavor = resolveFlavor();
 	const { importLine, configExpr } = getFlavorImportAndConfig(flavor);
-	const contents = `import { defineConfig } from 'vite';\n${importLine};\n\nexport default defineConfig(({ mode }) => ${configExpr});\n`;
-	fs.writeFileSync(viteConfigPath, contents, 'utf8');
+	const contents = `import { defineConfig } from 'vite';\n${importLine}\n\nexport default defineConfig(({ mode }) => ${configExpr});\n`;
+	fs.writeFileSync(path.join(root, fileName), contents, 'utf8');
+	return fileName;
+}
+
+const NS_CONFIG_NAMES = ['nativescript.config.ts', 'nativescript.config.js'];
+
+/**
+ * Sets `bundler` and `bundlerConfigPath` on the object literal a
+ * `nativescript.config` file exports. Returns false when that object can't be
+ * located, leaving the file untouched.
+ */
+export function applyViteBundlerSettings(source: string, viteConfigName: string): string | false {
+	const settings: Array<[key: string, value: string]> = [
+		['bundler', 'vite'],
+		['bundlerConfigPath', viteConfigName],
+	];
+	let out = source;
+	const missing: Array<[string, string]> = [];
+	for (const [key, value] of settings) {
+		const existing = new RegExp(`(\\b${key}\\s*:\\s*)(['"\`])[^'"\`]*\\2`);
+		if (existing.test(out)) {
+			out = out.replace(existing, `$1'${value}'`);
+		} else {
+			missing.push([key, value]);
+		}
+	}
+	if (!missing.length) {
+		return out;
+	}
+
+	const openBrace = findExportedObjectBrace(out);
+	if (openBrace < 0) {
+		return false;
+	}
+	const afterBrace = out.slice(openBrace + 1);
+	const indent = /^[^\S\n]*\n([ \t]+)\S/.exec(afterBrace)?.[1] ?? '\t';
+	const lines = missing.map(([key, value]) => `\n${indent}${key}: '${value}',`).join('');
+	const closesImmediately = /^\s*\}/.test(afterBrace);
+	return out.slice(0, openBrace + 1) + lines + (closesImmediately ? '\n' + afterBrace.trimStart() : afterBrace);
+}
+
+function findExportedObjectBrace(source: string): number {
+	const direct = /(?:export\s+default|module\.exports\s*=)\s*(?:defineConfig\s*\(\s*)?\{/.exec(source);
+	if (direct) {
+		return direct.index + direct[0].length - 1;
+	}
+	const exportedName = /(?:export\s+default|module\.exports\s*=)\s*([A-Za-z_$][\w$]*)\s*;?/.exec(source)?.[1];
+	if (!exportedName) {
+		return -1;
+	}
+	const declaration = new RegExp(`(?:const|let|var)\\s+${exportedName.replace(/\$/g, '\\$')}\\b[^=]*=\\s*\\{`).exec(source);
+	return declaration ? declaration.index + declaration[0].length - 1 : -1;
+}
+
+function ensureNativeScriptConfig(viteConfigName: string) {
+	const root = getProjectRootPath();
+	const fileName = NS_CONFIG_NAMES.find((name) => fs.existsSync(path.join(root, name)));
+	const manual = `bundler: 'vite', bundlerConfigPath: '${viteConfigName}'`;
+	if (!fileName) {
+		console.warn(`[@nativescript/vite] No nativescript.config.ts found; add { ${manual} } to your NativeScript config.`);
+		return;
+	}
+	const filePath = path.join(root, fileName);
+	const source = fs.readFileSync(filePath, 'utf8');
+	const updated = applyViteBundlerSettings(source, viteConfigName);
+	if (updated === false) {
+		console.warn(`[@nativescript/vite] Could not update ${fileName}; add { ${manual} } to the exported config.`);
+		return;
+	}
+	if (updated !== source) {
+		fs.writeFileSync(filePath, updated, 'utf8');
+	}
 }
 
 export async function runInit() {
@@ -129,6 +203,7 @@ export async function runInit() {
 	ensureDependencies(pkg);
 	writePackageJson(pkg);
 	ensureGitignore();
-	ensureViteConfig();
+	const viteConfigName = ensureViteConfig();
+	ensureNativeScriptConfig(viteConfigName);
 	console.log('[@nativescript/vite] Project initialized for Vite dev server.');
 }

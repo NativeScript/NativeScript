@@ -5,7 +5,7 @@ import path from 'path';
 // We will import the compiled helper in real builds; for tests we can
 // import the TS source via ts-node/vitest-transform, but here we just
 // require the module path as written.
-import { runInit as runInitHelper } from './init.js';
+import { applyViteBundlerSettings, runInit as runInitHelper } from './init.js';
 
 function createTempProject() {
 	const root = fs.mkdtempSync(path.join(process.cwd(), 'ns-vite-init-test-'));
@@ -45,8 +45,9 @@ describe('init helper', () => {
 			const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
 			expect(gitignore.split(/\r?\n/)).toContain('.ns-vite-build');
 
-			const viteConfigExists = fs.existsSync(path.join(root, 'vite.config.mts'));
-			expect(viteConfigExists).toBe(true);
+			const viteConfig = fs.readFileSync(path.join(root, 'vite.config.mts'), 'utf8');
+			expect(viteConfig).not.toContain(';;');
+			expect(viteConfig).toBe("import { defineConfig } from 'vite';\n" + "import { javascriptConfig } from '@nativescript/vite/javascript';\n\n" + 'export default defineConfig(({ mode }) => javascriptConfig({ mode }));\n');
 		} finally {
 			process.chdir(cwd);
 			if (tempRoot && fs.existsSync(tempRoot)) {
@@ -73,5 +74,48 @@ describe('init helper', () => {
 				fs.rmSync(tempRoot, { recursive: true, force: true });
 			}
 		}
+	});
+
+	it('points nativescript.config.ts at the Vite config', async () => {
+		const root = createTempProject();
+		tempRoot = root;
+		process.chdir(root);
+		try {
+			fs.writeFileSync(path.join(root, 'nativescript.config.ts'), "import { NativeScriptConfig } from '@nativescript/core';\n\nexport default {\n  id: 'org.nativescript.app',\n  appPath: 'app',\n} as NativeScriptConfig;\n");
+
+			await runInitHelper();
+
+			expect(fs.readFileSync(path.join(root, 'nativescript.config.ts'), 'utf8')).toBe("import { NativeScriptConfig } from '@nativescript/core';\n\nexport default {\n  bundler: 'vite',\n  bundlerConfigPath: 'vite.config.mts',\n  id: 'org.nativescript.app',\n  appPath: 'app',\n} as NativeScriptConfig;\n");
+		} finally {
+			process.chdir(cwd);
+			if (tempRoot && fs.existsSync(tempRoot)) {
+				fs.rmSync(tempRoot, { recursive: true, force: true });
+			}
+		}
+	});
+});
+
+describe('applyViteBundlerSettings', () => {
+	it('replaces existing bundler settings in place', () => {
+		const source = "export default {\n\tid: 'a',\n\tbundler: 'webpack',\n\tbundlerConfigPath: \"webpack.config.js\",\n};\n";
+		expect(applyViteBundlerSettings(source, 'vite.config.ts')).toBe("export default {\n\tid: 'a',\n\tbundler: 'vite',\n\tbundlerConfigPath: 'vite.config.ts',\n};\n");
+	});
+
+	it('is a no-op when already configured', () => {
+		const source = "export default {\n\tbundler: 'vite',\n\tbundlerConfigPath: 'vite.config.mts',\n};\n";
+		expect(applyViteBundlerSettings(source, 'vite.config.mts')).toBe(source);
+	});
+
+	it('updates a config exported through a variable', () => {
+		const source = "const config: NativeScriptConfig = {\n    id: 'a',\n};\nexport default config;\n";
+		expect(applyViteBundlerSettings(source, 'vite.config.mts')).toBe("const config: NativeScriptConfig = {\n    bundler: 'vite',\n    bundlerConfigPath: 'vite.config.mts',\n    id: 'a',\n};\nexport default config;\n");
+	});
+
+	it('updates an empty CommonJS config', () => {
+		expect(applyViteBundlerSettings('module.exports = {};\n', 'vite.config.mts')).toBe("module.exports = {\n\tbundler: 'vite',\n\tbundlerConfigPath: 'vite.config.mts',\n};\n");
+	});
+
+	it('returns false when no exported object is found', () => {
+		expect(applyViteBundlerSettings('export default makeConfig();\n', 'vite.config.mts')).toBe(false);
 	});
 });
