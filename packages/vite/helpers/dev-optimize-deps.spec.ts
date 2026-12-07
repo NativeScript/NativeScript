@@ -125,6 +125,31 @@ describe('getDevOptimizeDeps', () => {
 		expect(deps.entries).toEqual(['src/main.ts', 'src/polyfills.ts', 'src/pages/home.ts', 'core-src/globals/index.ts', 'core-src/bundle-entry-points.ts', 'node_modules/@valor/nativescript-websockets/index.js', 'node_modules/@nativescript/vite/hmr/shared/runtime/session-bootstrap.js', 'core-src/inspector_modules.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/dev-globals.js', 'core-src/index.ts', 'node_modules/linked-lib/index.js', 'node_modules/ns-plugin/index.ios.js']);
 	});
 
+	it('serves the Solid libraries that publish JSX', async () => {
+		const root = makeRoot();
+		const nm = path.join(root, 'node_modules');
+		pkg(root, { name: 'app', main: 'src/main.ts', dependencies: { 'solid-nav': '*', 'solid-plain': '*', 'jsx-other': '*' } });
+		write(path.join(root, 'src/main.ts'));
+		pkg(path.join(nm, 'solid-nav'), { name: 'solid-nav', main: 'dist/index.js', peerDependencies: { '@nativescript-community/solid-js': '*' } });
+		write(path.join(nm, 'solid-nav/dist/index.js'), "export * from './src/router';\n");
+		write(path.join(nm, 'solid-nav/dist/src/router.jsx'));
+		pkg(path.join(nm, 'solid-plain'), { name: 'solid-plain', main: 'index.js', dependencies: { 'solid-js': '*' } });
+		write(path.join(nm, 'solid-plain/index.js'));
+		pkg(path.join(nm, 'jsx-other'), { name: 'jsx-other', main: 'index.js' });
+		write(path.join(nm, 'jsx-other/index.js'));
+		write(path.join(nm, 'jsx-other/view.jsx'));
+
+		process.chdir(root);
+		vi.resetModules();
+		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
+		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'solid', platform: 'ios', extensions: EXTENSIONS });
+		expect(deps.exclude).toContain('solid-nav');
+		expect(deps.exclude).not.toEqual(expect.arrayContaining(['solid-plain', 'jsx-other']));
+		expect(deps.include).toEqual(expect.arrayContaining(['solid-plain', 'jsx-other']));
+		expect(deps.include).not.toContain('solid-nav');
+		expect(deps.entries).toContain('node_modules/solid-nav/dist/index.js');
+	});
+
 	it('pre-bundles the third-party imports of served linked and platform-main packages at scan time', async () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');
