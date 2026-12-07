@@ -11,7 +11,8 @@
 		"./globals/index.js",
 		"./inspector_modules.js",
 		"./debugger/webinspector-*.js",
-		"./globals"
+		"./globals",
+		"./ui/frame/activity.android.js"
 	],
 	"files": [
 		"**/*.d.ts",
