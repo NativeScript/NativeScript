@@ -15,7 +15,7 @@ type Failure = { message: string } | undefined;
 function device(options: { server?: unknown; failure?: Failure; others?: (url: string) => Promise<any> } = {}) {
 	const imported: string[] = [];
 	const bootDevSession = vi.fn(async (_server: unknown) => options.failure);
-	const importModule = vi.fn(async (url: string): Promise<any> => {
+	const importModule = vi.fn(async (url: string, _options?: ImportCallOptions): Promise<any> => {
 		imported.push(url);
 		if (url === DEV_SERVER_FILE) return { default: 'server' in options ? options.server : SERVER };
 		if (url.endsWith(OPTIONS.bootPath)) return { bootDevSession };
@@ -88,11 +88,10 @@ describe('bootFromDevServer', () => {
 		expect(bootDevSession).toHaveBeenCalledWith(server);
 	});
 
-	it('takes the JSON as the module itself when the runtime gives no default export', async () => {
-		const { importModule, bootDevSession } = device();
-		importModule.mockImplementationOnce(async () => SERVER);
+	it('imports dev-server.json as a JSON module', async () => {
+		const { importModule } = device();
 		await bootFromDevServer(OPTIONS, importModule);
-		expect(bootDevSession).toHaveBeenCalledWith(SERVER);
+		expect(importModule).toHaveBeenCalledWith(DEV_SERVER_FILE, { with: { type: 'json' } });
 	});
 
 	it('rethrows where it cannot launch a fallback screen (no UIKit)', async () => {

@@ -57,7 +57,7 @@ function fallbackPlatform(): FallbackPlatform | null {
 	return null;
 }
 
-type ImportModule = (url: string) => Promise<any>;
+type ImportModule = (url: string, options?: ImportCallOptions) => Promise<any>;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -80,8 +80,8 @@ function describe(error: unknown): DevBootFailure {
 	return { message: String(error) };
 }
 
-function readDevServerFile(module: any): DevServerFile {
-	const data = module && typeof module === 'object' && 'default' in module ? module.default : module;
+function readDevServerFile(module: { default: any }): DevServerFile {
+	const data = module.default;
 	if (!data || typeof data.origin !== 'string' || !data.origin || typeof data.token !== 'string' || !data.token) {
 		throw new Error(`${DEV_SERVER_FILE} has no origin and token`);
 	}
@@ -92,11 +92,11 @@ function readDevServerFile(module: any): DevServerFile {
  * Reads `dev-server.json`, then loads `/@vite/env` and the dev boot module
  * from the dev server it names; never rejects on iOS and Android.
  */
-export async function bootFromDevServer(options: DevBootLoaderOptions, importModule: ImportModule = (url) => import(/* @vite-ignore */ url)): Promise<void> {
+export async function bootFromDevServer(options: DevBootLoaderOptions, importModule: ImportModule = (url, options) => import(/* @vite-ignore */ url, options)): Promise<void> {
 	const startedAt = Date.now();
 	let server: DevServerFile;
 	try {
-		server = readDevServerFile(await importModule(DEV_SERVER_FILE));
+		server = readDevServerFile(await importModule(DEV_SERVER_FILE, { with: { type: 'json' } }));
 	} catch (error) {
 		const platform = fallbackPlatform();
 		if (!platform) throw error;
