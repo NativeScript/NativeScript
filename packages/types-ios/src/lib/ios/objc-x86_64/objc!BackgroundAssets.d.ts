@@ -132,6 +132,11 @@ declare class BAAssetPackManager extends NSObject {
 	getAssetPackWithIdentifierCompletionHandler(assetPackIdentifier: string, completionHandler: (p1: BAAssetPack | null, p2: NSError | null) => void): void;
 
 	/**
+	 * @since 27.2
+	 */
+	getLocalSizeOfAssetPackWithIdentifierCalculationMethodCompletionHandler(assetPackIdentifier: string, calculationMethod: BASizeCalculationMethod, completionHandler: (p1: number, p2: NSError | null) => void): void;
+
+	/**
 	 * @since 26.4
 	 */
 	getLocalStatusOfAssetPackWithIdentifierCompletionHandler(assetPackIdentifier: string, completionHandler: (p1: BAAssetPackStatus) => void): void;
@@ -156,6 +161,11 @@ declare class BAAssetPackManager extends NSObject {
 	 * @since 26.4
 	 */
 	getStatusRelativeToAssetPackCompletionHandler(assetPack: BAAssetPack, completionHandler: (p1: BAAssetPackStatus, p2: NSError | null) => void): void;
+
+	/**
+	 * @since 27.2
+	 */
+	localVersionOfAssetPackWithIdentifierError(assetPackIdentifier: string, error?: interop.Reference<NSError>): number;
 
 	/**
 	 * @since 27
@@ -530,6 +540,16 @@ declare const enum BAManagedErrorCode {
  * @since 26
  */
 declare var BAManagedErrorDomain: string;
+
+/**
+ * @since 27.2
+ */
+declare const enum BASizeCalculationMethod {
+
+	Logical = 0,
+
+	Allocated = 1
+}
 
 /**
  * @since 27

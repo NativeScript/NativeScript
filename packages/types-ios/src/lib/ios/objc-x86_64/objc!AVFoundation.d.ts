@@ -5042,6 +5042,11 @@ declare var AVCaptureDeviceTypeBuiltInDualWideCamera: string;
 declare var AVCaptureDeviceTypeBuiltInDuoCamera: string;
 
 /**
+ * @since 27.1
+ */
+declare var AVCaptureDeviceTypeBuiltInInnerUltraWideCamera: string;
+
+/**
  * @since 15.4
  */
 declare var AVCaptureDeviceTypeBuiltInLiDARDepthCamera: string;
@@ -5051,6 +5056,11 @@ declare var AVCaptureDeviceTypeBuiltInLiDARDepthCamera: string;
  * @deprecated 17.0
  */
 declare var AVCaptureDeviceTypeBuiltInMicrophone: string;
+
+/**
+ * @since 27.1
+ */
+declare var AVCaptureDeviceTypeBuiltInOuterUltraWideCamera: string;
 
 /**
  * @since 10.0
@@ -9392,6 +9402,8 @@ declare var AVMediaCharacteristicLegible: string;
  * @since 26.0
  */
 declare var AVMediaCharacteristicMachineGenerated: string;
+
+declare var AVMediaCharacteristicSignLanguageInterpretationForAccessibility: string;
 
 /**
  * @since 17.0
@@ -16802,6 +16814,7 @@ declare class AVRouteDetector extends NSObject {
 
 	/**
 	 * @since 16.0
+	 * @deprecated 27.0
 	 */
 	detectsCustomRoutes: boolean;
 
