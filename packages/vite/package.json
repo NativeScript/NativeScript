@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/vite",
-	"version": "8.0.24",
+	"version": "8.3.0-next.0",
 	"license": "MIT",
 	"description": "Vite for NativeScript",
 	"main": "./index.js",
