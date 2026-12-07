@@ -17,6 +17,7 @@ import { profile } from '../../../profiling';
 
 import { DOMNode } from '../../../debugger/dom-types';
 import { applyInlineStyle, CssState, StyleScope } from '../../styling/style-scope';
+import { _getComputedStyleValues, _getInlineStyle, _getInlineStyleValues, ComputedStyleValueMap, InlineStyleDeclaration, InlineStyleValueMap } from '../../styling/style-declaration';
 import { booleanConverter } from './utils';
 
 export { booleanConverter } from './utils';
@@ -634,6 +635,47 @@ export abstract class ViewBase extends Observable {
 		} else {
 			throw new Error('View.style property is read-only.');
 		}
+	}
+
+	/**
+	 * The view's inline style as css strings, like the web's `element.style`: the local
+	 * values set from code, view properties, XML attributes or inline style strings, as
+	 * specified. A property without a local value reads `''`.
+	 *
+	 * Assigning a string sets its `cssText`, which replaces every local value of the view.
+	 * `view.style` will become this object in a future major version.
+	 */
+	get inlineStyle(): InlineStyleDeclaration {
+		return _getInlineStyle(this);
+	}
+
+	set inlineStyle(cssText: InlineStyleDeclaration | string) {
+		if (typeof cssText === 'string') {
+			_getInlineStyle(this).cssText = cssText;
+		} else {
+			throw new Error('View.inlineStyle property is read-only.');
+		}
+	}
+
+	/**
+	 * The view's local values by longhand css name, typed as `view.style` holds them
+	 * (`Color`, lengths, numbers, ...): the typed counterpart of `inlineStyle`.
+	 */
+	get inlineStyleValues(): InlineStyleValueMap {
+		return _getInlineStyleValues(this);
+	}
+
+	set inlineStyleValues(value: InlineStyleValueMap) {
+		throw new Error('View.inlineStyleValues property is read-only.');
+	}
+
+	/**
+	 * The view's computed values by longhand css name, typed as `view.style` returns them:
+	 * the typed counterpart of `getComputedStyle()`.
+	 * @returns A live, read-only map; the same object for every call.
+	 */
+	public computedStyleValues(): ComputedStyleValueMap {
+		return _getComputedStyleValues(this);
 	}
 
 	get android(): any {

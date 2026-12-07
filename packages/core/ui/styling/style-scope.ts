@@ -1525,7 +1525,12 @@ function unsetInlineValue(view: ViewBase, property: string): void {
 	}
 }
 
-export const applyInlineStyle = profile('applyInlineStyle', function applyInlineStyle(view: ViewBase, styleStr: string) {
+/**
+ * Apply an inline style string as local values, replacing the declarations the previous
+ * inline string set.
+ * @param replace Further longhands to unset unless the new string declares them.
+ */
+export const applyInlineStyle = profile('applyInlineStyle', function applyInlineStyle(view: ViewBase, styleStr: string, replace?: readonly string[]) {
 	const localStyle = `local { ${styleStr} }`;
 	const inlineRuleSet = CSSSource.fromSource(localStyle).selectors;
 	const declarations = inlineRuleSet[0].declarations;
@@ -1550,8 +1555,9 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 
 	// Like the web's cssText, a new string replaces every previous inline declaration.
 	const previous = inlineStyleProperties.get(view);
-	if (previous) {
-		previous.forEach((property) => {
+	const replaced = replace?.length ? new Set(previous ? [...previous, ...replace] : replace) : previous;
+	if (replaced) {
+		replaced.forEach((property) => {
 			if (!declared?.has(property)) {
 				unsetInlineValue(view, property);
 			}
@@ -1608,7 +1614,7 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 	declared?.forEach((property) => {
 		if (!applied?.has(property)) {
 			declared.delete(property);
-			if (previous?.has(property)) {
+			if (replaced?.has(property)) {
 				unsetInlineValue(view, property);
 			}
 		}
