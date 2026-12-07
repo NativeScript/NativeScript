@@ -46,11 +46,9 @@ function simplifyVitePreload(code: string) {
 }
 
 export function transformDynamicImports(code: string) {
-	const withNativeImportPaths = code.replace(/import\(['"]\.\/([^'"]*)['"]\)/g, "import('~/$1')");
-	return simplifyVitePreload(withNativeImportPaths);
+	return simplifyVitePreload(code);
 }
 
-// Fix NativeScript dynamic imports by transforming paths and simplifying __vitePreload.
 // Vite still emits its browser preload helper when modulePreload is disabled:
 // https://github.com/vitejs/vite/issues/13952
 // Runs in renderChunk as a post plugin: user post plugins precede Vite's
