@@ -35,7 +35,7 @@ jobs:
           )
         )
       )
-    uses: NativeScript/.github/.github/workflows/cla.yml@master
+    uses: NativeScript/.github/.github/workflows/cla.yml@bfdc1fb176299bf4db021d8b169709b55107a12a # v1.0.0
     permissions:
       contents: write
       pull-requests: write
