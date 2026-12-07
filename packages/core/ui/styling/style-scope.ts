@@ -1554,12 +1554,10 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 	});
 
 	// Like the web's cssText, a new string replaces every previous inline declaration.
-	let previous = inlineStyleProperties.get(view);
-	if (replace?.length) {
-		previous = new Set(previous ? [...previous, ...replace] : replace);
-	}
-	if (previous) {
-		previous.forEach((property) => {
+	const previous = inlineStyleProperties.get(view);
+	const replaced = replace?.length ? new Set(previous ? [...previous, ...replace] : replace) : previous;
+	if (replaced) {
+		replaced.forEach((property) => {
 			if (!declared?.has(property)) {
 				unsetInlineValue(view, property);
 			}
@@ -1616,7 +1614,7 @@ export const applyInlineStyle = profile('applyInlineStyle', function applyInline
 	declared?.forEach((property) => {
 		if (!applied?.has(property)) {
 			declared.delete(property);
-			if (previous?.has(property)) {
+			if (replaced?.has(property)) {
 				unsetInlineValue(view, property);
 			}
 		}

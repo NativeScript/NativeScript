@@ -319,6 +319,19 @@ describe('view.inlineStyle', () => {
 			expect(view.inlineStyle.color).toBe('rgb(255, 0, 0)');
 		});
 
+		it('leaves a later view.style = string to replace only its own declarations', () => {
+			const { root, view } = tree('');
+			root.callLoaded();
+			view.style = 'opacity: 0.5';
+			view.inlineStyle.cssText = 'padding-left: 2';
+			view.opacity = 0.3;
+
+			view.style = 'padding-left: 4';
+
+			expect(view.style.opacity).toBe(0.3);
+			expect(view.style.paddingLeft).toBe(4);
+		});
+
 		it('is what assigning a string to view.inlineStyle does', () => {
 			const { view } = tree(CSS);
 			view.color = 'red';
