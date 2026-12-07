@@ -92,7 +92,6 @@ describe('startBrowserRuntimeSession', () => {
 		const { imported, importModule } = modules({
 			[CLIENT_URL]: async () => {
 				expect(configureLoader).toHaveBeenCalledWith({ ...LOADER_CONFIG, importMap: { imports: { '@nativescript/core': `${ORIGIN}/node_modules/@nativescript/core/index.js` } } });
-				expect(nsDev().httpOrigin).toBe(ORIGIN);
 				return { startDevClient };
 			},
 		});

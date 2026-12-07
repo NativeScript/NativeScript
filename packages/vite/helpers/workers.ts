@@ -6,7 +6,6 @@ import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
 import { normalizeModuleId } from './normalize-id.js';
 import { sbgClassNamesPlugin } from './sbg-class-names.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
-import { NS_DEV_EXPR } from '../hmr/shared/runtime/dev-globals.js';
 import { NS_BEFORE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 
 export interface WorkerPluginsOptions {
@@ -43,44 +42,6 @@ export function nativescriptWorkerLoaderStubPlugin(): Plugin {
 			return null;
 		},
 	};
-}
-
-/**
- * Rewrite every code-level `import.meta` usage in a worker module so the
- * emitted classic script can compile.
- *
- * Workers are emitted as classic scripts (the NS worker bootstrap `require()`s
- * them), where ANY code-level `import.meta` token is a compile-time
- * SyntaxError — the runtime reports "Cannot compile script" the moment the
- * worker starts, so the failure looks arbitrary per-worker. Beyond the
- * `.url`/`.dirname` static substitutions, HMR helpers pulled into worker
- * graphs (e.g. @nativescript/angular's hmr view-cache) read `import.meta.hot`
- * / `import.meta["hot"]` / `import.meta["webpackHot"]` defensively behind
- * try/catch — every remaining member access is rewritten to `(undefined)`;
- * workers never have HMR.
- *
- * Bare `import.meta` tokens (no member access) are left alone on purpose:
- * every observed occurrence lives inside string literals (e.g. acorn's parser
- * error messages when a JS parser is bundled into a worker), where they are
- * harmless and rewriting would corrupt library data.
- *
- * Returns `null` when the module contains no `import.meta` at all. None of
- * the replacements add or remove lines, so existing line-level mappings stay
- * valid — the explicit `map: null` also keeps Rolldown from flagging
- * SOURCEMAP_BROKEN on every worker chunk.
- */
-export function neutralizeWorkerImportMeta(code: string): { code: string; map: null } | null {
-	if (!code.includes('import.meta')) {
-		return null;
-	}
-	const rewritten = code
-		.replace(/import\.meta\.dirname/g, '""')
-		.replace(/import\.meta\.url/g, '"file:///app/"')
-		// import.meta["hot"], import.meta['webpackHot'], ...
-		.replace(/import\.meta\s*\[\s*(['"])[^'"\]]*\1\s*\]/g, '(undefined)')
-		// import.meta.hot, import.meta.env, ...
-		.replace(/import\.meta\.\w+/g, '(undefined)');
-	return { code: rewritten, map: null };
 }
 
 // Worker bundles run as separate Rolldown builds and do NOT inherit `config.plugins`
@@ -137,13 +98,6 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 				return null;
 			},
 		},
-		// Handle import.meta expressions in workers
-		{
-			name: 'worker-import-meta-handler',
-			transform(code, id) {
-				return neutralizeWorkerImportMeta(code);
-			},
-		},
 	];
 
 	// Mirror the main-config bare-specifier resolver for workers. Without it,
@@ -161,9 +115,8 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 // Vite's `workerImportMetaUrlPlugin` serves `new Worker(new URL('./x', import.meta.url))`
 // in dev as
 //   new Worker(new URL(/* @vite-ignore */ "/src/x.ts?worker_file&type=classic", '' + import.meta.url))
-// which the dev rewrite below turns into an absolute URL on the dev origin:
-//   - Some device runtimes have reported an HTTP-served module's
-//     `import.meta.url` as `file://http://…`, a malformed base for `new URL`.
+// which the dev rewrite below turns into the module-worker URL, resolved
+// against the served module's http `import.meta.url`:
 //   - NativeScript always evaluates an HTTP worker entry as an ES module, so
 //     the URL asks for `type=module`. For it Vite's worker plugin prepends
 //     `import "/@vite/env"` to the entry: the worker realm has no `bundle.mjs`,
@@ -247,7 +200,7 @@ export function workerHmrUrlPlugin(opts?: WorkerHmrUrlPluginOptions): Plugin {
 					return match;
 				}
 				workerWraps++;
-				return `__nsHmrTrackWorker(new Worker((${NS_DEV_EXPR}.httpOrigin || "").replace(/\\/+$/, "") + ${JSON.stringify(workerUrl)}${options ?? ''}))`;
+				return `__nsHmrTrackWorker(new Worker(new URL(${JSON.stringify(workerUrl)}, import.meta.url)${options ?? ''}))`;
 			});
 
 			if (!workerWraps) {

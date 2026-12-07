@@ -4,8 +4,7 @@ import path from 'node:path';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { neutralizeWorkerImportMeta, toModuleWorkerUrl, workerHmrUrlPlugin } from './workers.js';
-import { NS_DEV_EXPR } from '../hmr/shared/runtime/dev-globals.js';
+import { toModuleWorkerUrl, workerHmrUrlPlugin } from './workers.js';
 import { NS_BEFORE_RERUN_EVENT, NS_UPDATE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 import { HMRClient, HMRContext } from '../hmr/client/hmr-client.js';
 import { nsRerunPlugin } from '../hmr/server/update-gate.js';
@@ -45,20 +44,20 @@ function callTransform(plugin: ReturnType<typeof workerHmrUrlPlugin>, code: stri
 const viteWorker = (url: string, quote = '"') => `new Worker(new URL(/* @vite-ignore */${quote}${url}${quote}, ${quote === '`' ? '``' : quote + quote} + import.meta.url))`;
 
 describe('workerHmrUrlPlugin (transform)', () => {
-	it("rewrites Vite's dev worker shape to the module worker URL on the dev origin", () => {
+	it("rewrites Vite's dev worker shape to the module worker URL, resolved against the served module's URL", () => {
 		const input = `export function create() {\n  return ${viteWorker('/src/workers/light.worker.ts?worker_file&type=classic')};\n}`;
 		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/workers/index.ts'));
 
-		expect(result.code).toContain(`__nsHmrTrackWorker(new Worker((${NS_DEV_EXPR}.httpOrigin || "").replace(/\\/+$/, "") + "/src/workers/light.worker.ts?worker_file&type=module"))`);
-		expect(result.code).not.toContain('new URL(');
-		expect(result.code).not.toContain('import.meta.url');
+		expect(result.code).toContain('__nsHmrTrackWorker(new Worker(new URL("/src/workers/light.worker.ts?worker_file&type=module", import.meta.url)))');
+		expect(result.code).not.toContain('httpOrigin');
+		expect(result.code).not.toContain('@vite-ignore');
 		expect(result.map).toBeNull();
 	});
 
 	it('keeps the options argument', () => {
 		const input = `${viteWorker('/src/foo.worker.ts?worker_file&type=classic').slice(0, -1)}, { name: 'foo' });`;
 		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/index.ts'));
-		expect(result.code).toContain(`"/src/foo.worker.ts?worker_file&type=module", { name: 'foo' }))`);
+		expect(result.code).toContain(`"/src/foo.worker.ts?worker_file&type=module", import.meta.url), { name: 'foo' }))`);
 	});
 
 	it('accepts every quote style Vite may emit', () => {
@@ -88,7 +87,7 @@ describe('workerHmrUrlPlugin (transform)', () => {
 		}
 		const client = new HMRClient({ error() {}, debug() {} });
 		const hot = new HMRContext(client, '/src/spawner.ts');
-		const spawn: () => FakeWorker = new Function('hot', 'Worker', `${code.replaceAll('import.meta.hot', 'hot')}\nreturn spawn;`)(hot, FakeWorker);
+		const spawn: () => FakeWorker = new Function('hot', 'Worker', `${code.replaceAll('import.meta.hot', 'hot').replaceAll('import.meta.url', '"http://localhost:5173/src/spawner.ts"')}\nreturn spawn;`)(hot, FakeWorker);
 
 		const first = spawn();
 		await client.notifyOwnerListeners(NS_BEFORE_RERUN_EVENT, {}, ['/src/other.ts']);
@@ -187,7 +186,7 @@ describe('worker graph in a real Vite dev server', () => {
 	it('serves the spawner with a hot context and no graph edge to the worker', async () => {
 		const code = (await start())['/spawner.js'];
 
-		expect(code).toContain(`+ ${JSON.stringify(WORKER_URL)}))`);
+		expect(code).toContain(`new Worker(new URL(${JSON.stringify(WORKER_URL)}, import.meta.url))`);
 		expect(code).toContain('__vite__createHotContext("/spawner.js")');
 		const spawner = server!.environments.client.moduleGraph.getModuleById(path.join(root, 'spawner.js'))!;
 		expect([...spawner.importedModules].map((m) => m.url)).toEqual([]);
@@ -227,60 +226,5 @@ describe('worker graph in a real Vite dev server', () => {
 		expect(payload.updates.map((u: any) => u.acceptedPath)).toEqual(['/main.js']);
 		const rerun = sent.find((p) => p?.event === NS_UPDATE_RERUN_EVENT);
 		expect(rerun.data.rerun).toContain('/spawner.js');
-	});
-});
-
-// --- neutralizeWorkerImportMeta -----------------------------------------
-//
-// Worker chunks are classic scripts; any code-level `import.meta` token is a
-// compile-time SyntaxError on device ("Cannot compile script"). The transform
-// must remove every member-access form while leaving string-literal
-// occurrences (acorn error messages etc.) untouched. The vm.Script assertions
-// mirror the exact compile gate the NS worker bootstrap applies.
-describe('neutralizeWorkerImportMeta', () => {
-	it('returns null for modules without import.meta (no-op fast path)', () => {
-		expect(neutralizeWorkerImportMeta('export const a = 1;')).toBeNull();
-	});
-
-	it('substitutes .url and .dirname with static worker-safe values', () => {
-		const out = neutralizeWorkerImportMeta('const u = import.meta.url; const d = import.meta.dirname;');
-		expect(out?.code).toBe('const u = "file:///app/"; const d = "";');
-	});
-
-	it('neutralizes bracket member access (the @nativescript/angular hmr view-cache pattern)', () => {
-		const input = ['function readImportMetaHot() { try { return import.meta["hot"]; } catch { return undefined; } }', "if (import.meta['webpackHot']) { import.meta['webpackHot'].decline(); }"].join('\n');
-		const out = neutralizeWorkerImportMeta(input);
-		expect(out?.code).not.toContain('import.meta');
-		expect(out?.code).toContain('return (undefined);');
-		expect(out?.code).toContain('if ((undefined))');
-	});
-
-	it('neutralizes dot member access beyond .url/.dirname (.hot, .env, ...)', () => {
-		const out = neutralizeWorkerImportMeta('const h = import.meta.hot; const e = import.meta.env;');
-		expect(out?.code).toBe('const h = (undefined); const e = (undefined);');
-	});
-
-	it('leaves bare import.meta inside string literals untouched', () => {
-		// acorn's parser error messages — rewriting these corrupts library data,
-		// and strings cannot break classic-script compilation.
-		const input = 'this.raise(pos, "Cannot use \'import.meta\' outside a module");';
-		const out = neutralizeWorkerImportMeta(input);
-		expect(out?.code).toBe(input);
-	});
-
-	it('never adds or removes lines (line-level source mappings stay valid)', () => {
-		const input = ['const a = import.meta.url;', 'const b = import.meta["hot"];', 'const c = import.meta.env;'].join('\n');
-		const out = neutralizeWorkerImportMeta(input);
-		expect(out?.code.split('\n')).toHaveLength(3);
-	});
-
-	it('produces classic-script-compilable output from a realistic hmr-helper module', async () => {
-		const vm = await import('node:vm');
-		const input = ['function readImportMetaHot() {', '	try {', '		return import.meta["hot"];', '	} catch {', '		return undefined;', '	}', '}', 'function hasImportMetaHot() {', '	try {', '		return !!import.meta["hot"];', '	} catch {', '		return false;', '	}', '}', 'if (import.meta["webpackHot"]) {', '	import.meta["webpackHot"].decline();', '}', 'const base = import.meta.url;'].join('\n');
-		// Before: compiling as a classic script must fail — this is the exact
-		// failure mode the transform exists to prevent.
-		expect(() => new vm.Script(input)).toThrow(/import\.meta/);
-		const out = neutralizeWorkerImportMeta(input);
-		expect(() => new vm.Script(out!.code)).not.toThrow();
 	});
 });

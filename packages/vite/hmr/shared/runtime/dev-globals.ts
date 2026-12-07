@@ -16,8 +16,6 @@ export interface NativeScriptDevGlobals {
 	bootComplete?: boolean;
 	/** The dev overlay installed at boot and driven by the HMR client. */
 	overlay?: HmrOverlayApi;
-	/** Origin of the dev server the session booted from. Generated worker code resolves worker URLs against it. */
-	httpOrigin?: string;
 }
 
 /** The dev globals object, created on first access. */

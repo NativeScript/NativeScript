@@ -99,7 +99,6 @@ export async function startBrowserRuntimeSession(source: DevSessionSource, verbo
 		const tImap = Date.now();
 		configureLoaderImportMap(configModule.default, origin, nsRuntimeDevHostApi());
 		trace.importMap = { ok: true, ms: Date.now() - tImap };
-		nsDev().httpOrigin = origin;
 		stamp(verbose, 'session ready');
 
 		const tBoot = Date.now();
