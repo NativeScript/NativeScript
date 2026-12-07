@@ -124,7 +124,7 @@ function createTsrxCheckConfig(tsConfigPath: string, parsedConfig: TS.ParsedComm
 		compilerOptions: {
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
+			moduleSuffixes: parsedConfig.options.moduleSuffixes ?? getModuleSuffixes(platform),
 		},
 	};
 }
@@ -340,7 +340,6 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 		{
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
 		},
 		{
 			...ts.sys,
@@ -352,6 +351,10 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 
 	if (!parsedConfig) {
 		throw new Error('[ns-vite] Failed to read TypeScript configuration.');
+	}
+
+	if (!parsedConfig.options.moduleSuffixes) {
+		parsedConfig.options.moduleSuffixes = getModuleSuffixes(platform);
 	}
 
 	return parsedConfig;
@@ -453,7 +456,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 			const failOnError = shouldFailOnTypeCheckError(opts, parsedConfig);
 
 			const vueTscBinPath = getVueTscBinPath();
-			const moduleSuffixes = getModuleSuffixes(opts.platform).join(',');
+			const moduleSuffixes = (parsedConfig.options.moduleSuffixes ?? getModuleSuffixes(opts.platform)).join(',');
 			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failOnError);
 		},
 	};
