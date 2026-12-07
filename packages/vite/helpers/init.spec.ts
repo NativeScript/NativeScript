@@ -5,7 +5,7 @@ import path from 'path';
 // We will import the compiled helper in real builds; for tests we can
 // import the TS source via ts-node/vitest-transform, but here we just
 // require the module path as written.
-import { applyViteBundlerSettings, runInit as runInitHelper } from './init.js';
+import { applyViteBundlerSettings, ensureFlavorBuildDependencies, runInit as runInitHelper } from './init.js';
 
 function createTempProject() {
 	const root = fs.mkdtempSync(path.join(process.cwd(), 'ns-vite-init-test-'));
@@ -117,5 +117,33 @@ describe('applyViteBundlerSettings', () => {
 
 	it('returns false when no exported object is found', () => {
 		expect(applyViteBundlerSettings('export default makeConfig();\n', 'vite.config.mts')).toBe(false);
+	});
+});
+
+describe('ensureFlavorBuildDependencies', () => {
+	const peers = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).peerDependencies;
+
+	it("adds the flavor's Vite plugins at this package's peer ranges", () => {
+		const pkg = { devDependencies: { typescript: '~6.0.0' } };
+		expect(ensureFlavorBuildDependencies(pkg, 'vue')).toEqual(['@vitejs/plugin-vue', '@vitejs/plugin-vue-jsx']);
+		expect(pkg.devDependencies).toEqual({ typescript: '~6.0.0', '@vitejs/plugin-vue': peers['@vitejs/plugin-vue'], '@vitejs/plugin-vue-jsx': peers['@vitejs/plugin-vue-jsx'] });
+	});
+
+	it("versions @angular/build with the app's Angular tooling", () => {
+		const pkg = { dependencies: { '@angular/core': '~22.0.0' }, devDependencies: { '@angular-devkit/build-angular': '~22.0.3' } };
+		expect(ensureFlavorBuildDependencies(pkg, 'angular')).toEqual(['@analogjs/vite-plugin-angular', '@angular/build']);
+		expect(pkg.devDependencies).toEqual({ '@angular-devkit/build-angular': '~22.0.3', '@analogjs/vite-plugin-angular': peers['@analogjs/vite-plugin-angular'], '@angular/build': '~22.0.3' });
+	});
+
+	it('keeps a version the app already declares', () => {
+		const pkg = { dependencies: { '@analogjs/vite-plugin-angular': '3.2.0', '@angular/build': '22.0.1' } };
+		expect(ensureFlavorBuildDependencies(pkg, 'angular')).toEqual([]);
+		expect(pkg).toEqual({ dependencies: { '@analogjs/vite-plugin-angular': '3.2.0', '@angular/build': '22.0.1' } });
+	});
+
+	it('adds nothing for flavors without a Vite plugin', () => {
+		const pkg = {};
+		expect(ensureFlavorBuildDependencies(pkg, 'typescript')).toEqual([]);
+		expect(pkg).toEqual({});
 	});
 });

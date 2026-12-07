@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'node:module';
 import { determineProjectFlavor, findDeclaredViteFlavor } from './flavor.js';
 import { getProjectFilePath, getProjectRootPath } from './project.js';
 
@@ -15,6 +16,22 @@ interface PackageJson {
 const RUNTIME_DEPS = {
 	'@valor/nativescript-websockets': '^2.0.4',
 } as const;
+
+interface BuildDependency {
+	name: string;
+	/** App dependencies whose range the package versions with, ahead of this package's peer range. */
+	versionFrom?: readonly string[];
+}
+
+/**
+ * Packages a flavor's Vite config loads. `@angular/build` must be top-level for
+ * Analog to resolve it; npm only nests it under `@angular-devkit/build-angular`.
+ */
+const FLAVOR_BUILD_DEPS: Record<string, readonly BuildDependency[]> = {
+	angular: [{ name: '@analogjs/vite-plugin-angular' }, { name: '@angular/build', versionFrom: ['@angular-devkit/build-angular', '@angular/core'] }],
+	vue: [{ name: '@vitejs/plugin-vue' }, { name: '@vitejs/plugin-vue-jsx' }],
+	solid: [{ name: 'vite-plugin-solid' }],
+};
 
 function readPackageJson(): PackageJson {
 	const pkgPath = getProjectFilePath('package.json');
@@ -33,6 +50,21 @@ function ensureDependencies(pkg: PackageJson) {
 	for (const [name, version] of Object.entries(RUNTIME_DEPS)) {
 		pkg.dependencies[name] = version;
 	}
+}
+
+/** Adds the flavor's build plugins to devDependencies; returns the names it added. */
+export function ensureFlavorBuildDependencies(pkg: PackageJson, flavor: string): string[] {
+	const peers: Record<string, string> = createRequire(import.meta.url)('../package.json').peerDependencies ?? {};
+	const added: string[] = [];
+	const declared = (name: string): string | undefined => pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
+	for (const { name, versionFrom = [] } of FLAVOR_BUILD_DEPS[flavor] ?? []) {
+		if (declared(name)) continue;
+		const version = versionFrom.map(declared).find(Boolean) ?? peers[name];
+		if (!version) continue;
+		pkg.devDependencies = { ...pkg.devDependencies, [name]: version };
+		added.push(name);
+	}
+	return added;
 }
 
 function ensureGitignore() {
@@ -111,7 +143,7 @@ function javascriptImportAndConfig(): { importLine: string; configExpr: string }
 const VITE_CONFIG_NAMES = ['vite.config.mts', 'vite.config.ts', 'vite.config.mjs', 'vite.config.js', 'vite.config.cts', 'vite.config.cjs'];
 
 /** Returns the project's Vite config file name, scaffolding `vite.config.mts` when there is none. */
-function ensureViteConfig(): string {
+function ensureViteConfig(flavor: string): string {
 	const root = getProjectRootPath();
 	const existing = VITE_CONFIG_NAMES.find((name) => fs.existsSync(path.join(root, name)));
 	if (existing) {
@@ -121,7 +153,6 @@ function ensureViteConfig(): string {
 	// which NativeScript apps leave unset — a `.ts` config there is CJS-scoped
 	// and trips Vite's `configLoader: 'native'` forward-compat warning.
 	const fileName = 'vite.config.mts';
-	const flavor = resolveFlavor();
 	const { importLine, configExpr } = getFlavorImportAndConfig(flavor);
 	const contents = `import { defineConfig } from 'vite';\n${importLine}\n\nexport default defineConfig(({ mode }) => ${configExpr});\n`;
 	fs.writeFileSync(path.join(root, fileName), contents, 'utf8');
@@ -199,11 +230,16 @@ function ensureNativeScriptConfig(viteConfigName: string) {
 }
 
 export async function runInit() {
+	const flavor = resolveFlavor();
 	const pkg = readPackageJson();
 	ensureDependencies(pkg);
+	const addedBuildDeps = ensureFlavorBuildDependencies(pkg, flavor);
 	writePackageJson(pkg);
 	ensureGitignore();
-	const viteConfigName = ensureViteConfig();
+	const viteConfigName = ensureViteConfig(flavor);
 	ensureNativeScriptConfig(viteConfigName);
 	console.log('[@nativescript/vite] Project initialized for Vite dev server.');
+	if (addedBuildDeps.length) {
+		console.log(`[@nativescript/vite] Added ${addedBuildDeps.join(', ')} to devDependencies; run your package manager's install.`);
+	}
 }
