@@ -86,7 +86,7 @@ export function determineProjectFlavor(): string | false {
 		return 'angular';
 	}
 
-	if (dependencies.includes('react-nativescript')) {
+	if (dependencies.includes('@nativescript-community/react')) {
 		return 'react';
 	}
 
