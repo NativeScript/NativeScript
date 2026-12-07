@@ -88,6 +88,16 @@ export function isSystemURI(uri: string): boolean;
 export function isFileOrResourcePath(path: string): boolean;
 
 /**
+ * Resolves a local file reference to an absolute file path.
+ * `~/<path>`, `app:///<path>` and `app://localhost/<path>` name `<path>` below the app root,
+ * a `file:` URL names its absolute path, and an absolute path is returned unchanged.
+ * URL paths are percent-decoded.
+ * @param pathOrUrl The path or URL to resolve.
+ * @returns The absolute file path, or null if the value names no local file (e.g. `res://`, `data:`, http(s) URLs or relative paths).
+ */
+export function resolveFilePath(pathOrUrl: string): string | null;
+
+/**
  * Get file extension from file path
  * @param path file path
  * @returns file extension

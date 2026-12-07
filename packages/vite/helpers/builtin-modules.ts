@@ -1,21 +1,24 @@
 import type { Plugin } from 'vite';
-import type { Plugin as EsbuildPlugin } from 'esbuild';
 
 export interface NativeScriptBuiltinModulesOptions {
 	/**
 	 * Additional specifiers the NativeScript runtime resolves itself, e.g. the
-	 * `node:` shims a runtime version ships. Every `ns:` specifier is always included.
+	 * `node:` shims a runtime version ships. Every `ns:` specifier and
+	 * `node:module` are always included.
 	 */
 	include?: Array<string | RegExp>;
 }
 
+const DEFAULT_INCLUDES: ReadonlyArray<string | RegExp> = [/^ns:/, 'node:module'];
+
 // Shared by every plugin instance: workers and the HMR server read it too.
-const includes: Array<string | RegExp> = [/^ns:/];
+const includes: Array<string | RegExp> = [...DEFAULT_INCLUDES];
 
 /**
- * Leaves imports of runtime builtin modules (`ns:util`, `ns:worker_threads`, ...)
- * for the NativeScript runtime instead of bundling them. The base config already
- * adds it for `ns:`; add another instance to include more specifiers. To polyfill
+ * Leaves imports of runtime builtin modules (`ns:util`, `ns:worker_threads`,
+ * `node:module`, ...) for the NativeScript runtime instead of bundling them. The
+ * base config already adds it for `ns:` and `node:module`; add another instance
+ * to include more specifiers. To polyfill
  * a builtin instead, point a `resolve.alias` entry at the replacement module.
  *
  * @param options Extra specifiers to keep for the runtime.
@@ -48,7 +51,7 @@ export function nativescriptBuiltinModules(options: NativeScriptBuiltinModulesOp
  */
 export function resetBuiltinModules(): void {
 	includes.length = 0;
-	includes.push(/^ns:/);
+	includes.push(...DEFAULT_INCLUDES);
 }
 
 /**
@@ -67,33 +70,4 @@ export function isBuiltinModuleId(id: string): boolean {
 		matcher.lastIndex = 0;
 		return matcher.test(id);
 	});
-}
-
-/**
- * esbuild counterpart of `nativescriptBuiltinModules`, for bundles that bypass Vite plugins.
- *
- * @internal
- */
-export function builtinModulesEsbuildPlugin(): EsbuildPlugin {
-	return {
-		name: 'ns-builtin-modules',
-		setup(build) {
-			build.onResolve({ filter: /^[^./]/ }, (args) => (isBuiltinModuleId(args.path) ? { path: args.path, external: true } : undefined));
-		},
-	};
-}
-
-const WRAPPED_ID_RE = /(["'`])\/@id\/([^"'`?#\s]+)(?:[?#][^"'`\s]*)?\1/g;
-
-/**
- * Restores `/@id/<builtin>` specifiers, which Vite's dev import analysis emits
- * for external ids, to the verbatim specifier the runtime resolves.
- *
- * @internal
- */
-export function unwrapBuiltinModuleIds(code: string): string {
-	if (!code || code.indexOf('/@id/') === -1) {
-		return code;
-	}
-	return code.replace(WRAPPED_ID_RE, (full, quote: string, id: string) => (isBuiltinModuleId(id) ? `${quote}${id}${quote}` : full));
 }

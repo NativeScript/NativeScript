@@ -16,6 +16,7 @@ import { Keyframes, KeyframeAnimationInfo, KeyframeAnimation, KeyframeInfo } fro
 
 import { CssAnimationParser } from './css-animation-parser';
 import { sanitizeModuleName } from '../../utils/common';
+import { appRelativePath } from '../../utils/file-url';
 import { resolveModuleName } from '../../module-name-resolver';
 import { cssTreeParse } from '../../css/css-tree-parser';
 import { CSS3Parser } from '../../css/CSS3Parser';
@@ -1460,9 +1461,7 @@ export class StyleScope {
 
 export function resolveFileNameFromUrl(url: string, appDirectory: string, fileExists: (name: string) => boolean, importSource?: string): string {
 	let fileName: string = typeof url === 'string' ? url.trim() : '';
-	if (fileName.indexOf('~/') === 0) {
-		fileName = fileName.replace('~/', '');
-	}
+	fileName = appRelativePath(fileName) ?? fileName;
 
 	const isAbsolutePath = fileName.indexOf('/') === 0;
 	const absolutePath = isAbsolutePath ? fileName : path.join(appDirectory, fileName);

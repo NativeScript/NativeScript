@@ -24,9 +24,12 @@
 
 ---
 
-## Prerequisites
+## Requirements
 
-- NativeScript 9 or higher
+- NativeScript CLI 9.2 or newer.
+- The 9.2 runtimes: `@nativescript/ios` 9.2 and `@nativescript/android` 9.2.
+
+Older CLIs and runtimes are not supported.
 
 ## Install
 
@@ -64,29 +67,29 @@ ns debug ios --no-hmr
 ns debug android --no-hmr
 ```
 
-### Android: automatic `adb reverse`
+### How a device reaches the dev server
 
-For Android HMR the CLI automatically runs `adb reverse tcp:<port> tcp:<port>`
-for the session's dev-server port (using the SDK-resolved adb, scoped to the
-deploy target, after the device is ready) so the device reaches the dev server
-through the ADB tunnel at `127.0.0.1:<port>`. Relevant opt-outs:
+The NativeScript CLI picks the dev server address for each device (loopback
+for a simulator or an `adb reverse` tunnel, the USB tunnel of a physical
+iPhone, the Mac's LAN address otherwise) and writes it, with the dev server's
+token, into a `dev-server.json` next to `bundle.mjs` on that device. The dev
+server itself knows no device address. Relevant settings:
 
-- `NS_HMR_NO_ADB_REVERSE=1` — skip the tunnel and use `10.0.2.2`.
-- `NS_HMR_PREFER_LAN_HOST=1` — physical device over Wi-Fi; emit the host's LAN IP.
-- `NS_HMR_HOST=<host[:port]>` — point the device at an explicit origin (CI / tunnels).
+- `NS_HMR_HOST=<host[:port]>` — point every device at an explicit host (CI / tunnels).
+- `NS_HMR_NO_ADB_REVERSE=1` — don't tunnel Android devices with `adb reverse`.
 
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:
 
 - **Port** — the first free port at or above `NS_HMR_PORT` (default `5173`),
-  the same way `vite` moves off a busy port. Whatever it picks is baked into
-  the device URLs, bound by the dev server and (on Android) tunnelled with
-  `adb reverse`, so all three always agree.
+  the same way `vite` moves off a busy port. Whatever it picks is in every
+  device's `dev-server.json`, bound by the dev server and (on Android)
+  tunnelled with `adb reverse`, so all three always agree.
 - **Staging directory** — `.ns-vite-build/<platform>`, so iOS and Android
   builds never overwrite each other's output.
 
-Both can still be pinned explicitly:
+Both can be pinned explicitly:
 
 | Environment variable | Purpose | Default |
 | --- | --- | --- |
@@ -109,19 +112,7 @@ ns debug ios       # dev server on 5173
 ns debug android   # 5173 is busy → dev server on 5174
 ```
 
-Each session gets its own port and staging directory. Older CLIs that don't
-pick ports need them set by hand per terminal:
-
-```bash
-# Terminal 1: iOS
-NS_HMR_PORT=5173 NS_VITE_DIST_DIR=.ns-vite-build/ios ns debug ios
-
-# Terminal 2: Android
-NS_HMR_PORT=5174 NS_VITE_DIST_DIR=.ns-vite-build/android ns debug android
-```
-
-The inline environment syntax above is for POSIX shells; use the equivalent
-assignment on Windows.
+Each session gets its own port and staging directory.
 
 ### Advanced: running `vite serve` yourself
 
@@ -162,10 +153,11 @@ The TypeScript compiler is loaded only when a source needs the `@NativeClass` ES
 
 ### Flavors from other packages
 
-A framework can ship its own flavor — config helper, server strategy and device-side
-client strategy — as a package, using `@nativescript/vite/framework` and
-`@nativescript/vite/hmr/client/framework.js`. `init` and flavor detection pick it up from a
-`nativescript.vite` declaration in that package's `package.json`. The Octane flavor,
+A framework can ship its own flavor as a package: a config helper that calls
+`registerFrameworkFlavor` and `baseConfig` from `@nativescript/vite/framework` and adds the
+framework's own Vite plugin, which provides HMR through Vite's standard protocol and
+`import.meta.hot`. `init` and flavor detection pick it up from a `nativescript.vite`
+declaration in that package's `package.json`. The Octane flavor,
 [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane), is built this way:
 
 ```ts
@@ -192,9 +184,9 @@ export default {
 
 ### Runtime builtin modules (`ns:` / `node:`)
 
-The NativeScript runtimes provide builtin modules under the `ns:` scheme (`ns:util`, `ns:module`, `ns:worker_threads`, …) and resolve them themselves. Every `ns:` import is left as-is in the output, including modules added in future runtime versions. This covers `vite build`, workers and HMR dev sessions.
+The NativeScript runtimes provide builtin modules under the `ns:` scheme (`ns:util`, `ns:module`, `ns:worker_threads`, …) and resolve them themselves. Every `ns:` import is left as-is in the output, including modules added in future runtime versions, and so is `node:module`. This covers `vite build`, workers and HMR dev sessions.
 
-To also use the runtime's `node:` shims, add another `nativescriptBuiltinModules` instance (only list the ones your runtime version ships; other `node:` imports become an empty stub). Use `resolve.alias` to forward bare names, which libraries often import, or to polyfill a builtin the runtime doesn't ship:
+To also use the runtime's other `node:` shims, add another `nativescriptBuiltinModules` instance (only list the ones your runtime version ships; other `node:` imports become an empty stub). Use `resolve.alias` to forward bare names, which libraries often import, or to polyfill a builtin the runtime doesn't ship:
 
 ```ts
 import { defineConfig, mergeConfig, UserConfig } from 'vite';
@@ -213,6 +205,55 @@ export default defineConfig(({ mode }): UserConfig => {
 	});
 });
 ```
+
+### Runtime `require`
+
+`__non_webpack_require__` is the runtime's own `require`, created with `createRequire('app:///')` from `node:module`. It is the same in dev and in builds. Specifiers reach the runtime unchanged and resolve from the app root on the device, as under webpack: a relative path is relative to where the bundle lives, not to the source file.
+
+New code that needs a runtime `require` should create one:
+
+```ts
+import { createRequire } from 'node:module';
+
+const require = createRequire('app:///');
+```
+
+`app:///` is the app root, so `app:///x` is the same file as `~/x`.
+
+Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they throw, because the session replaces the runtime's global `require` with one that throws. Set `NS_VITE_STRICT_REQUIRE=0` to turn that check off.
+
+### Build output
+
+A build (release, or a `--no-hmr` run) writes these files at the app root:
+
+- `bundle.mjs`, the entry.
+- Chunks as flat `<name>-<hash>.mjs` files next to `bundle.mjs`.
+- Workers, emitted the same way as chunks.
+- On Android, custom `Activity` and `Application` components as `<name>.mjs`.
+- Other emitted assets, such as images imported from JS, in `bundle-assets/`.
+- The app's `assets/` and `fonts/` folders (in the app source folder, e.g. `src/`), copied as-is.
+
+Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
+
+### CSS
+
+`url()` in CSS is never rewritten, in dev or in builds. Core resolves it on the device, so `url(~/assets/x.png)` loads the copied `assets/x.png` at runtime.
+
+The app's PostCSS config (`postcss.config.*`, `package.json#postcss`, or an inline `css.postcss` object in the Vite config) is loaded and merged with ours. Plugins run in this order:
+
+1. The platform-aware `postcss-import`, when it resolves and the app's config has no `postcss-import` of its own.
+2. The app's plugins, in order.
+3. Our plugin that keeps `url()` as written.
+
+Editing the PostCSS config restarts the dev server.
+
+### Workers
+
+```ts
+const worker = new Worker(new URL('./x.worker.ts', import.meta.url));
+```
+
+This works in dev and in builds. The runtime reads the module format from the file, so the `type` option is not needed.
 
 ## Explore More
 

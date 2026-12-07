@@ -4,19 +4,17 @@ import type { Plugin } from 'vite';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getProjectRootPath } from './project.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { matchesTsConfigPaths } from './ts-config-paths.js';
 
 const projectRoot = getProjectRootPath();
 
 export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record<string, string[]> } | null; verbose?: boolean; platform: string }): Plugin {
-	// packages used via core transient dependencies and other vite support
-	const commonSkips = ['source-map-js', 'html-entities', 'fast-xml-parser', '@valor/nativescript-websockets'];
 	// Memoize the resolved id (or null) per bare package name. This runs on the
 	// hot `enforce:'pre'` path for EVERY bare specifier; without a cache it does
 	// a full `findPackageInNodeModules` fs-walk + `package.json` read/parse on
 	// every resolve. The platform is fixed for this plugin instance (a fresh
 	// instance is created per worker build via the `worker.plugins` factory), so
-	// the package name is a sufficient key. Mirrors the cache in
-	// `nativescript-package-resolver.ts`.
+	// the package name is a sufficient key.
 	const resolveCache = new Map<string, string | null>();
 	return {
 		name: 'ns-package-platform-resolver',
@@ -25,14 +23,8 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 			if (!/^(@[^/]+\/[^@/]+|[^@/]+)$/.test(id)) {
 				return null;
 			}
-			// Skip packages that have custom plugins
-			if (commonSkips.includes(id)) {
-				return null;
-			}
-
-			// Skip if this ID is already handled by tsconfig paths
-			// Check if this matches any of our tsconfig path aliases
-			if (opts.tsConfig?.paths && opts.tsConfig.paths[id]) {
+			// Vite resolves tsconfig `paths` after every `pre` resolver.
+			if (matchesTsConfigPaths(opts.tsConfig?.paths, id)) {
 				return null;
 			}
 

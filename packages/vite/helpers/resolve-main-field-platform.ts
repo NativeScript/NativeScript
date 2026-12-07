@@ -8,10 +8,6 @@ import { normalizeModuleId } from './normalize-id.js';
  * absolute id), or `null` when no platform rewrite applies and normal resolution
  * should handle it.
  *
- * Shared by the two `enforce:'pre'` package resolvers (`nativescript-package-resolver`
- * and `package-platform-aliases`) so the main-field platform-variant rules live
- * in one place.
- *
  * Two cases (behavior preserved from the original inline implementations):
  *   1. `main` is extensionless → prefer `<main>.<platform>.js`, else `<main>.js`.
  *   2. `main` has an extension but the file is missing → try `<base>.<platform><ext>`.
