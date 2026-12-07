@@ -30,11 +30,13 @@ describe('cliPlugin build notifications', () => {
 	async function createPlugin() {
 		const { cliPlugin } = await import('./ns-cli-plugins.js');
 		const plugin: any = cliPlugin({ distOutputFolder: distDir, isDevMode: true, verbose: false });
-		return (bundle: Bundle) => {
+		const build = (bundle: Bundle) => {
 			plugin.generateBundle({ dir: distDir }, bundle);
 			plugin.writeBundle({ dir: distDir }, bundle);
 			return plugin.closeBundle();
 		};
+		build.fail = () => plugin.closeBundle(new Error('[ns-vite] TypeScript found 2 errors.'));
+		return build;
 	}
 
 	it('notifies the CLI after every build', async () => {
@@ -42,5 +44,16 @@ describe('cliPlugin build notifications', () => {
 		await build({ 'bundle.mjs': chunk('boot v1') });
 		await build({ 'bundle.mjs': chunk('boot v1') });
 		expect(sent.map((m) => m.buildType)).toEqual(['initial', 'incremental']);
+	});
+
+	it('sends nothing for a failed build, so the first good build is still the initial one', async () => {
+		const build = await createPlugin();
+		await build.fail();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(sent).toEqual([]);
+		await build({ 'bundle.mjs': chunk('boot v1') });
+		await build.fail();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(sent.map((m) => [m.buildType, m.emittedFiles])).toEqual([['initial', ['bundle.mjs']]]);
 	});
 });

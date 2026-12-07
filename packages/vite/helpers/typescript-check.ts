@@ -446,6 +446,14 @@ function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | un
 	return false;
 }
 
+// A check that fails in buildStart fails the build before any module loads,
+// leaving `build --watch` nothing to watch; registering the checked files lets
+// the fix trigger the next build.
+function watchCheckedFiles(ctx: { addWatchFile(id: string): void; meta?: { watchMode?: boolean } } | undefined, tsConfigPath: string, fileNames: readonly string[]): void {
+	if (!ctx?.meta?.watchMode) return;
+	for (const file of [tsConfigPath, ...fileNames]) ctx.addWatchFile(file);
+}
+
 export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
 	const cache = createTypeCheckCache();
 	return {
@@ -466,6 +474,7 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
 			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 			const rootNames = parsedConfig.fileNames.filter((fileName) => !shouldSkipFileForPlatform(fileName, opts.platform));
+			watchCheckedFiles(this, tsConfigPath, rootNames);
 			const tsrxTscBinPath = getTsrxTscBinPath();
 			if (tsrxTscBinPath && hasTsrxImports(ts, rootNames)) {
 				runTsrxTypeCheck(tsrxTscBinPath, opts, tsConfigPath, parsedConfig, rootNames, failure);
@@ -517,6 +526,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
 			const failure = resolveTypeCheckFailure(opts, parsedConfig);
+			watchCheckedFiles(this, tsConfigPath, parsedConfig.fileNames);
 
 			const vueTscBinPath = getVueTscBinPath();
 			if (!vueTscBinPath) {

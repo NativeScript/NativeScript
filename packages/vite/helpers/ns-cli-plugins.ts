@@ -75,7 +75,14 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 			}
 		},
 		// Defer CLI notification until after all plugins (including static copy) are done.
-		closeBundle() {
+		closeBundle(error?: Error) {
+			// The CLI copies whatever a message lists and launches the app on the
+			// initial one, so a failed build sends none.
+			if (error) {
+				lastBundleFiles.clear();
+				lastOutDir = undefined;
+				return;
+			}
 			if (!opts.isDevMode) return;
 
 			const buildType = isInitialBuild ? 'initial' : 'incremental';

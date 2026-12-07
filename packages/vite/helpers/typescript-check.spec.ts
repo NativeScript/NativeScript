@@ -213,6 +213,13 @@ describe('type check failure policy', () => {
 		expect(output(warn)).not.toContain('HMR');
 	});
 
+	it('watches the checked files in watch mode, so fixing a failed build rebuilds it', async () => {
+		const addWatchFile = vi.fn();
+		const plugin = pluginFor({ mode: 'development' });
+		await expect((plugin.buildStart as any).call({ meta: { watchMode: true }, addWatchFile })).rejects.toThrow('TypeScript found 1 error.');
+		expect(addWatchFile.mock.calls.flat()).toEqual([path.join(root, 'tsconfig.json'), path.join(root, 'src', 'main.ts')]);
+	});
+
 	it('re-checks edited and added files across watch rebuilds of one plugin instance', async () => {
 		const plugin = pluginFor({ mode: 'development' });
 		const rebuild = () => (plugin.buildStart as unknown as () => Promise<void>)();
