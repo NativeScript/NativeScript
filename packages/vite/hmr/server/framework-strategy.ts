@@ -71,12 +71,16 @@ const coreEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/
 // like the core one and unmounts the replaced app.
 const vueEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/hmr/frameworks/vue/client/reboot.js', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' };
 
+// Solid and React render into DOMiNATIVE's long-lived `document`; the module
+// unmounts the app's tracked renderer mounts and re-runs the entry's `create`.
+const dominativeEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/hmr/frameworks/dominative/client/reboot.js', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' };
+
 const BUILT_IN_STRATEGIES = new Map<string, FrameworkServerStrategy>([
 	['angular', angularServerStrategy],
 	// Key order is significant for the import map.
 	['vue', { flavor: 'vue', importMapSpecifiers: () => ['nativescript-vue', 'vue'], entryBoundary: vueEntryBoundary }],
-	['solid', { flavor: 'solid', importMapSpecifiers: () => ['solid-js'] }],
-	['react', { flavor: 'react' }],
+	['solid', { flavor: 'solid', importMapSpecifiers: () => ['solid-js'], entryBoundary: dominativeEntryBoundary }],
+	['react', { flavor: 'react', entryBoundary: dominativeEntryBoundary }],
 	['typescript', { flavor: 'typescript', entryBoundary: coreEntryBoundary }],
 	['javascript', { flavor: 'javascript', entryBoundary: coreEntryBoundary }],
 ]);

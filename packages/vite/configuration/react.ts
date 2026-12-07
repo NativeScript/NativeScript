@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
+import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -21,6 +22,7 @@ export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): Us
 	return mergeConfig(baseConfig({ mode, flavor: 'react' }), {
 		plugins: [
 			...getTypeCheckPlugins('react', options.typeCheck),
+			rendererWrapperPlugin('@nativescript-community/react', '@nativescript/vite/hmr/frameworks/react/client/renderer.js'),
 			{
 				...alias({
 					entries: {
