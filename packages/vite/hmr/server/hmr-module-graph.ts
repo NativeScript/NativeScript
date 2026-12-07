@@ -76,15 +76,13 @@ export class HmrModuleGraph {
 		id = id.replace(/^file:\/\//, '');
 		const pluginRoot = this.deps.getPluginRoot();
 		if (pluginRoot) {
-			const rootNorm = pluginRoot.replace(/\\/g, '/');
-			if (id.startsWith(rootNorm)) {
+			const rootNorm = pluginRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+			const appRootPrefix = `${rootNorm}${APP_VIRTUAL_WITH_SLASH}`;
+			if (id.startsWith(appRootPrefix)) {
 				id = id.slice(rootNorm.length);
 			}
 		}
 		if (!id.startsWith('/')) id = '/' + id;
-		// Collapse nested app root indicators when present (defensive)
-		const idx = id.indexOf(APP_VIRTUAL_WITH_SLASH);
-		if (idx !== -1) id = id.slice(idx);
 		return id;
 	}
 
