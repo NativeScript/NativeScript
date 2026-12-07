@@ -129,7 +129,6 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 //     Vite's module graph. An edit to it, or to anything it imports, dead-ends
 //     there and becomes a `full-reload`, i.e. an app restart: the device's HMR
 //     client lives on the main realm and can't update a worker isolate.
-// Production counterpart: `workerUrlPlugin()`.
 
 // The `/* @vite-ignore */` comment and the `'' +` coercion are constants Vite
 // always emits, so they are matched as fixed structure. The URL can use single,
@@ -215,43 +214,6 @@ export function workerHmrUrlPlugin(opts?: WorkerHmrUrlPluginOptions): Plugin {
 			}
 
 			return { code: HMR_WORKER_OWNER_HELPER + newCode, map: null };
-		},
-	};
-}
-
-export function workerUrlPlugin() {
-	return {
-		name: 'nativescript-worker-url-transform',
-		generateBundle(options, bundle) {
-			// Transform the main bundle to use NativeScript worker paths
-			for (const [fileName, chunk] of Object.entries(bundle) as any) {
-				if (chunk.type === 'chunk' && !fileName.includes('.worker')) {
-					// Transform Vite's worker URL pattern to NativeScript's expected format
-					// From: new Worker(new URL(/* @vite-ignore */ "/assets/sample.worker-C6wW8q2-.js", import.meta.url))
-					// To: new Worker('~/' + 'assets/sample.worker-C6wW8q2-.js')
-					//
-					// Rolldown (Vite's underlying bundler) emits the asset path as a
-					// template-literal (backticks) and prefixes the second URL arg
-					// with `\`\` +` to coerce it to a string, e.g.:
-					//   new Worker(new URL(`/assets/foo.js`, `` + import.meta.url))
-					// The regex below accepts either single quotes, double quotes,
-					// or backticks for the asset path, and an optional
-					// `<emptyString> +` coercion prefix before `import.meta.url`. At
-					// NS runtime there's no `import.meta.url` in the main bundle and
-					// `new URL("/assets/...", ...)` would resolve to a `file:///...`
-					// URL that NS Worker can't load, so this rewrite is the last
-					// step that makes worker chunks actually loadable.
-					const workerUrlRegex = /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(?:\/\*[^*]*\*\/\s*)?[`"']([^`"']+)[`"']\s*,\s*(?:[`"'][^`"']*[`"']\s*\+\s*)?import\.meta\.url\s*\)\s*\)/g;
-
-					if (workerUrlRegex.test(chunk.code)) {
-						chunk.code = chunk.code.replace(workerUrlRegex, (match, assetPath) => {
-							// Use the full asset path including assets/ folder
-							const fullPath = assetPath.startsWith('/') ? assetPath.slice(1) : assetPath;
-							return `new Worker('~/' + '${fullPath}')`;
-						});
-					}
-				}
-			}
 		},
 	};
 }

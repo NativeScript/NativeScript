@@ -12,7 +12,7 @@ import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
 import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../helpers/project.js';
 import { aliasCssTree } from '../helpers/css-tree.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
-import { getWorkerPlugins, workerHmrUrlPlugin, workerUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
+import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
@@ -38,7 +38,7 @@ import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-op
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
-import { chunkFileNames } from '../helpers/chunk-file-names.js';
+import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
 import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
 const require = createRequire(import.meta.url);
 // Optional PostCSS import plugin (only used if available)
@@ -293,11 +293,9 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
 			nonWebpackRequirePlugin(),
-			// Dev only: points `new Worker(new URL(...))` at the worker's module URL on the dev origin.
+			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
-			// Transform Vite worker URLs to NativeScript format AFTER bundling
-			workerUrlPlugin(),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			// Copy static assets and fonts when present in project app root.
 			// Under HMR the dev output copies them, and the CLI restarts the app on
@@ -397,6 +395,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 				external: [],
 				output: {
 					...sbgMinifyOutput,
+					// Vite's defaults put worker bundles under `build.assetsDir`.
+					entryFileNames: chunkFileNames,
+					chunkFileNames,
+					assetFileNames,
 					// Inline all dynamic imports into a single worker bundle.
 					// `codeSplitting: false` is the modern Rolldown spelling of the
 					// deprecated `inlineDynamicImports: true`. See:
@@ -448,9 +450,13 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// from file:///app on the simulator/device.
 					sourcemapBaseUrl: pathToFileURL(path.resolve(projectRoot, distOutputFolder)).toString() + '/',
 					chunkFileNames,
-					assetFileNames: 'assets/[name][extname]',
+					assetFileNames,
 				},
 			},
+		},
+		experimental: {
+			// Relative to `import.meta.url`, so OTA updates can move the output.
+			renderBuiltUrl: () => ({ relative: true }),
 		},
 	} as UserConfig;
 
