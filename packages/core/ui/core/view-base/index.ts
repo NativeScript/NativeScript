@@ -17,7 +17,7 @@ import { profile } from '../../../profiling';
 
 import { DOMNode } from '../../../debugger/dom-types';
 import { applyInlineStyle, CssState, StyleScope } from '../../styling/style-scope';
-import { _getAttributeStyleMap, _getComputedStyleMap, _getInlineStyle, ComputedStylePropertyMap, InlineStyleDeclaration, InlineStylePropertyMap } from '../../styling/style-declaration';
+import { _getComputedStyleValues, _getInlineStyle, _getInlineStyleValues, ComputedStyleValueMap, InlineStyleDeclaration, InlineStyleValueMap } from '../../styling/style-declaration';
 import { booleanConverter } from './utils';
 
 export { booleanConverter } from './utils';
@@ -658,22 +658,24 @@ export abstract class ViewBase extends Observable {
 	}
 
 	/**
-	 * The view's typed local values by css name, like the web's `element.attributeStyleMap`.
+	 * The view's local values by longhand css name, typed as `view.style` holds them
+	 * (`Color`, lengths, numbers, ...): the typed counterpart of `inlineStyle`.
 	 */
-	get attributeStyleMap(): InlineStylePropertyMap {
-		return _getAttributeStyleMap(this);
+	get inlineStyleValues(): InlineStyleValueMap {
+		return _getInlineStyleValues(this);
 	}
 
-	set attributeStyleMap(value: InlineStylePropertyMap) {
-		throw new Error('View.attributeStyleMap property is read-only.');
+	set inlineStyleValues(value: InlineStyleValueMap) {
+		throw new Error('View.inlineStyleValues property is read-only.');
 	}
 
 	/**
-	 * The view's typed computed values by css name, like the web's `element.computedStyleMap()`.
+	 * The view's computed values by longhand css name, typed as `view.style` returns them:
+	 * the typed counterpart of `getComputedStyle()`.
 	 * @returns A live, read-only map; the same object for every call.
 	 */
-	public computedStyleMap(): ComputedStylePropertyMap {
-		return _getComputedStyleMap(this);
+	public computedStyleValues(): ComputedStyleValueMap {
+		return _getComputedStyleValues(this);
 	}
 
 	get android(): any {

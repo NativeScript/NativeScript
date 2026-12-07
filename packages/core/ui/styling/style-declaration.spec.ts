@@ -6,11 +6,18 @@ import { StackLayout } from '../layouts/stack-layout';
 import { Label } from '../label';
 import { colorProperty } from './style-properties';
 import { StyleScope } from './style-scope';
-import { getComputedStyle, InlineStyleDeclaration } from './style-declaration';
+import { CssStyleDeclarationProperties, getComputedStyle, InlineStyleDeclaration } from './style-declaration';
 import { CssProperty, ShorthandProperty, _getRegisteredStyleProperties } from '../core/properties';
 import { Style } from './style';
-import '../layouts/flexbox-layout';
+import '../../accessibility';
 import '../action-bar';
+import '../layouts/flexbox-layout';
+import '../editable-text-base/editable-text-base-common';
+import '../image/image-common';
+import '../list-view/list-view-common';
+import '../page/page-common';
+import '../segmented-bar/segmented-bar-common';
+import '../tab-view/tab-view-common';
 
 const CSS = `
 .a { --t: 5; --m: 4; --c: red; }
@@ -349,6 +356,39 @@ describe('view.inlineStyle', () => {
 			expect(view.style.paddingTop).toBe(6);
 			expect(view.style.marginLeft).toBe(4);
 		});
+
+		it('writes a shorthand in place of longhands that are all local', () => {
+			const { view } = tree('');
+			view.style.fontStyle = 'italic';
+			view.style.fontWeight = 'bold';
+			view.style.fontSize = 12;
+			view.style.fontFamily = 'Arial';
+			view.style.marginTop = 1;
+
+			expect(view.inlineStyle.cssText).toBe('margin-top: 1; font: italic bold 12 Arial;');
+		});
+
+		it('round-trips a transform, whose longhand names do not parse', () => {
+			const { view } = tree('');
+			view.inlineStyle.cssText = 'transform: translate(10, 20) rotate(45deg)';
+			const text = view.inlineStyle.cssText;
+
+			view.inlineStyle.cssText = '';
+			view.inlineStyle.cssText = text;
+
+			expect(text).toBe('transform: translate(10, 20) rotate3d(0, 0, 45);');
+			expect(view.style.translateX).toBe(10);
+			expect(view.style.translateY).toBe(20);
+			expect(view.style.rotate).toBe(45);
+		});
+
+		it('writes longhands when one of them is a var() expression', () => {
+			const { view } = tree(CSS);
+			view.style.margin = 2;
+			view.style.marginTop = 'var(--t)';
+
+			expect(view.inlineStyle.cssText).toBe('margin-left: 2; margin-right: 2; margin-top: var(--t); margin-bottom: 2;');
+		});
 	});
 
 	it('reads the local value of an animated property while a keyframe overrides it', () => {
@@ -369,7 +409,7 @@ describe('view.inlineStyle', () => {
 		expect(view.inlineStyle.length).toBe(0);
 		expect(view.inlineStyle.cssText).toBe('');
 
-		view.attributeStyleMap.clear();
+		view.inlineStyleValues.clear();
 
 		expect(view.style.backgroundInternal).toBe(background);
 		expect(view.style.fontInternal).toBe(font);
@@ -379,6 +419,48 @@ describe('view.inlineStyle', () => {
 		const { view } = tree('');
 
 		expect(() => (view.inlineStyle = {})).toThrow(/read-only/);
+	});
+
+	it('reads a calc() value without variables as written', () => {
+		const { view } = tree('');
+		view.style.width = 'calc(100 - 20)';
+
+		expect(view.style.width).toBe(80);
+		expect(view.inlineStyle.width).toBe('calc(100 - 20)');
+	});
+
+	it('reads and writes properties under their view.style name too', () => {
+		const { view } = tree('');
+
+		view.inlineStyle.textAlignment = 'center';
+		view.inlineStyle.horizontalAlignment = 'left';
+
+		expect(view.style.textAlignment).toBe('center');
+		expect(view.inlineStyle.textAlign).toBe('center');
+		expect(view.inlineStyle.horizontalAlignment).toBe('left');
+		expect(getComputedStyle(view).textAlignment).toBe('center');
+		expect(Object.prototype.hasOwnProperty.call(view.inlineStyle, 'textAlignment')).toBe(false);
+		expect(view.inlineStyle.cssText).toBe('horizontal-align: left; text-align: center;');
+	});
+
+	it('declares exactly the registered properties in CssStyleDeclarationProperties', () => {
+		const registered = new Set<string>();
+		const undeclared: string[] = [];
+		for (const property of _getRegisteredStyleProperties()) {
+			const cssName = property.cssLocalName;
+			if (cssName.startsWith('_') || property.name === 'nameless') {
+				continue;
+			}
+			for (const name of [cssName.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase()), property.name]) {
+				registered.add(name);
+				if (!DECLARED_PROPERTIES[name]) {
+					undeclared.push(name);
+				}
+			}
+		}
+
+		expect(undeclared).toEqual([]);
+		expect(Object.keys(DECLARED_PROPERTIES).filter((name) => !registered.has(name))).toEqual([]);
 	});
 });
 
@@ -390,25 +472,25 @@ describe('style property registration', () => {
 	});
 });
 
-describe('view.attributeStyleMap', () => {
+describe('view.inlineStyleValues', () => {
 	it('gets and sets typed local values, returning the written instance', () => {
 		const { view } = tree('label { margin-top: 4; }');
 		const red = new Color('red');
 
-		view.attributeStyleMap.set('color', red);
+		view.inlineStyleValues.set('color', red);
 
-		expect(view.attributeStyleMap.get('color')).toBe(red);
+		expect(view.inlineStyleValues.get('color')).toBe(red);
 		expect(view.style.color).toBe(red);
-		expect(view.attributeStyleMap.get('margin-top')).toBeUndefined();
-		expect(view.attributeStyleMap.has('margin-top')).toBe(false);
+		expect(view.inlineStyleValues.get('margin-top')).toBeUndefined();
+		expect(view.inlineStyleValues.has('margin-top')).toBe(false);
 	});
 
 	it('parses string writes', () => {
 		const { view } = tree('');
 
-		view.attributeStyleMap.set('margin-top', '10%');
+		view.inlineStyleValues.set('margin-top', '10%');
 
-		expect(view.attributeStyleMap.get('margin-top')).toEqual({ unit: '%', value: 0.1 });
+		expect(view.inlineStyleValues.get('margin-top')).toEqual({ unit: '%', value: 0.1 });
 	});
 
 	it('deletes and clears local values', () => {
@@ -417,15 +499,15 @@ describe('view.attributeStyleMap', () => {
 		view.color = 'red';
 		view.style = '--x: 1';
 
-		expect(view.attributeStyleMap.size).toBe(3);
-		expect([...view.attributeStyleMap.keys()]).toEqual(['--x', 'margin-top', 'color']);
+		expect(view.inlineStyleValues.size).toBe(3);
+		expect([...view.inlineStyleValues.keys()]).toEqual(['--x', 'margin-top', 'color']);
 
-		expect(view.attributeStyleMap.delete('margin-top')).toBe(true);
-		expect(view.attributeStyleMap.delete('margin-top')).toBe(false);
+		expect(view.inlineStyleValues.delete('margin-top')).toBe(true);
+		expect(view.inlineStyleValues.delete('margin-top')).toBe(false);
 		expect(view.style.marginTop).toBe(4);
 
-		view.attributeStyleMap.clear();
-		expect(view.attributeStyleMap.size).toBe(0);
+		view.inlineStyleValues.clear();
+		expect(view.inlineStyleValues.size).toBe(0);
 		expect(view.style.color).toBeUndefined();
 		expect(view.style.getCssVariable('--x')).toBeNull();
 	});
@@ -433,24 +515,36 @@ describe('view.attributeStyleMap', () => {
 	it('rejects an unknown property', () => {
 		const { view } = tree('');
 
-		expect(() => view.attributeStyleMap.set('not-a-property', 1)).toThrow(TypeError);
+		expect(() => view.inlineStyleValues.set('not-a-property', 1)).toThrow(TypeError);
+	});
+
+	it('reads undefined for a shorthand, which can still be written and deleted', () => {
+		const { view } = tree('');
+
+		view.inlineStyleValues.set('margin', '4 6');
+
+		expect(view.inlineStyleValues.get('margin')).toBeUndefined();
+		expect(view.inlineStyleValues.has('margin')).toBe(false);
+		expect(view.inlineStyleValues.get('margin-left')).toBe(6);
+		expect(view.inlineStyleValues.delete('margin')).toBe(true);
+		expect(view.inlineStyleValues.size).toBe(0);
 	});
 
 	it('cannot be replaced', () => {
 		const { view } = tree('');
 
-		expect(() => (view.attributeStyleMap = {})).toThrow(/read-only/);
+		expect(() => (view.inlineStyleValues = {})).toThrow(/read-only/);
 	});
 });
 
-describe('view.computedStyleMap()', () => {
+describe('view.computedStyleValues()', () => {
 	it('returns the cascade winner, as view.style does', () => {
 		const { view } = tree(`${CSS} label { margin-top: 4; color: red; }`);
 		view.style.opacity = 0.5;
 
-		const map = view.computedStyleMap();
+		const map = view.computedStyleValues();
 
-		expect(map).toBe(view.computedStyleMap());
+		expect(map).toBe(view.computedStyleValues());
 		expect(map.get('margin-top')).toBe(4);
 		expect(map.get('color')).toBe(view.style.color);
 		expect(map.get('opacity')).toBe(0.5);
@@ -464,7 +558,7 @@ describe('view.computedStyleMap()', () => {
 
 	it('iterates every longhand', () => {
 		const { view } = tree('');
-		const map = view.computedStyleMap();
+		const map = view.computedStyleValues();
 
 		const names = [...map.keys()];
 		expect(names).toContain('margin-top');
@@ -516,3 +610,139 @@ describe('getComputedStyle', () => {
 		expect(view.style.color).toBeUndefined();
 	});
 });
+
+/** Fails to compile when it and CssStyleDeclarationProperties drift apart. */
+const DECLARED_PROPERTIES: Record<keyof CssStyleDeclarationProperties, true> = {
+	horizontalAlignment: true,
+	verticalAlignment: true,
+	rotateX: true,
+	rotateY: true,
+	accessible: true,
+	iosAccessibilityAdjustsFontSize: true,
+	iosAccessibilityMinFontScale: true,
+	iosAccessibilityMaxFontScale: true,
+	accessibilityHidden: true,
+	accessibilityRole: true,
+	accessibilityState: true,
+	accessibilityLiveRegion: true,
+	accessibilityLanguage: true,
+	accessibilityMediaSession: true,
+	accessibilityStep: true,
+	textAlignment: true,
+	minWidth: true,
+	minHeight: true,
+	width: true,
+	height: true,
+	maxWidth: true,
+	maxHeight: true,
+	margin: true,
+	marginLeft: true,
+	marginRight: true,
+	marginTop: true,
+	marginBottom: true,
+	padding: true,
+	paddingLeft: true,
+	paddingRight: true,
+	paddingTop: true,
+	paddingBottom: true,
+	gap: true,
+	rowGap: true,
+	columnGap: true,
+	horizontalAlign: true,
+	verticalAlign: true,
+	rotate: true,
+	rotatex: true,
+	rotatey: true,
+	perspective: true,
+	scaleX: true,
+	scaleY: true,
+	translateX: true,
+	translateY: true,
+	transform: true,
+	background: true,
+	backgroundImage: true,
+	backgroundColor: true,
+	backgroundRepeat: true,
+	backgroundSize: true,
+	backgroundPosition: true,
+	borderColor: true,
+	borderTopColor: true,
+	borderRightColor: true,
+	borderBottomColor: true,
+	borderLeftColor: true,
+	borderWidth: true,
+	borderTopWidth: true,
+	borderRightWidth: true,
+	borderBottomWidth: true,
+	borderLeftWidth: true,
+	borderRadius: true,
+	borderTopLeftRadius: true,
+	borderTopRightRadius: true,
+	borderBottomRightRadius: true,
+	borderBottomLeftRadius: true,
+	cornerShape: true,
+	boxShadow: true,
+	clipPath: true,
+	direction: true,
+	zIndex: true,
+	opacity: true,
+	color: true,
+	fontFamily: true,
+	fontSize: true,
+	fontStyle: true,
+	fontWeight: true,
+	font: true,
+	fontVariationSettings: true,
+	visibility: true,
+	androidElevation: true,
+	androidDynamicElevationOffset: true,
+	a11yEnabled: true,
+	iosA11yAdjustsFontSize: true,
+	iosA11yMinFontScale: true,
+	iosA11yMaxFontScale: true,
+	a11yHidden: true,
+	a11yRole: true,
+	a11yState: true,
+	a11yLiveRegion: true,
+	a11yLang: true,
+	a11yMediaSession: true,
+	a11yStep: true,
+	statusBarStyle: true,
+	textAlign: true,
+	textTransform: true,
+	textShadow: true,
+	textStroke: true,
+	whiteSpace: true,
+	textOverflow: true,
+	textDecoration: true,
+	letterSpacing: true,
+	lineHeight: true,
+	maxLines: true,
+	androidContentInset: true,
+	androidContentInsetLeft: true,
+	androidContentInsetRight: true,
+	flexDirection: true,
+	flexWrap: true,
+	justifyContent: true,
+	alignItems: true,
+	alignContent: true,
+	order: true,
+	flexGrow: true,
+	flexShrink: true,
+	flexWrapBefore: true,
+	alignSelf: true,
+	flexFlow: true,
+	flex: true,
+	placeholderColor: true,
+	tintColor: true,
+	separatorColor: true,
+	androidStatusBarBackground: true,
+	selectedBackgroundColor: true,
+	selectedTextColor: true,
+	tabTextFontSize: true,
+	tabTextColor: true,
+	iconFontFamily: true,
+	tabBackgroundColor: true,
+	selectedTabTextColor: true,
+	androidSelectedTabHighlightColor: true,
+};

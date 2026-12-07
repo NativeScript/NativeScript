@@ -37,26 +37,46 @@ function isDeclaredInline(style: Style, property: Longhand): boolean {
 	return !!keptExpression(style, property.cssLocalName) || property._isLocalValueSet(style);
 }
 
-function inlineLonghands(style: Style): Longhand[] {
-	const result: Longhand[] = [];
-	for (const property of _getRegisteredStyleProperties()) {
-		if (isLonghand(property) && isPublic(property) && isDeclaredInline(style, property)) {
-			result.push(property);
+// Rebuilt after every registration.
+let publicLonghandsCache: Longhand[] | undefined;
+let shorthandsByLonghandCache: Map<string, ShorthandProperty<any, any>[]> | undefined;
+
+function publicLonghands(): readonly Longhand[] {
+	if (!publicLonghandsCache) {
+		publicLonghandsCache = [];
+		for (const property of _getRegisteredStyleProperties()) {
+			if (isLonghand(property) && isPublic(property)) {
+				publicLonghandsCache.push(property);
+			}
 		}
 	}
 
-	return result;
+	return publicLonghandsCache;
 }
 
-function computedLonghands(): Longhand[] {
-	const result: Longhand[] = [];
-	for (const property of _getRegisteredStyleProperties()) {
-		if (isLonghand(property) && isPublic(property)) {
-			result.push(property);
+function shorthandsOf(longhand: string): readonly ShorthandProperty<any, any>[] | undefined {
+	if (!shorthandsByLonghandCache) {
+		shorthandsByLonghandCache = new Map();
+		for (const property of _getRegisteredStyleProperties()) {
+			if (isLonghand(property) || !isPublic(property)) {
+				continue;
+			}
+			for (const name of _getCssShorthandLonghands(property.cssLocalName) || []) {
+				let shorthands = shorthandsByLonghandCache.get(name);
+				if (!shorthands) {
+					shorthands = [];
+					shorthandsByLonghandCache.set(name, shorthands);
+				}
+				shorthands.push(property);
+			}
 		}
 	}
 
-	return result;
+	return shorthandsByLonghandCache.get(longhand);
+}
+
+function inlineLonghands(style: Style): Longhand[] {
+	return publicLonghands().filter((property) => isDeclaredInline(style, property));
 }
 
 function collapseBox(parts: string[]): string {
@@ -225,6 +245,23 @@ function replaceInlineStyle(view: ViewBase, cssText: string): void {
 	);
 }
 
+function composeInlineShorthand(style: Style, longhand: string, composed: Set<string>): string {
+	for (const shorthand of shorthandsOf(longhand) || []) {
+		const longhands = _getCssShorthandLonghands(shorthand.cssLocalName);
+		if (longhands.some((name) => composed.has(name))) {
+			continue;
+		}
+		const value = inlineShorthandValue(style, shorthand);
+		if (value) {
+			longhands.forEach((name) => composed.add(name));
+
+			return `${shorthand.cssLocalName}: ${value};`;
+		}
+	}
+
+	return '';
+}
+
 function inlineCssText(view: ViewBase): string {
 	const style = view.style;
 	const declarations: string[] = [];
@@ -233,7 +270,13 @@ function inlineCssText(view: ViewBase): string {
 	// Longhands overriding a var() shorthand were written after it.
 	const longhandDeclarations: string[] = [];
 	let pendingShorthands: Set<CssPendingSubstitution>;
+	// Some longhand css names (`translateX`) do not parse back from css text, so a
+	// shorthand whose longhands are all local is written as the shorthand.
+	const composed = new Set<string>();
 	for (const property of inlineLonghands(style)) {
+		if (composed.has(property.cssLocalName)) {
+			continue;
+		}
 		const specified = keptExpression(style, property.cssLocalName)?.specified;
 		if (specified instanceof CssPendingSubstitution) {
 			if (!pendingShorthands) {
@@ -243,6 +286,12 @@ function inlineCssText(view: ViewBase): string {
 				pendingShorthands.add(specified);
 				declarations.push(`${specified.shorthand}: ${specified.value};`);
 			}
+			continue;
+		}
+
+		const shorthand = composeInlineShorthand(style, property.cssLocalName, composed);
+		if (shorthand) {
+			longhandDeclarations.push(shorthand);
 			continue;
 		}
 
@@ -265,10 +314,28 @@ function camelCase(cssName: string): string {
 
 /**
  * The css properties as camel-case string members of a style declaration, named
- * from their css names (`margin-top` is `marginTop`, `horizontal-align` is `horizontalAlign`).
+ * from their css names (`margin-top` is `marginTop`, `text-align` is `textAlign`), and
+ * also under their `view.style` name where it differs (`textAlignment`).
  * Properties registered by plugins are available at runtime; declare them by augmenting this interface.
  */
 export interface CssStyleDeclarationProperties {
+	horizontalAlignment: string;
+	verticalAlignment: string;
+	rotateX: string;
+	rotateY: string;
+	accessible: string;
+	iosAccessibilityAdjustsFontSize: string;
+	iosAccessibilityMinFontScale: string;
+	iosAccessibilityMaxFontScale: string;
+	accessibilityHidden: string;
+	accessibilityRole: string;
+	accessibilityState: string;
+	accessibilityLiveRegion: string;
+	accessibilityLanguage: string;
+	accessibilityMediaSession: string;
+	accessibilityStep: string;
+	textAlignment: string;
+
 	minWidth: string;
 	minHeight: string;
 	width: string;
@@ -400,8 +467,12 @@ export class InlineStyleDeclaration implements Iterable<string> {
 	}
 
 	/**
-	 * Every inline declaration as `name: value;` pairs. Assigning replaces all local
-	 * values of the view, not only those set by a previous inline string.
+	 * Every inline declaration as `name: value;` pairs, with a shorthand in place of its
+	 * longhands when they are all local.
+	 *
+	 * Assigning replaces every local value of the view, not only those set by a previous
+	 * inline string: values from code (`view.color = …`), XML attributes, sugar setters such as
+	 * `textWrap`, and the end values `view.animate()` leaves behind are all reset.
 	 */
 	get cssText(): string {
 		return inlineCssText(this._view);
@@ -498,7 +569,7 @@ export class ComputedStyleDeclaration implements Iterable<string> {
 
 	/** The number of longhands. */
 	get length(): number {
-		return computedLonghands().length;
+		return publicLonghands().length;
 	}
 
 	/**
@@ -507,7 +578,7 @@ export class ComputedStyleDeclaration implements Iterable<string> {
 	 * @returns The css name.
 	 */
 	item(index: number): string {
-		return computedLonghands()[index]?.cssLocalName ?? '';
+		return publicLonghands()[index]?.cssLocalName ?? '';
 	}
 
 	/**
@@ -548,7 +619,7 @@ export class ComputedStyleDeclaration implements Iterable<string> {
 	}
 
 	[Symbol.iterator](): Iterator<string> {
-		return computedLonghands()
+		return publicLonghands()
 			.map((property) => property.cssLocalName)
 			[Symbol.iterator]();
 	}
@@ -556,11 +627,11 @@ export class ComputedStyleDeclaration implements Iterable<string> {
 export interface ComputedStyleDeclaration extends Readonly<CssStyleDeclarationProperties> {}
 
 /**
- * The typed local values of a view, by css name, like the web's `element.attributeStyleMap`.
- * Values are what `view.style` holds (`Color`, lengths, numbers, ...); custom properties and
- * shorthands read as css strings.
+ * The typed local values of a view by longhand css name: the values `view.style` holds
+ * (`Color`, lengths, numbers, ...), not css strings. Custom properties read as strings.
+ * Shorthands have no typed value: they read `undefined` but can be written and deleted.
  */
-export class InlineStylePropertyMap implements Iterable<[string, unknown]> {
+export class InlineStyleValueMap implements Iterable<[string, unknown]> {
 	private readonly _view: ViewBase;
 
 	constructor(view: ViewBase) {
@@ -576,7 +647,7 @@ export class InlineStylePropertyMap implements Iterable<[string, unknown]> {
 	 * The typed local value: a written object comes back as the same instance, though a
 	 * write equal to the current value may keep the current one.
 	 * @param property The css name.
-	 * @returns The value, or `undefined` when the property has no local value.
+	 * @returns The value, or `undefined` for a shorthand or a property without a local value.
 	 */
 	get(property: string): unknown {
 		const style = this._view.style;
@@ -589,7 +660,7 @@ export class InlineStylePropertyMap implements Iterable<[string, unknown]> {
 			return undefined;
 		}
 		if (!isLonghand(registered)) {
-			return inlineShorthandValue(style, registered) || undefined;
+			return undefined;
 		}
 
 		return registered._isLocalValueSet(style) ? registered._getLocalValue(style) : undefined;
@@ -651,7 +722,7 @@ export class InlineStylePropertyMap implements Iterable<[string, unknown]> {
 		return this.entries().map(([, value]) => value);
 	}
 
-	forEach(callback: (value: unknown, property: string, map: InlineStylePropertyMap) => void): void {
+	forEach(callback: (value: unknown, property: string, map: InlineStyleValueMap) => void): void {
 		for (const [name, value] of this.entries()) {
 			callback(value, name, this);
 		}
@@ -663,10 +734,10 @@ export class InlineStylePropertyMap implements Iterable<[string, unknown]> {
 }
 
 /**
- * The typed computed values of a view, by css name, like the web's `element.computedStyleMap()`.
- * Values are what `view.style` returns. It is live and read-only.
+ * The typed computed values of a view by longhand css name: what `view.style` returns.
+ * It is live and read-only.
  */
-export class ComputedStylePropertyMap implements Iterable<[string, unknown]> {
+export class ComputedStyleValueMap implements Iterable<[string, unknown]> {
 	private readonly _view: ViewBase;
 
 	constructor(view: ViewBase) {
@@ -675,7 +746,7 @@ export class ComputedStylePropertyMap implements Iterable<[string, unknown]> {
 
 	/** The number of longhands. */
 	get size(): number {
-		return computedLonghands().length;
+		return publicLonghands().length;
 	}
 
 	/**
@@ -706,18 +777,18 @@ export class ComputedStylePropertyMap implements Iterable<[string, unknown]> {
 	entries(): [string, unknown][] {
 		const style = this._view.style;
 
-		return computedLonghands().map((property) => [property.cssLocalName, computedValue(style, property)]);
+		return publicLonghands().map((property) => [property.cssLocalName, computedValue(style, property)]);
 	}
 
 	keys(): string[] {
-		return computedLonghands().map((property) => property.cssLocalName);
+		return publicLonghands().map((property) => property.cssLocalName);
 	}
 
 	values(): unknown[] {
 		return this.entries().map(([, value]) => value);
 	}
 
-	forEach(callback: (value: unknown, property: string, map: ComputedStylePropertyMap) => void): void {
+	forEach(callback: (value: unknown, property: string, map: ComputedStyleValueMap) => void): void {
 		for (const [name, value] of this.entries()) {
 			callback(value, name, this);
 		}
@@ -728,13 +799,7 @@ export class ComputedStylePropertyMap implements Iterable<[string, unknown]> {
 	}
 }
 
-_onStylePropertyRegistered((property) => {
-	if (!isPublic(property)) {
-		return;
-	}
-
-	const cssName = property.cssLocalName;
-	const name = camelCase(cssName);
+function defineDeclarationMembers(cssName: string, name: string): void {
 	if (!(name in InlineStyleDeclaration.prototype)) {
 		Object.defineProperty(InlineStyleDeclaration.prototype, name, {
 			configurable: true,
@@ -759,11 +824,27 @@ _onStylePropertyRegistered((property) => {
 			},
 		});
 	}
+}
+
+_onStylePropertyRegistered((property) => {
+	publicLonghandsCache = undefined;
+	shorthandsByLonghandCache = undefined;
+	if (!isPublic(property)) {
+		return;
+	}
+
+	const cssName = property.cssLocalName;
+	const name = camelCase(cssName);
+	defineDeclarationMembers(cssName, name);
+	// Code written against `view.style` uses these names.
+	if (property.name !== name) {
+		defineDeclarationMembers(cssName, property.name);
+	}
 });
 
 const inlineStyles = new WeakMap<ViewBase, InlineStyleDeclaration>();
-const attributeStyleMaps = new WeakMap<ViewBase, InlineStylePropertyMap>();
-const computedStyleMaps = new WeakMap<ViewBase, ComputedStylePropertyMap>();
+const inlineStyleValueMaps = new WeakMap<ViewBase, InlineStyleValueMap>();
+const computedStyleValueMaps = new WeakMap<ViewBase, ComputedStyleValueMap>();
 const computedStyles = new WeakMap<ViewBase, ComputedStyleDeclaration>();
 
 function cached<T>(map: WeakMap<ViewBase, T>, view: ViewBase, create: (view: ViewBase) => T): T {
@@ -780,12 +861,12 @@ export function _getInlineStyle(view: ViewBase): InlineStyleDeclaration {
 	return cached(inlineStyles, view, (v) => new InlineStyleDeclaration(v));
 }
 
-export function _getAttributeStyleMap(view: ViewBase): InlineStylePropertyMap {
-	return cached(attributeStyleMaps, view, (v) => new InlineStylePropertyMap(v));
+export function _getInlineStyleValues(view: ViewBase): InlineStyleValueMap {
+	return cached(inlineStyleValueMaps, view, (v) => new InlineStyleValueMap(v));
 }
 
-export function _getComputedStyleMap(view: ViewBase): ComputedStylePropertyMap {
-	return cached(computedStyleMaps, view, (v) => new ComputedStylePropertyMap(v));
+export function _getComputedStyleValues(view: ViewBase): ComputedStyleValueMap {
+	return cached(computedStyleValueMaps, view, (v) => new ComputedStyleValueMap(v));
 }
 
 /**

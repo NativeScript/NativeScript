@@ -245,6 +245,22 @@ describe('css value serialization', () => {
 		expect(serializeCssValue({ value: 0.333, unit: '%' })).toBe('33.3%');
 	});
 
+	it('serializes gradient angles in degrees that serialize the same once parsed', () => {
+		const serialize = (css: string) => {
+			const view = newView();
+			view.style.backgroundImage = css;
+
+			return serializeCssValue(view.style.backgroundImage);
+		};
+
+		expect(serialize('linear-gradient(90deg, red, blue)')).toBe('linear-gradient(90deg, rgb(255, 0, 0), rgb(0, 0, 255))');
+		expect(serialize('linear-gradient(to bottom right, red, blue)')).toBe('linear-gradient(135deg, rgb(255, 0, 0), rgb(0, 0, 255))');
+
+		const awkward = serialize('linear-gradient(0.3rad, red, blue)');
+		expect(awkward).toBe('linear-gradient(17.189deg, rgb(255, 0, 0), rgb(0, 0, 255))');
+		expect(serialize(awkward)).toBe(awkward);
+	});
+
 	it('serializes empty values to an empty string', () => {
 		expect(serializeCssValue(undefined)).toBe('');
 		expect(serializeCssValue(null)).toBe('');

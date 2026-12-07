@@ -42,10 +42,15 @@ function serializeLength(length: { value: number; unit: string }): string {
 	return length.unit === '%' ? `${toPercent(length.value)}%` : `${length.value}${length.unit}`;
 }
 
+/** Rounded so that serializing the parsed angle again gives the same string. */
+function serializeAngle(radians: number): string {
+	return `${parseFloat(((radians * 180) / Math.PI).toFixed(3))}deg`;
+}
+
 function serializeLinearGradient(gradient: LinearGradient): string {
 	const stops = gradient.colorStops.map((stop) => (stop.offset ? `${serializeColor(stop.color)} ${serializeLength(stop.offset)}` : serializeColor(stop.color)));
 
-	return `linear-gradient(${gradient.angle}rad, ${stops.join(', ')})`;
+	return `linear-gradient(${serializeAngle(gradient.angle)}, ${stops.join(', ')})`;
 }
 
 function serializeShadow(shadow: ShadowCSSValues): string {
