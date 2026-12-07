@@ -62,9 +62,13 @@ function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
 	};
 }
 
-function getVueTscBinPath(): string {
-	const pkgPath = require.resolve('vue-tsc/package.json');
-	return path.resolve(path.dirname(pkgPath), 'bin/vue-tsc.js');
+function getVueTscBinPath(): string | undefined {
+	try {
+		const pkgPath = require.resolve('vue-tsc/package.json');
+		return path.resolve(path.dirname(pkgPath), 'bin/vue-tsc.js');
+	} catch {
+		return undefined;
+	}
 }
 
 function getTsrxTscBinPath(): string | undefined {
@@ -395,8 +399,8 @@ function isPlatformRelevantDiagnostic(diagnostic: TS.Diagnostic, platform: Platf
 	return !shouldSkipFileForPlatform(diagnostic.file.fileName, platform);
 }
 
-function warnTypeCheckSkipped(): void {
-	console.warn("[ns-vite] Skipping type check: the 'typescript' package is not installed.");
+function warnTypeCheckSkipped(packageName = 'typescript'): void {
+	console.warn(`[ns-vite] Skipping type check: the '${packageName}' package is not installed.`);
 }
 
 function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: PlatformType | undefined): TS.ParsedCommandLine {
@@ -515,6 +519,10 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 
 			const vueTscBinPath = getVueTscBinPath();
+			if (!vueTscBinPath) {
+				warnTypeCheckSkipped('vue-tsc');
+				return;
+			}
 			const moduleSuffixes = getModuleSuffixes(opts.platform).join(',');
 			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
 		},
