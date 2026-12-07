@@ -205,4 +205,15 @@ describe('getDevOptimizeDeps', () => {
 		else expect(discovered).not.toContain('cjs-a');
 		expect(discovered).not.toContain('not-installed');
 	});
+
+	it("ignores Vite's entry resolves, which are not dependency imports", async () => {
+		const { nsDepScanUnresolvedPlugin } = await import('./dev-optimize-deps.js');
+		const warn = vi.fn();
+		const resolveId = nsDepScanUnresolvedPlugin().resolveId as (this: unknown, id: string, importer: string | undefined, options: object) => unknown;
+		const context = { environment: { logger: { warn } } };
+		expect(resolveId.call(context, 'index.html', undefined, { scan: true, isEntry: true })).toBeNull();
+		expect(warn).not.toHaveBeenCalled();
+		expect(resolveId.call(context, 'not-installed', '/app/src/main.ts', { scan: true, isEntry: false })).toEqual({ id: 'not-installed', external: true });
+		expect(warn).toHaveBeenCalledTimes(1);
+	});
 });

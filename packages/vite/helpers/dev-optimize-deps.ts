@@ -214,7 +214,10 @@ export function nsDepScanUnresolvedPlugin(): Plugin {
 		// Last, so only an import nothing else resolves reaches it.
 		enforce: 'post',
 		resolveId(id, importer, options) {
-			if (!(options as { scan?: boolean }).scan || !SCAN_BARE_IMPORT_RE.test(id)) return null;
+			// Vite also resolves the environment's inputs with `scan` set (`index.html`
+			// when there are none); an entry is never a dependency's bare import.
+			const { scan, isEntry } = options as { scan?: boolean; isEntry?: boolean };
+			if (!scan || isEntry || !SCAN_BARE_IMPORT_RE.test(id)) return null;
 			if (!warned.has(id)) {
 				warned.add(id);
 				this.environment.logger.warn(`[ns-vite] "${id}"${importer ? ` (imported by ${importer})` : ''} does not resolve; it is left out of dependency pre-bundling.`);
