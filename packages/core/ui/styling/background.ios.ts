@@ -242,14 +242,14 @@ export namespace ios {
 					bottomRight: cappedRadius,
 				};
 				const cappedOuterRadiiWithSpread: CappedOuterRadii = {
-					topLeft: cappedRadius + spreadRadius,
-					topRight: cappedRadius + spreadRadius,
-					bottomLeft: cappedRadius + spreadRadius,
-					bottomRight: cappedRadius + spreadRadius,
+					topLeft: Math.max(0, cappedRadius + spreadRadius),
+					topRight: Math.max(0, cappedRadius + spreadRadius),
+					bottomLeft: Math.max(0, cappedRadius + spreadRadius),
+					bottomRight: Math.max(0, cappedRadius + spreadRadius),
 				};
 
-				innerPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadii, 0, background.cornerShape === CoreTypes.CornerShape.squircle);
-				shadowPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadiiWithSpread, spreadRadius, background.cornerShape === CoreTypes.CornerShape.squircle);
+				innerPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadii);
+				shadowPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadiiWithSpread, spreadRadius);
 			} else {
 				const outerTopLeftRadius = layout.toDeviceIndependentPixels(background.borderTopLeftRadius);
 				const outerTopRightRadius = layout.toDeviceIndependentPixels(background.borderTopRightRadius);
@@ -270,14 +270,15 @@ export namespace ios {
 				// Add spread radius to corners that actually have radius as shadow has grown larger
 				// than view itself and needs to be rounded accordingly
 				const cappedOuterRadiiWithSpread: CappedOuterRadii = {
-					topLeft: cappedOuterRadii.topLeft > 0 ? cappedOuterRadii.topLeft + spreadRadius : cappedOuterRadii.topLeft,
-					topRight: cappedOuterRadii.topRight > 0 ? cappedOuterRadii.topRight + spreadRadius : cappedOuterRadii.topRight,
-					bottomLeft: cappedOuterRadii.bottomLeft > 0 ? cappedOuterRadii.bottomLeft + spreadRadius : cappedOuterRadii.bottomLeft,
-					bottomRight: cappedOuterRadii.bottomRight > 0 ? cappedOuterRadii.bottomRight + spreadRadius : cappedOuterRadii.bottomRight,
+					topLeft: cappedOuterRadii.topLeft > 0 ? Math.max(0, cappedOuterRadii.topLeft + spreadRadius) : cappedOuterRadii.topLeft,
+					topRight: cappedOuterRadii.topRight > 0 ? Math.max(0, cappedOuterRadii.topRight + spreadRadius) : cappedOuterRadii.topRight,
+					bottomLeft: cappedOuterRadii.bottomLeft > 0 ? Math.max(0, cappedOuterRadii.bottomLeft + spreadRadius) : cappedOuterRadii.bottomLeft,
+					bottomRight: cappedOuterRadii.bottomRight > 0 ? Math.max(0, cappedOuterRadii.bottomRight + spreadRadius) : cappedOuterRadii.bottomRight,
 				};
 
-				innerPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadii, 0, background.cornerShape === CoreTypes.CornerShape.squircle);
-				shadowPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadiiWithSpread, spreadRadius, background.cornerShape === CoreTypes.CornerShape.squircle);
+				const squircle = background.cornerShape === CoreTypes.CornerShape.squircle;
+				innerPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadii, 0, squircle);
+				shadowPath = generateNonUniformBorderOuterClipPath(bounds, cappedOuterRadiiWithSpread, spreadRadius, squircle);
 			}
 		} else {
 			innerPath = CGPathCreateWithRect(bounds, null);
@@ -816,48 +817,30 @@ function calculateInnerBorderClipRadius(radius: number, insetX: number, insetY: 
 	};
 }
 
-// Squircle corner curve — superellipse |x|^n + |y|^n = r^n with n=4, the
-// approximation of Apple's "continuous" corner that CSS `corner-shape:
-// squircle` specifies. Sampled as a short polyline per corner (the mask is
-// rasterized once per bounds change, so segment count doesn't matter at
-// screen scale).
-const SQUIRCLE_EXPONENT = 4;
-const SQUIRCLE_CORNER_STEPS = 12;
+// CSS squircle == superellipse(2): |x|^4 + |y|^4 = r^4
+const SQUIRCLE_H = 0.840896;
+const SQUIRCLE_A = 0.38905;
+const SQUIRCLE_B = 0.1678;
 
-/**
- * Appends a straight line to the incoming tangent point, then a squircle
- * quarter arc to the exit tangent — same semantics as CGPathAddArcToPoint.
- *
- * @param path
- * @param t1x/t1y tangent point on the incoming edge
- * @param t2x/t2y tangent point on the outgoing edge
- * @param vx/vy corner vertex where the two edges would meet
- */
 function addSquircleArcToPoint(path: any, t1x: number, t1y: number, t2x: number, t2y: number, vx: number, vy: number): void {
 	CGPathAddLineToPoint(path, null, t1x, t1y);
 
-	// The corner-box corner opposite the vertex is the arc's center.
+	// Corner box corner opposite the vertex (vx, vy).
 	const cx = t1x + t2x - vx;
 	const cy = t1y + t2y - vy;
-	const e = 2 / SQUIRCLE_EXPONENT;
+	const d1x = t1x - cx;
+	const d1y = t1y - cy;
+	const d2x = t2x - cx;
+	const d2y = t2y - cy;
+	const px = (X: number, Y: number) => cx + X * d2x + Y * d1x;
+	const py = (X: number, Y: number) => cy + X * d2y + Y * d1y;
 
-	// t1 sits on a horizontal edge when its offset from the center is
-	// vertical; parametrize θ: 0 → π/2 so the polyline always runs t1 → t2.
-	if (Math.abs(t1y - cy) >= Math.abs(t1x - cx)) {
-		const ax = t2x - cx;
-		const ay = t1y - cy;
-		for (let i = 1; i <= SQUIRCLE_CORNER_STEPS; i++) {
-			const a = (i / SQUIRCLE_CORNER_STEPS) * (Math.PI / 2);
-			CGPathAddLineToPoint(path, null, cx + ax * Math.pow(Math.sin(a), e), cy + ay * Math.pow(Math.cos(a), e));
-		}
-	} else {
-		const ax = t1x - cx;
-		const ay = t2y - cy;
-		for (let i = 1; i <= SQUIRCLE_CORNER_STEPS; i++) {
-			const a = (i / SQUIRCLE_CORNER_STEPS) * (Math.PI / 2);
-			CGPathAddLineToPoint(path, null, cx + ax * Math.pow(Math.cos(a), e), cy + ay * Math.pow(Math.sin(a), e));
-		}
-	}
+	const h = SQUIRCLE_H;
+	const a = SQUIRCLE_A;
+	const b = SQUIRCLE_B;
+	// Two cubics per corner, mirrored across the diagonal at (h, h).
+	CGPathAddCurveToPoint(path, null, px(a, 1), py(a, 1), px(h - b, h + b), py(h - b, h + b), px(h, h), py(h, h));
+	CGPathAddCurveToPoint(path, null, px(h + b, h - b), py(h + b, h - b), px(1, a), py(1, a), t2x, t2y);
 }
 
 /**
