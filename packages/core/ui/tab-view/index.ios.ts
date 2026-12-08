@@ -255,8 +255,34 @@ function updateTitleAndIconPositions(tabItem: TabViewItem, tabBarItem: UITabBarI
 	}
 }
 
+let nextTabIdentifier = 0;
+
 export class TabViewItem extends TabViewItemBase {
 	private __controller: UIViewController;
+	private __tab: UITab;
+	private __tabController: UIViewController;
+	private __tabIsSearch: boolean;
+
+	/**
+	 * The item's UITab (iOS 18+). UIKit throws when a view controller that another UITab provides is
+	 * given to a new one, so the item keeps its UITab for as long as its view controller is the same:
+	 * across `tabs` assignments, and when it moves to another TabView.
+	 */
+	public _getTab(controller: UIViewController, title: string, icon: UIImage): UITab {
+		const isSearch = this.role === 'search';
+		if (this.__tab && this.__tabController === controller && this.__tabIsSearch === isSearch) {
+			this.__tab.title = title;
+			this.__tab.image = icon;
+			return this.__tab;
+		}
+		// Identifiers stay with the item, not its index, so a reused UITab is still found after items move.
+		const identifier = `${nextTabIdentifier++}`;
+		const provider = () => controller;
+		this.__tab = isSearch ? UISearchTab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, provider) : UITab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, provider);
+		this.__tabController = controller;
+		this.__tabIsSearch = isSearch;
+		return this.__tab;
+	}
 
 	public setViewController(controller: UIViewController, nativeView: UIView) {
 		this.__controller = controller;
@@ -289,20 +315,10 @@ export class TabViewItem extends TabViewItemBase {
 			const title = getTransformedText(this.title, this.style.textTransform);
 
 			if (SDK_VERSION >= 18) {
-				// iOS 18+: use UITab instead of UITabBarItem.
-				// The UITab instances are created and managed at the TabView level,
-				// so here we just update the corresponding tab for this controller.
-				const identifier = `${index}`;
-				const tabController = parent.viewController as UITabBarController;
-				try {
-					const tab = tabController.tabForIdentifier(identifier);
-					if (tab) {
-						tab.title = title;
-						tab.image = icon;
-					}
-				} catch (e) {
-					// Fallback: if tabForIdentifier is not available for some reason,
-					// do not crash – rely on existing tab configuration.
+				// iOS 18+: the item's UITab is created by the TabView in setViewControllers.
+				if (this.__tab) {
+					this.__tab.title = title;
+					this.__tab.image = icon;
 				}
 			} else {
 				// iOS < 18: keep using UITabBarItem-based configuration.
@@ -366,6 +382,10 @@ export class TabView extends TabViewBase {
 	}
 
 	disposeNativeView() {
+		if (SDK_VERSION >= 18 && this._ios) {
+			// Releases the items' UITabs, which they keep when they move to another TabView.
+			this._ios.tabs = NSArray.arrayWithArray([]);
+		}
 		this._delegate = null;
 		this.moreNavigationControllerDelegate = null;
 		this.viewController = null;
@@ -488,7 +508,7 @@ export class TabView extends TabViewBase {
 		for (let i = 0; i < (tabs?.count ?? 0); i++) {
 			const tab = tabs.objectAtIndex(i);
 			if (tab.viewController === viewController) {
-				return parseInt(tab.identifier);
+				return i;
 			}
 		}
 
@@ -596,25 +616,15 @@ export class TabView extends TabViewBase {
 			const controllers = [];
 			let prominentIdentifier: string = null;
 			let searchIdentifier: string = null;
-			items.forEach((item, i) => {
+			items.forEach((item) => {
 				const controller = this.getViewController(item);
 				controllers.push(controller);
-				const icon = this._getIcon(item);
-				const title = item.title || '';
-				const identifier = `${i}`;
-				let tab: UITab;
+				const tab = item._getTab(controller, item.title || '', this._getIcon(item));
 				if (item.role === 'prominent') {
-					prominentIdentifier ??= identifier;
+					prominentIdentifier ??= tab.identifier;
 				}
 				if (item.role === 'search') {
-					searchIdentifier ??= identifier;
-					tab = UISearchTab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, (t) => {
-						return controller;
-					});
-				} else {
-					tab = UITab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, (t) => {
-						return controller;
-					});
+					searchIdentifier ??= tab.identifier;
 				}
 
 				tabs.push(tab);
@@ -622,9 +632,10 @@ export class TabView extends TabViewBase {
 			});
 
 			try {
-				// Prefer animated setter when available.
 				this._ios.tabs = NSArray.arrayWithArray(tabs);
-			} catch (e) {}
+			} catch (e) {
+				Trace.write(`TabView could not set its tabs: ${e}`, Trace.categories.Error, Trace.messageType.error);
+			}
 			if (SDK_VERSION >= 27) {
 				// Assigning viewControllers replaces the tabs configuration on iOS 27+, dropping UISearchTab placement.
 				// Search tabs are only separated by default when they automatically activate search.
