@@ -58,6 +58,19 @@ export function normalizeModuleId(id: string): string {
 }
 
 /**
+ * A module id for the dependency optimizer's Rolldown build. There Vite passes
+ * entries, and its own resolver returns ids, as native Windows paths
+ * (backslashes), so an id in the forward-slash form `normalizeModuleId` gives
+ * would make a second copy of a file the optimizer also reaches as an entry.
+ * Drive paths get backslashes and an uppercase drive letter; anything else is
+ * returned as `normalizeModuleId` returns it.
+ */
+export function normalizeOptimizerModuleId(id: string): string {
+	const normalized = normalizeModuleId(id);
+	return /^[A-Z]:\//.test(normalized) ? normalized.replace(/\//g, '\\') : normalized;
+}
+
+/**
  * Recover the filesystem path from a Vite `/@fs/` URL, mirroring Vite's own
  * `fsPathFromId`: `/@fs/Users/x` → `/Users/x`, and on Windows
  * `/@fs/C:/x` → `C:/x` (not `/C:/x`, which matches no real root).
