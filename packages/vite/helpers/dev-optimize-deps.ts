@@ -10,7 +10,7 @@ import { findPackageInNodeModules } from './module-resolution.js';
 import { getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE } from './optimize-deps.js';
 import type { Platform } from './platform-types.js';
 import { getLinkedDependencyNames, getPackageJson, getProjectFilePath } from './project.js';
-import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { isPreBundledPlatformMain, resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
 import { getProjectAppPath } from './utils.js';
 
 const GLOB_SPECIAL = /[*?[\]{}()!]/g;
@@ -57,14 +57,16 @@ function readPackageJson(dir: string): Record<string, any> | undefined {
 /**
  * The packages among `names` whose root import the `enforce: 'pre'` package
  * resolver (`package-platform-aliases`) rewrites to a platform file. That resolution bypasses Vite's, so served
- * code never reaches a pre-bundle of them.
+ * code never reaches a pre-bundle of them. A CommonJS platform file is left to
+ * Vite's resolver and pre-bundled instead ({@link isPreBundledPlatformMain}).
  */
 export function getPlatformMainPackageNames(names: Iterable<string>, projectRoot: string, platform: Platform): string[] {
 	const out: string[] = [];
 	for (const name of names) {
 		const dir = findPackageInNodeModules(name, projectRoot);
 		const pkg = dir && readPackageJson(dir);
-		if (pkg && resolveMainFieldPlatformVariant(dir, pkg.main, platform)) out.push(name);
+		const platformMain = pkg && resolveMainFieldPlatformVariant(dir, pkg.main, platform);
+		if (platformMain && !isPreBundledPlatformMain(pkg.main, platformMain)) out.push(name);
 	}
 	return out;
 }

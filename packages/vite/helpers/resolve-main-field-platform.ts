@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import { initSync, parse } from 'es-module-lexer';
 import { normalizeModuleId } from './normalize-id.js';
 
 /**
@@ -41,4 +42,25 @@ export function resolveMainFieldPlatformVariant(packagePath: string, mainField: 
 
 	// Main file exists — let normal resolution handle it.
 	return null;
+}
+
+function hasModuleSyntax(file: string): boolean {
+	initSync();
+	try {
+		return parse(fs.readFileSync(file, 'utf8'))[3];
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * True when a dev server with a dependency optimizer should leave a bare import
+ * of the package to Vite's resolver, which pre-bundles it, instead of serving
+ * the platform file: a served module must be ESM, and the file is CommonJS.
+ * @param mainField The package's `main` field.
+ * @param platformMain The file {@link resolveMainFieldPlatformVariant} returned for it.
+ */
+export function isPreBundledPlatformMain(mainField: string, platformMain: string): boolean {
+	// Only an extensionless `main` resolves to the same file through `resolve.extensions`.
+	return !mainField.includes('.') && !hasModuleSyntax(platformMain);
 }

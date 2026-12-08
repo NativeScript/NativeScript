@@ -1,43 +1,58 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+let tmp: string | undefined;
+const cwd = process.cwd();
+afterEach(() => {
+	process.chdir(cwd);
+	if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+	tmp = undefined;
+});
+
+const write = (file: string, content: string) => {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, content);
+};
+
+async function createResolver(packages: Record<string, { main: string; files: Record<string, string> }>) {
+	tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-package-platform-aliases-')));
+	write(path.join(tmp, 'package.json'), JSON.stringify({ name: 'app' }));
+	for (const [name, { main, files }] of Object.entries(packages)) {
+		const dir = path.join(tmp, 'node_modules', name);
+		write(path.join(dir, 'package.json'), JSON.stringify({ name, main }));
+		for (const [file, content] of Object.entries(files)) write(path.join(dir, file), content);
+	}
+	process.chdir(tmp);
+	vi.resetModules();
+	const { packagePlatformResolverPlugin } = await import('./package-platform-aliases.js');
+	const resolveId = packagePlatformResolverPlugin({ tsConfig: null, platform: 'ios' }).resolveId as (this: unknown, id: string) => string | null;
+	const nm = path.join(tmp, 'node_modules');
+	return {
+		nm,
+		dev: (id: string) => resolveId.call({ environment: { depsOptimizer: {} } }, id),
+		build: (id: string) => resolveId.call({ environment: {} }, id),
+	};
+}
 
 describe('packagePlatformResolverPlugin', () => {
-	let root: string;
-	let cwd: ReturnType<typeof vi.spyOn>;
-	let entry: string;
-
-	beforeEach(() => {
-		root = mkdtempSync(path.join(tmpdir(), 'ns-package-platform-'));
-		const pkgDir = path.join(root, 'node_modules', 'platform-plugin');
-		mkdirSync(pkgDir, { recursive: true });
-		writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: 'platform-plugin', main: 'index' }));
-		writeFileSync(path.join(pkgDir, 'index.ios.js'), '');
-		entry = path.join(pkgDir, 'index.ios.js');
-		cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
-		vi.resetModules();
+	it('leaves a CommonJS platform main to the dev optimizer and resolves it for builds', async () => {
+		const { nm, dev, build } = await createResolver({
+			'cjs-plugin': { main: 'index', files: { 'index.ios.js': "exports.a = require('./common');\n" } },
+			'esm-plugin': { main: 'index', files: { 'index.ios.js': 'export const a = 1;\n' } },
+		});
+		expect(dev('cjs-plugin')).toBeNull();
+		expect(build('cjs-plugin')).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
+		expect(dev('cjs-plugin')).toBeNull();
+		expect(dev('esm-plugin')).toBe(path.join(nm, 'esm-plugin/index.ios.js'));
+		expect(build('esm-plugin')).toBe(path.join(nm, 'esm-plugin/index.ios.js'));
 	});
 
-	afterEach(() => {
-		cwd.mockRestore();
-		rmSync(root, { recursive: true, force: true });
-	});
-
-	const load = async () => (await import('./package-platform-aliases.js')).packagePlatformResolverPlugin({ tsConfig: null, platform: 'ios' }) as any;
-
-	it("resolves a platform-main package through Vite's resolver under a dep optimizer, so it gets the same `?v=` as the package's relative imports", async () => {
-		const plugin = await load();
-		const resolve = vi.fn(async (id: string) => ({ id: `${id}?v=abc` }));
-		const resolved = await plugin.resolveId.call({ environment: { depsOptimizer: {} }, resolve }, 'platform-plugin', '/app/src/main.ts', {});
-		expect(resolve).toHaveBeenCalledWith(expect.stringMatching(/index\.ios\.js$/), '/app/src/main.ts', expect.objectContaining({ skipSelf: true }));
-		expect(resolved).toEqual({ id: `${resolve.mock.calls[0][0]}?v=abc` });
-	});
-
-	it('returns the platform file as is without a dep optimizer (builds)', async () => {
-		const plugin = await load();
-		const resolved = await plugin.resolveId.call({ environment: {} }, 'platform-plugin', '/app/src/main.ts', {});
-		expect(resolved).toMatch(/node_modules\/platform-plugin\/index\.ios\.js$/);
-		expect(path.resolve(resolved)).toBe(path.resolve(entry));
+	it("keeps serving a CommonJS platform file Vite's resolver can't reach from main", async () => {
+		const { nm, dev } = await createResolver({
+			'cjs-plugin': { main: 'index.js', files: { 'index.ios.js': 'exports.a = 1;\n' } },
+		});
+		expect(dev('cjs-plugin')).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
 	});
 });
