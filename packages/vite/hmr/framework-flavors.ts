@@ -14,9 +14,24 @@ export interface FrameworkFlavorDefinition {
 	flavor: string;
 	/** Device loader configuration for this flavor (import-map entries). */
 	server?: FrameworkServerStrategy;
+	/**
+	 * Code the boot module runs after core's globals load and before core's
+	 * `bundle-entry-points` and the app entry, in every build. Dev pre-bundles
+	 * the packages its static imports name.
+	 */
+	bootImports?(context: FrameworkBootContext): string;
+	/** Returns true for a warning the flavor's own tooling emits that the terminal should not show. */
+	suppressLog?(message: string): boolean;
 }
 
-const BUILT_IN_FLAVORS = new Set(['angular', 'vue', 'react', 'solid', 'typescript', 'javascript']);
+export interface FrameworkBootContext {
+	platform: string;
+	/** A development build (`ns run`, `ns debug`), with or without HMR. */
+	isDevMode: boolean;
+	hmrActive: boolean;
+}
+
+const BUILT_IN_FLAVORS = new Set(['vue', 'react', 'solid', 'typescript', 'javascript']);
 const flavors = new Map<string, FrameworkFlavorDefinition>();
 
 /**
@@ -48,6 +63,11 @@ export function getFrameworkFlavor(flavor: string): FrameworkFlavorDefinition | 
 /** The server strategy of a built-in or registered flavor. */
 export function getFrameworkServerStrategy(flavor: string): FrameworkServerStrategy | undefined {
 	return getBuiltInServerStrategy(flavor) ?? flavors.get(flavor)?.server;
+}
+
+/** Every registered flavor's definition. */
+export function getFrameworkFlavors(): FrameworkFlavorDefinition[] {
+	return Array.from(flavors.values());
 }
 
 export function isBuiltInFlavor(flavor: string): boolean {

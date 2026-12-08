@@ -4,6 +4,7 @@ import path from 'path';
 import { preprocessCSS, type ResolvedConfig } from 'vite';
 import { parseCssAst as parseCssToAst } from './css-ast.js';
 import { getProjectFlavor } from './flavor.js';
+import { getFrameworkFlavor } from '../hmr/framework-flavors.js';
 import { getProjectAppVirtualPath, resolveProjectGlobalCssPath } from './utils.js';
 import { getResolvedAppComponents, getServedAppComponents } from './app-components.js';
 import { toStaticImportSpecifier } from './import-specifier.js';
@@ -143,16 +144,9 @@ function generateBootCode(opts: BootCodeOptions): string {
 		imports += `console.info('[ns-entry] core globals loaded');\n`;
 	}
 
-	// In dev mode for Angular apps, ensure @angular/compiler (JIT) is loaded.
-	// With experimentalDecorators:true, TypeScript emits __decorate patterns.
-	// On watch-mode rebuilds the Angular compiler may not re-emit ɵfac for
-	// cached files, so the JIT compiler must be available as a fallback.
-	if (opts.isDevMode && opts.flavor === 'angular') {
-		imports += "import { publishFacade as __nsPublishAngularCompilerFacade } from '@angular/compiler';\n";
-		imports += '__nsPublishAngularCompilerFacade(globalThis);\n';
-		if (opts.verbose) {
-			imports += `console.info('[ns-entry] @angular/compiler (JIT) loaded for dev mode');\n`;
-		}
+	const flavorBootImports = getFrameworkFlavor(opts.flavor)?.bootImports?.({ platform: opts.platform, isDevMode: opts.isDevMode, hmrActive: opts.hmrActive });
+	if (flavorBootImports) {
+		imports += flavorBootImports.endsWith('\n') ? flavorBootImports : flavorBootImports + '\n';
 	}
 
 	imports += `import ${JSON.stringify(coreSpec('bundle-entry-points'))};\n`;

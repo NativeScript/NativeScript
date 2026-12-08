@@ -10,11 +10,40 @@ import { findMonorepoWorkspaceRoot, getProjectRootPath } from './project.js';
  *
  * The dependency that carries it identifies the flavor for detection, and
  * `config` tells `nativescript-vite init` which helper to scaffold.
+ * `buildDependencies` lists packages `init` adds to the app's devDependencies,
+ * each versioned from the first of its `versionFrom` app dependencies, else
+ * from the declaring package's `peerDependencies`.
  */
 export interface DeclaredViteFlavor {
 	flavor: string;
 	package: string;
 	config?: { import: string; from: string };
+	buildDependencies?: DeclaredBuildDependency[];
+	/** The declaring package's `peerDependencies`. */
+	peerDependencies?: Record<string, string>;
+}
+
+export interface DeclaredBuildDependency {
+	name: string;
+	versionFrom?: string[];
+}
+
+/**
+ * Flavors detected by a framework dependency whose Vite support ships in a
+ * separate package; `init` needs that package installed to scaffold the config.
+ */
+export const EXTERNAL_FLAVOR_PACKAGES: Readonly<Record<string, string>> = { angular: '@nativescript/vite-angular' };
+
+function readBuildDependencies(value: unknown): DeclaredBuildDependency[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	return value.flatMap((entry): DeclaredBuildDependency[] => {
+		if (typeof entry === 'string' && entry) return [{ name: entry }];
+		if (entry && typeof entry.name === 'string' && entry.name) {
+			const versionFrom = Array.isArray(entry.versionFrom) ? entry.versionFrom.filter((name: unknown): name is string => typeof name === 'string') : undefined;
+			return [{ name: entry.name, ...(versionFrom?.length ? { versionFrom } : {}) }];
+		}
+		return [];
+	});
 }
 
 function readDeclaredViteFlavor(dependency: string): DeclaredViteFlavor | null {
@@ -24,10 +53,12 @@ function readDeclaredViteFlavor(dependency: string): DeclaredViteFlavor | null {
 		const manifest = path.join(root, 'node_modules', dependency, 'package.json');
 		if (!existsSync(manifest)) continue;
 		try {
-			const vite = JSON.parse(readFileSync(manifest, 'utf8'))?.nativescript?.vite;
+			const json = JSON.parse(readFileSync(manifest, 'utf8'));
+			const vite = json?.nativescript?.vite;
 			if (vite && typeof vite.flavor === 'string' && vite.flavor) {
 				const config = vite.config && typeof vite.config.import === 'string' && typeof vite.config.from === 'string' ? { import: vite.config.import, from: vite.config.from } : undefined;
-				return { flavor: vite.flavor, package: dependency, config };
+				const buildDependencies = readBuildDependencies(vite.buildDependencies);
+				return { flavor: vite.flavor, package: dependency, config, ...(buildDependencies?.length ? { buildDependencies, peerDependencies: json.peerDependencies ?? {} } : {}) };
 			}
 		} catch {}
 		return null;

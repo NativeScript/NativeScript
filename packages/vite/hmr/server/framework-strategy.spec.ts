@@ -4,16 +4,16 @@ import { getBuiltInServerStrategy } from './framework-strategy.js';
 
 describe('built-in server strategies', () => {
 	it('exists for every built-in flavor', () => {
-		for (const flavor of ['angular', 'vue', 'solid', 'react', 'typescript', 'javascript']) {
+		for (const flavor of ['vue', 'solid', 'react', 'typescript', 'javascript']) {
 			expect(getBuiltInServerStrategy(flavor)?.flavor).toBe(flavor);
 		}
 		expect(getBuiltInServerStrategy('unknown')).toBeUndefined();
+		expect(getBuiltInServerStrategy('angular')).toBeUndefined();
 	});
 
 	it('adds framework import-map specifiers for Vue and Solid', () => {
 		expect(getBuiltInServerStrategy('vue')?.importMapSpecifiers?.()).toEqual(['nativescript-vue', 'vue']);
 		expect(getBuiltInServerStrategy('solid')?.importMapSpecifiers?.()).toEqual(['solid-js']);
-		expect(getBuiltInServerStrategy('angular')?.importMapSpecifiers).toBeUndefined();
 	});
 
 	it('gives TypeScript and JavaScript the core reboot module as their entry boundary', () => {
@@ -39,10 +39,5 @@ describe('built-in server strategies', () => {
 			expect(exportsMap[subpath]).toBe(subpath);
 			expect(fs.existsSync(new URL(subpath.replace(/\.js$/, '.ts'), new URL('../../', import.meta.url)))).toBe(true);
 		}
-	});
-
-	it("re-fetches Angular's /@ng/component on every import", () => {
-		expect(getBuiltInServerStrategy('angular')?.volatilePatterns?.()).toEqual(['/@ng/component']);
-		expect(getBuiltInServerStrategy('vue')?.volatilePatterns).toBeUndefined();
 	});
 });

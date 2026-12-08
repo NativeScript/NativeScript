@@ -79,6 +79,68 @@ describe('init helper', () => {
 		}
 	});
 
+	describe('angular apps', () => {
+		function angularProject(withFlavorPackage: boolean) {
+			const root = createTempProject();
+			tempRoot = root;
+			const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+			pkg.dependencies['@nativescript/angular'] = '^22.0.0';
+			pkg.dependencies['@angular/core'] = '~22.0.0';
+			if (withFlavorPackage) {
+				pkg.devDependencies = { '@nativescript/vite-angular': '^1.0.0' };
+				const dir = path.join(root, 'node_modules', '@nativescript', 'vite-angular');
+				fs.mkdirSync(dir, { recursive: true });
+				fs.writeFileSync(
+					path.join(dir, 'package.json'),
+					JSON.stringify({
+						name: '@nativescript/vite-angular',
+						peerDependencies: { '@angular/build': '^22.0.0' },
+						nativescript: { vite: { flavor: 'angular', config: { import: 'angularConfig', from: '@nativescript/vite-angular' }, buildDependencies: [{ name: '@angular/build', versionFrom: ['@angular/core'] }] } },
+					}),
+				);
+			}
+			fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2));
+			process.chdir(root);
+			return root;
+		}
+
+		// The app's dependencies are read when the helpers load.
+		async function runInitInProject() {
+			vi.resetModules();
+			await (await import('./init.js')).runInit();
+		}
+
+		it('scaffolds the config from @nativescript/vite-angular and adds its build dependencies', async () => {
+			const root = angularProject(true);
+			try {
+				await runInitInProject();
+				expect(fs.readFileSync(path.join(root, 'vite.config.mts'), 'utf8')).toContain("import { angularConfig } from '@nativescript/vite-angular';");
+				expect(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).devDependencies['@angular/build']).toBe('~22.0.0');
+			} finally {
+				process.chdir(cwd);
+				fs.rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it('asks for @nativescript/vite-angular and changes nothing without it', async () => {
+			const root = angularProject(false);
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const before = fs.readFileSync(path.join(root, 'package.json'), 'utf8');
+			try {
+				await runInitInProject();
+				expect(error).toHaveBeenCalledWith(expect.stringContaining('npm i -D @nativescript/vite-angular'));
+				expect(process.exitCode).toBe(1);
+				expect(fs.existsSync(path.join(root, 'vite.config.mts'))).toBe(false);
+				expect(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).toBe(before);
+			} finally {
+				process.exitCode = undefined;
+				error.mockRestore();
+				process.chdir(cwd);
+				fs.rmSync(root, { recursive: true, force: true });
+			}
+		});
+	});
+
 	describe('bundler setting', () => {
 		const NS_CONFIG = "export default {\n  id: 'org.nativescript.app',\n};\n";
 
@@ -136,16 +198,29 @@ describe('ensureFlavorBuildDependencies', () => {
 		expect(pkg.devDependencies).toEqual({ typescript: '~6.0.0', '@vitejs/plugin-vue': peers['@vitejs/plugin-vue'], '@vitejs/plugin-vue-jsx': peers['@vitejs/plugin-vue-jsx'], 'vue-tsc': peers['vue-tsc'] });
 	});
 
-	it("versions @angular/build with the app's Angular tooling", () => {
+	const declared = {
+		flavor: 'angular',
+		package: '@nativescript/vite-angular',
+		buildDependencies: [{ name: '@angular/build', versionFrom: ['@angular-devkit/build-angular', '@angular/core'] }],
+		peerDependencies: { '@angular/build': '^22.0.0' },
+	};
+
+	it("versions a declared flavor's build dependency with the app's own tooling", () => {
 		const pkg = { dependencies: { '@angular/core': '~22.0.0' }, devDependencies: { '@angular-devkit/build-angular': '~22.0.3' } };
-		expect(ensureFlavorBuildDependencies(pkg, 'angular')).toEqual(['@analogjs/vite-plugin-angular', '@angular/build']);
-		expect(pkg.devDependencies).toEqual({ '@angular-devkit/build-angular': '~22.0.3', '@analogjs/vite-plugin-angular': peers['@analogjs/vite-plugin-angular'], '@angular/build': '~22.0.3' });
+		expect(ensureFlavorBuildDependencies(pkg, 'angular', declared)).toEqual(['@angular/build']);
+		expect(pkg.devDependencies).toEqual({ '@angular-devkit/build-angular': '~22.0.3', '@angular/build': '~22.0.3' });
+	});
+
+	it("falls back to the declaring package's peer range", () => {
+		const pkg = {};
+		expect(ensureFlavorBuildDependencies(pkg, 'angular', declared)).toEqual(['@angular/build']);
+		expect(pkg).toEqual({ devDependencies: { '@angular/build': '^22.0.0' } });
 	});
 
 	it('keeps a version the app already declares', () => {
-		const pkg = { dependencies: { '@analogjs/vite-plugin-angular': '3.2.0', '@angular/build': '22.0.1' } };
-		expect(ensureFlavorBuildDependencies(pkg, 'angular')).toEqual([]);
-		expect(pkg).toEqual({ dependencies: { '@analogjs/vite-plugin-angular': '3.2.0', '@angular/build': '22.0.1' } });
+		const pkg = { dependencies: { '@angular/build': '22.0.1' } };
+		expect(ensureFlavorBuildDependencies(pkg, 'angular', declared)).toEqual([]);
+		expect(pkg).toEqual({ dependencies: { '@angular/build': '22.0.1' } });
 	});
 
 	it('adds nothing for flavors without a Vite plugin', () => {

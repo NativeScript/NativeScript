@@ -47,7 +47,7 @@ npx nativescript-vite init
 
 This will:
 
-- Generate a `vite.config.mts` using the detected project flavor (Angular, Vue, React, Solid, TypeScript, or JavaScript — or a flavor a dependency declares, see below) and the corresponding helper subpath from `@nativescript/vite`.
+- Generate a `vite.config.mts` using the detected project flavor (Vue, React, Solid, TypeScript, or JavaScript — or a flavor a dependency declares, see below) and the corresponding helper subpath from `@nativescript/vite`. Angular apps install `@nativescript/vite-angular` first; `init` asks for it when it is missing.
 - Add the dependency `@valor/nativescript-websockets`.
 - Append `.ns-vite-build` to `.gitignore` if it is not already present.
 
@@ -137,10 +137,15 @@ export default defineConfig(({ mode }): UserConfig => {
 Framework-specific configs should be imported from their matching subpaths to avoid loading unrelated framework tooling:
 
 ```ts
-import { angularConfig } from '@nativescript/vite/angular';
 import { reactConfig } from '@nativescript/vite/react';
 import { solidConfig } from '@nativescript/vite/solid';
 import { vueConfig } from '@nativescript/vite/vue';
+```
+
+Angular's flavor ships in its own package, [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular):
+
+```ts
+import { angularConfig } from '@nativescript/vite-angular';
 ```
 
 Plain JavaScript apps use the JavaScript helper and do not need `typescript` installed:

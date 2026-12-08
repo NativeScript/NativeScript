@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./project.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./project.js')>()), getPackageJson: () => ({ main: 'src/app.ts' }) }));
 
 import { generateDevBootCode, isStrictGlobalRequireEnabled, mainEntryPlugin, mainEntrySideEffectsPlugin } from './main-entry.js';
+import { registerFrameworkFlavor, type FrameworkBootContext } from '../hmr/framework-flavors.js';
 
 const STRICT_IMPORT = "import '@nativescript/vite/runtime/strict-global-require.js';";
 
@@ -37,6 +38,30 @@ describe('dev boot module', () => {
 		expect(code).toContain('export function bootDevSession(server) {\n\treturn startBrowserRuntimeSession({ ...server, ...{"sessionPath":"/__ns_dev__/session.mjs","importMapPath":"/__ns_dev__/import-map.mjs"} }, __nsVerboseLog);\n}\n');
 		expect(code).not.toMatch(/https?:\/\//);
 		expect(code).not.toMatch(/placeholder|token/i);
+	});
+});
+
+describe('flavor boot imports', () => {
+	it("runs a registered flavor's boot imports after core's globals and before bundle-entry-points, in dev and release", async () => {
+		const contexts: FrameworkBootContext[] = [];
+		registerFrameworkFlavor({
+			flavor: 'boot-spec',
+			bootImports: (context) => {
+				contexts.push(context);
+				return context.isDevMode ? "import 'boot-spec-dev';" : "import 'boot-spec-release';";
+			},
+		});
+		const lines = generateDevBootCode({ platform: 'ios', verbose: false, flavor: 'boot-spec' }).split('\n');
+		const at = lines.indexOf("import 'boot-spec-dev';");
+		expect(at).toBeGreaterThan(lines.findIndex((line) => line.includes('core/globals')));
+		expect(at).toBeLessThan(lines.findIndex((line) => line.includes('bundle-entry-points')));
+
+		const plugin = mainEntryPlugin({ platform: 'android', isDevMode: false, verbose: false, hmrActive: false, flavor: 'boot-spec' });
+		expect((await plugin.load(plugin.resolveId('virtual:entry-with-polyfills') as string))!.code).toContain("import 'boot-spec-release';");
+		expect(contexts).toEqual([
+			{ platform: 'ios', isDevMode: true, hmrActive: true },
+			{ platform: 'android', isDevMode: false, hmrActive: false },
+		]);
 	});
 });
 

@@ -1,5 +1,3 @@
-import { verifyAngularComponentOutput } from '../frameworks/angular/server/compile-check.js';
-
 /**
  * The dev-time teardown a framework exposes for a soft reboot. The dev server
  * makes the app entry self-accepting and wires these into its `hot.dispose`
@@ -53,16 +51,6 @@ export interface FrameworkServerStrategy {
 	gatedEvents?: readonly string[];
 }
 
-// Analog serves recompiled component metadata at `<importer dir>/@ng/component?c=<id>&t=<ts>`;
-// each `t` is a distinct recompile.
-const angularServerStrategy: FrameworkServerStrategy = {
-	flavor: 'angular',
-	volatilePatterns: () => ['/@ng/component'],
-	entryBoundary: { module: '@nativescript/angular', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' },
-	verifyTransform: (module) => verifyAngularComponentOutput(module),
-	gatedEvents: ['angular:component-update'],
-};
-
 // The entry calls `Application.run(entry)` on every evaluation; the reboot
 // module turns that call into `Application.resetRootView(entry)`.
 const coreEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/hmr/frameworks/core/client/reboot.js', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' };
@@ -76,7 +64,6 @@ const vueEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/h
 const dominativeEntryBoundary: FrameworkEntryBoundary = { module: '@nativescript/vite/hmr/frameworks/dominative/client/reboot.js', dispose: 'prepareHmrReboot', settled: 'whenHmrRebootSettled' };
 
 const BUILT_IN_STRATEGIES = new Map<string, FrameworkServerStrategy>([
-	['angular', angularServerStrategy],
 	// Key order is significant for the import map.
 	['vue', { flavor: 'vue', importMapSpecifiers: () => ['nativescript-vue', 'vue'], entryBoundary: vueEntryBoundary }],
 	['solid', { flavor: 'solid', importMapSpecifiers: () => ['solid-js'], entryBoundary: dominativeEntryBoundary }],

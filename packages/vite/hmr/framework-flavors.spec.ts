@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFrameworkFlavor, getFrameworkServerStrategy, registerFrameworkFlavor } from './framework-flavors.js';
+import { getFrameworkFlavor, getFrameworkServerStrategy, isBuiltInFlavor, registerFrameworkFlavor } from './framework-flavors.js';
 
 const server = { flavor: 'fw', importMapSpecifiers: () => ['fw-runtime'] };
 
@@ -15,6 +15,12 @@ describe('registerFrameworkFlavor', () => {
 		expect(getFrameworkFlavor('nope')).toBeUndefined();
 	});
 
+	it('registers angular, which is not built in', () => {
+		registerFrameworkFlavor({ flavor: 'angular' });
+		expect(isBuiltInFlavor('angular')).toBe(false);
+		expect(getFrameworkFlavor('angular')?.flavor).toBe('angular');
+	});
+
 	it('accepts a flavor without a server strategy', () => {
 		registerFrameworkFlavor({ flavor: 'bare' });
 		expect(getFrameworkServerStrategy('bare')).toBeUndefined();
@@ -23,7 +29,7 @@ describe('registerFrameworkFlavor', () => {
 
 describe('getFrameworkServerStrategy', () => {
 	it('returns built-in strategies before registered ones', () => {
-		expect(getFrameworkServerStrategy('angular')?.flavor).toBe('angular');
+		expect(getFrameworkServerStrategy('vue')?.flavor).toBe('vue');
 		registerFrameworkFlavor({ flavor: 'fw', server });
 		expect(getFrameworkServerStrategy('fw')).toBe(server);
 		expect(getFrameworkServerStrategy('unknown')).toBeUndefined();

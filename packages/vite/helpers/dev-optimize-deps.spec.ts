@@ -150,6 +150,26 @@ describe('getDevOptimizeDeps', () => {
 		expect(deps.entries).toContain('node_modules/solid-nav/dist/index.js');
 	});
 
+	it("pre-bundles a registered flavor's entry boundary module, which the scanner never sees", async () => {
+		const root = makeRoot();
+		const nm = path.join(root, 'node_modules');
+		pkg(root, { name: 'app', main: 'src/main.ts', dependencies: { '@nativescript/core': '*' }, devDependencies: { 'fw-vite': '*' } });
+		write(path.join(root, 'src/main.ts'));
+		pkg(path.join(nm, 'fw-vite'), { name: 'fw-vite', type: 'module', exports: { './runtime': './runtime.js' } });
+		write(path.join(nm, 'fw-vite/runtime.js'));
+
+		process.chdir(root);
+		vi.resetModules();
+		const { registerFrameworkFlavor } = await import('../hmr/framework-flavors.js');
+		registerFrameworkFlavor({ flavor: 'fw', server: { flavor: 'fw', entryBoundary: { module: 'fw-vite/runtime', dispose: 'prepareHmrReboot' } } });
+		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
+		expect(getDevOptimizeDeps({ projectRoot: root, flavor: 'fw', platform: 'ios', extensions: EXTENSIONS }).include).toContain('fw-vite/runtime');
+		expect(getDevOptimizeDeps({ projectRoot: root, flavor: 'typescript', platform: 'ios', extensions: EXTENSIONS }).include).not.toContain('@nativescript/vite/hmr/frameworks/core/client/reboot.js');
+
+		registerFrameworkFlavor({ flavor: 'fw-alias', server: { flavor: 'fw-alias', entryBoundary: { module: 'fw-local/runtime', dispose: 'prepareHmrReboot' } } });
+		expect(getDevOptimizeDeps({ projectRoot: root, flavor: 'fw-alias', platform: 'ios', extensions: EXTENSIONS }).include).not.toContain('fw-local/runtime');
+	});
+
 	it('pre-bundles the third-party imports of served linked and platform-main packages at scan time', async () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');
