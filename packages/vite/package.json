@@ -72,12 +72,14 @@
 		"singleProcessDev": [
 			"ios",
 			"visionos",
-			"android"
+			"android",
+			"windows"
 		],
 		"devServerFile": [
 			"ios",
 			"visionos",
-			"android"
+			"android",
+			"windows"
 		]
 	},
 	"keywords": [
