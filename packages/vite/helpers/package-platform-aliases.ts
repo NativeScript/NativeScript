@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import type { Plugin } from 'vite';
+import type { DevEnvironment, Plugin } from 'vite';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getProjectRootPath } from './project.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
@@ -19,7 +19,7 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 	return {
 		name: 'ns-package-platform-resolver',
 		enforce: 'pre',
-		resolveId(id) {
+		async resolveId(id, importer, resolveOptions) {
 			if (!/^(@[^/]+\/[^@/]+|[^@/]+)$/.test(id)) {
 				return null;
 			}
@@ -30,32 +30,34 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 
 			// Only handle packages that exist in node_modules (real npm packages)
 			const packageName = id;
-			if (resolveCache.has(packageName)) {
-				return resolveCache.get(packageName)!;
+			const file = resolveCache.has(packageName) ? resolveCache.get(packageName)! : resolvePackage(packageName);
+			resolveCache.set(packageName, file);
+			if (!file) return null;
+			// With a dep optimizer, Vite's resolver versions node_modules files (`?v=`), as it does
+			// the package's own relative imports of the same file; one URL keeps it one module.
+			if ((this.environment as DevEnvironment | undefined)?.depsOptimizer) {
+				return (await this.resolve(file, importer, { ...resolveOptions, skipSelf: true })) ?? file;
 			}
-			// Compute once, then memoize (incl. the null "no rewrite" result so a
-			// known package short-circuits on the next resolve).
-			const resolved = ((): string | null => {
-				const packagePath = findPackageInNodeModules(packageName, projectRoot);
-				if (!packagePath) return null;
-				const packageJsonPath = path.join(packagePath, 'package.json');
-				if (!fs.existsSync(packageJsonPath)) return null;
-				try {
-					const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-					// Shared main-field platform-variant rules (Case 1/2).
-					const out = resolveMainFieldPlatformVariant(packagePath, packageJson.main, opts.platform);
-					if (out && opts.verbose) {
-						console.log(`✅ Alias resolver: ${packageName} -> ${out}`);
-					}
-					return out;
-				} catch {
-					// Ignore parse errors and fall through.
-					return null;
-				}
-			})();
-
-			resolveCache.set(packageName, resolved);
-			return resolved;
+			return file;
 		},
 	};
+
+	function resolvePackage(packageName: string): string | null {
+		const packagePath = findPackageInNodeModules(packageName, projectRoot);
+		if (!packagePath) return null;
+		const packageJsonPath = path.join(packagePath, 'package.json');
+		if (!fs.existsSync(packageJsonPath)) return null;
+		try {
+			const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+			// Shared main-field platform-variant rules (Case 1/2).
+			const out = resolveMainFieldPlatformVariant(packagePath, packageJson.main, opts.platform);
+			if (out && opts.verbose) {
+				console.log(`✅ Alias resolver: ${packageName} -> ${out}`);
+			}
+			return out;
+		} catch {
+			// Ignore parse errors and fall through.
+			return null;
+		}
+	}
 }
