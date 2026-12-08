@@ -1,6 +1,7 @@
 import * as types from './types';
 import { dispatchToMainThread, dispatchToUIThread, isMainThread } from './mainthread-helper';
 import * as emojiRegexModule from 'emoji-regex';
+import { appRelativePath } from './file-url';
 
 // Normalize emoji-regex CommonJS / ESM shapes into a callable function.
 // Some bundlers expose it as module.exports, others as module.exports.default.
@@ -88,7 +89,7 @@ export function isFileOrResourcePath(path: string): boolean {
 	}
 
 	return (
-		path.indexOf('~/') === 0 || // relative to AppRoot
+		appRelativePath(path) !== null || // relative to AppRoot
 		path.indexOf('/') === 0 || // absolute path
 		path.indexOf(RESOURCE_PREFIX) === 0 ||
 		path.indexOf(SYSTEM_PREFIX) === 0

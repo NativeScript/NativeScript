@@ -12,8 +12,8 @@
  * file is evaluated twice.
  *
  * NativeScript ships several `enforce: 'pre'` resolver plugins
- * (`NativeScriptPlugin`, `nativescriptPackageResolver`,
- * `packagePlatformResolverPlugin`, the tsconfig-paths resolver). They all build
+ * (`NativeScriptPlugin`, `packagePlatformResolverPlugin`, the tsconfig-paths
+ * resolver). They all build
  * ids with Node's `path.resolve`/`path.join`, which on Windows emit
  * backslashes and inherit the drive-letter case of `process.cwd()`. Meanwhile
  * Vite's alias replacement (`NS_CORE_ROOT`) and Vite's own resolver emit

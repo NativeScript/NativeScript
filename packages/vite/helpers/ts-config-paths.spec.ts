@@ -2,28 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTsConfigPathsResolver, getTsConfigAliasRoots, getTsConfigData } from './ts-config-paths.js';
-import { normalizeModuleId } from './normalize-id.js';
+import { getTsConfigData, matchesTsConfigPaths } from './ts-config-paths.js';
 
 const tempDirs: string[] = [];
-
-function createFixture(): string {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-tsconfig-paths-'));
-	tempDirs.push(root);
-	fs.mkdirSync(path.join(root, 'lib', 'menu'), { recursive: true });
-	fs.writeFileSync(path.join(root, 'root.ts'), 'export const root = true;\n');
-	fs.writeFileSync(path.join(root, 'lib', 'index.ts'), 'export const lib = true;\n');
-	fs.writeFileSync(path.join(root, 'lib', 'menu', 'index.ts'), 'export const menu = true;\n');
-	return root;
-}
-
-function resolveWith(paths: Record<string, string[]>, source: string): string | null | undefined {
-	const plugin = createTsConfigPathsResolver({ paths, baseUrl: '.', platform: 'ios' });
-	if (!plugin || typeof plugin.resolveId !== 'function') {
-		throw new Error('tsconfig path resolver plugin was not created');
-	}
-	return (plugin.resolveId as (source: string) => string | null | undefined)(source);
-}
 
 afterEach(() => {
 	for (const root of tempDirs.splice(0)) {
@@ -31,58 +12,21 @@ afterEach(() => {
 	}
 });
 
-describe('createTsConfigPathsResolver', () => {
-	it('prefers an exact alias over a wildcard fallback', () => {
-		const root = createFixture();
-		const paths = {
-			'@scope/common': [path.join(root, 'root.ts')],
-			'@scope/common/*': [path.join(root, 'lib', '*')],
-		};
+describe('matchesTsConfigPaths', () => {
+	const paths = { '@org/lib': [], '@org/*': [], '~/*': [] };
 
-		expect(resolveWith(paths, '@scope/common')).toBe(normalizeModuleId(path.join(root, 'root.ts')));
-		expect(resolveWith(paths, '@scope/common/menu')).toBe(normalizeModuleId(path.join(root, 'lib', 'menu', 'index.ts')));
+	it('matches exact keys and wildcard patterns', () => {
+		for (const spec of ['@org/lib', '@org/shared', '@org/shared/sub', '~/app']) {
+			expect(matchesTsConfigPaths(paths, spec)).toBe(true);
+		}
 	});
 
-	it('does not match the bare prefix with only a trailing wildcard alias', () => {
-		const root = createFixture();
-
-		expect(
-			resolveWith(
-				{
-					'@scope/common/*': [path.join(root, 'lib', '*')],
-				},
-				'@scope/common',
-			),
-		).toBeNull();
-	});
-
-	it('removes a Windows separator wildcard before constructing subpaths', () => {
-		const resolved = resolveWith(
-			{
-				'@scope/common/*': ['C:\\repo\\libs\\common\\src\\lib\\*'],
-			},
-			'@scope/common/menu',
-		);
-
-		expect(resolved).not.toContain('*');
-		expect(resolved!.replace(/\\/g, '/')).toMatch(/C:\/repo\/libs\/common\/src\/lib\/menu$/);
-	});
-});
-
-describe('getTsConfigAliasRoots', () => {
-	it('returns the directory of a file-targeting alias so sibling lib sources are in scope', () => {
-		const roots = getTsConfigAliasRoots({ paths: { '@org/lib': ['/abs/libs/lib/src/index.ts'] }, baseUrl: '.' });
-		expect(roots.map((r) => r.replace(/\\/g, '/'))).toContain('/abs/libs/lib/src');
-	});
-
-	it('returns the resolved base directory for a wildcard alias', () => {
-		const roots = getTsConfigAliasRoots({ paths: { '@org/*': ['/abs/libs/*'] }, baseUrl: '.' });
-		expect(roots.map((r) => r.replace(/\\/g, '/'))).toContain('/abs/libs');
-	});
-
-	it('returns an empty array when there are no paths', () => {
-		expect(getTsConfigAliasRoots({})).toEqual([]);
-		expect(getTsConfigAliasRoots({ paths: {} })).toEqual([]);
+	it('leaves other specifiers alone', () => {
+		for (const spec of ['@org', '@other/lib', 'lodash', '~']) {
+			expect(matchesTsConfigPaths(paths, spec)).toBe(false);
+		}
+		expect(matchesTsConfigPaths(undefined, '@org/lib')).toBe(false);
+		expect(matchesTsConfigPaths({ '*': ['./node_modules/*'] }, 'lodash')).toBe(false);
 	});
 });
 
@@ -122,6 +66,34 @@ describe('getTsConfigData', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		try {
 			expect(getTsConfigData({ platform: 'ios' })).toEqual({ paths: {}, baseUrl: '.' });
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('warns once about a catch-all path into node_modules', () => {
+		const { root } = createProject();
+		fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths: { '~/*': ['app/*'], '*': ['./node_modules/*'] } } }));
+		process.chdir(root);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			getTsConfigData({ platform: 'ios' });
+			getTsConfigData({ platform: 'android' });
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn.mock.calls[0][0]).toContain('tsconfig.json maps "*"');
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('does not warn about scoped wildcard aliases', () => {
+		const { root } = createProject();
+		fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths: { '~/*': ['app/*'], '@org/*': ['libs/*'] } } }));
+		process.chdir(root);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			getTsConfigData({ platform: 'ios' });
 			expect(warn).not.toHaveBeenCalled();
 		} finally {
 			warn.mockRestore();

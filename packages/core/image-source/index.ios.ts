@@ -4,9 +4,8 @@ import type { ImageBase } from '../ui/image/image-common';
 import { Font } from '../ui/styling/font';
 import { Color } from '../color';
 import { Trace } from '../trace';
-import { path as fsPath, knownFolders } from '../file-system';
 import { requestInternal as httpRequest } from '../http/http-request-internal';
-import { isFileOrResourcePath, RESOURCE_PREFIX, SYSTEM_PREFIX } from '../utils';
+import { isFileOrResourcePath, resolveFilePath, RESOURCE_PREFIX, SYSTEM_PREFIX } from '../utils';
 import { getScaledDimensions } from './image-source-common';
 
 export { isFileOrResourcePath };
@@ -206,7 +205,8 @@ export class ImageSource implements ImageSourceDefinition {
 		return new Promise<ImageSource>((resolve, reject) => {
 			try {
 				const data = NSData.alloc().initWithBase64EncodedStringOptions(source, NSDataBase64DecodingOptions.IgnoreUnknownCharacters);
-				const main_queue = dispatch_get_current_queue();
+				// The caller's operation queue when it has one, else main: dispatch_get_current_queue is deprecated.
+				const main_queue = NSOperationQueue.currentQueue?.underlyingQueue ?? NSOperationQueue.mainQueue.underlyingQueue;
 				const background_queue = dispatch_get_global_queue(qos_class_t.QOS_CLASS_DEFAULT, 0);
 				dispatch_async(background_queue, () => {
 					const uiImage = UIImage.imageWithData(data);
@@ -381,7 +381,7 @@ export class ImageSource implements ImageSourceDefinition {
 				if (quality) {
 					quality = (quality - 0) / (100 - 0); // Normalize quality on a scale of 0 to 1
 				}
-				const main_queue = dispatch_get_current_queue();
+				const main_queue = NSOperationQueue.currentQueue?.underlyingQueue ?? NSOperationQueue.mainQueue.underlyingQueue;
 				const background_queue = dispatch_get_global_queue(qos_class_t.QOS_CLASS_DEFAULT, 0);
 				dispatch_async(background_queue, () => {
 					const data = getImageData(this.ios, format, quality);
@@ -410,7 +410,7 @@ export class ImageSource implements ImageSourceDefinition {
 
 		const data = getImageData(this.ios, format, quality);
 		if (data) {
-			res = data.base64Encoding();
+			res = data.base64EncodedStringWithOptions(0 as NSDataBase64EncodingOptions);
 		}
 
 		return res;
@@ -426,12 +426,12 @@ export class ImageSource implements ImageSourceDefinition {
 				if (quality) {
 					quality = (quality - 0) / (100 - 0); // Normalize quality on a scale of 0 to 1
 				}
-				const main_queue = dispatch_get_current_queue();
+				const main_queue = NSOperationQueue.currentQueue?.underlyingQueue ?? NSOperationQueue.mainQueue.underlyingQueue;
 				const background_queue = dispatch_get_global_queue(qos_class_t.QOS_CLASS_DEFAULT, 0);
 				dispatch_async(background_queue, () => {
 					const data = getImageData(this.ios, format, quality);
 					if (data) {
-						result = data.base64Encoding();
+						result = data.base64EncodedStringWithOptions(0 as NSDataBase64EncodingOptions);
 					}
 					dispatch_async(main_queue, () => {
 						resolve(result);
@@ -463,7 +463,7 @@ export class ImageSource implements ImageSourceDefinition {
 			if (!this.ios) {
 				reject(null);
 			}
-			const main_queue = dispatch_get_current_queue();
+			const main_queue = NSOperationQueue.currentQueue?.underlyingQueue ?? NSOperationQueue.mainQueue.underlyingQueue;
 			const background_queue = dispatch_get_global_queue(qos_class_t.QOS_CLASS_DEFAULT, 0);
 			dispatch_async(background_queue, () => {
 				const size: CGSize = this.ios.size;
@@ -485,12 +485,9 @@ export class ImageSource implements ImageSourceDefinition {
 }
 
 function getFileName(path: string): string {
-	let fileName = typeof path === 'string' ? path.trim() : '';
-	if (fileName.indexOf('~/') === 0) {
-		fileName = fsPath.join(knownFolders.currentApp().path, fileName.replace('~/', ''));
-	}
+	const fileName = typeof path === 'string' ? path.trim() : '';
 
-	return fileName;
+	return resolveFilePath(fileName) ?? fileName;
 }
 
 function getImageData(instance: UIImage, format: 'png' | 'jpeg' | 'jpg', quality = 0.9): NSData {

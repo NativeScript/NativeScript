@@ -19,6 +19,7 @@ import { PlatformSuffixPlugin } from '../plugins/PlatformSuffixPlugin';
 import { applyFileReplacements } from '../helpers/fileReplacements';
 import { addCopyRule, applyCopyRules } from '../helpers/copyRules';
 import { WatchStatePlugin } from '../plugins/WatchStatePlugin';
+import { NativeScriptBuiltinModulesPlugin } from '../plugins/NativeScriptBuiltinModulesPlugin';
 import { CompatDefinePlugin } from '../plugins/CompatDefinePlugin';
 import { applyDotEnvPlugin } from '../helpers/dotEnv';
 import { env as _env, IWebpackEnv } from '../index';
@@ -137,6 +138,11 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	// resolved at runtime
 	config.externals(['package.json', '~/package.json']);
 
+	// `ns:` builtins are resolved by the runtime itself
+	config
+		.plugin('NativeScriptBuiltinModulesPlugin')
+		.use(NativeScriptBuiltinModulesPlugin);
+
 	// disable marking built-in node modules as external
 	// since they are not available at runtime and
 	// should be bundled (requires polyfills)
@@ -154,15 +160,12 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		},
 		alias: {
 			// Mock mdn-data modules that css-tree tries to load
-			'mdn-data/css/properties.json': require.resolve(
-				'../polyfills/mdn-data-properties',
-			),
-			'mdn-data/css/syntaxes.json': require.resolve(
-				'../polyfills/mdn-data-syntaxes',
-			),
-			'mdn-data/css/at-rules.json': require.resolve(
-				'../polyfills/mdn-data-at-rules',
-			),
+			'mdn-data/css/properties.json':
+				require.resolve('../polyfills/mdn-data-properties'),
+			'mdn-data/css/syntaxes.json':
+				require.resolve('../polyfills/mdn-data-syntaxes'),
+			'mdn-data/css/at-rules.json':
+				require.resolve('../polyfills/mdn-data-at-rules'),
 			// Ensure imports of the Node 'module' builtin resolve to our polyfill
 			module: require.resolve('../polyfills/module'),
 		},
@@ -206,7 +209,8 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	// when using hidden-source-map, output source maps to the `platforms/{platformName}-sourceMaps` folder
 	if (env.sourceMap === 'hidden-source-map') {
 		const sourceMapAbsolutePath = getProjectFilePath(
-			`./${env.buildPath ?? 'platforms'
+			`./${
+				env.buildPath ?? 'platforms'
 			}/${platform}-sourceMaps/[file].map[query]`,
 		);
 		const sourceMapRelativePath = relative(outputPath, sourceMapAbsolutePath);
@@ -456,8 +460,8 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	const tsConfigPath = getProjectTSConfigPath();
 	const configFile = tsConfigPath
 		? {
-			configFile: tsConfigPath,
-		}
+				configFile: tsConfigPath,
+			}
 		: undefined;
 
 	// set up ts support
@@ -549,7 +553,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 										return require.resolve(platformRequest, {
 											paths: [baseDir],
 										});
-									} catch { }
+									} catch {}
 
 									if (existsSync(extPath)) {
 										console.log(`resolving "${id}" to "${platformRequest}"`);
@@ -723,7 +727,9 @@ function shouldIncludeInspectorModules(): boolean {
 	const coreVersion = getDependencyVersion('@nativescript/core');
 
 	if (coreVersion && satisfies(coreVersion, '>=8.7.0')) {
-		return platform === 'ios' || platform === 'android' || platform === 'windows';
+		return (
+			platform === 'ios' || platform === 'android' || platform === 'windows'
+		);
 	}
 
 	return platform === 'ios' || platform === 'windows';

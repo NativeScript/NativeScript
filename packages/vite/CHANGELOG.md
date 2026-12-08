@@ -1,3 +1,76 @@
+## 8.4.0-next.2 (2026-12-08)
+
+### 🚀 Features
+
+- ⚠️  **vite:** Angular flavor moves to @nativescript/vite-angular ([3b51ad12a](https://github.com/NativeScript/NativeScript/commit/3b51ad12a))
+- ⚠️  **vite:** thin dev mode, the device as a standard Vite client ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+
+### 🩹 Fixes
+
+- **vite:** pre-bundle an external flavor's entry boundary module ([d4ab291f5](https://github.com/NativeScript/NativeScript/commit/d4ab291f5))
+- **webpack,vite:** downlevel nested native classes and keep them on their own line ([#11686](https://github.com/NativeScript/NativeScript/pull/11686))
+
+### ⚠️  Breaking Changes
+
+- **vite:** Angular flavor moves to @nativescript/vite-angular  ([3b51ad12a](https://github.com/NativeScript/NativeScript/commit/3b51ad12a))
+  @nativescript/vite/angular is removed. Angular apps add
+  @nativescript/vite-angular and import angularConfig from it. The optional
+  peers @analogjs/vite-plugin-angular and @angular/build are dropped from
+  @nativescript/vite.
+- **vite:** thin dev mode, the device as a standard Vite client  ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+  requires NativeScript CLI 9.2 and the 9.2 runtimes
+  (@nativescript/ios, @nativescript/android) with the unified ESM/CommonJS
+  loader; older runtimes and CLIs are not supported. The two-process dev mode
+  is removed. Release output is bundle.mjs plus flat <name>-<hash>.mjs chunks
+  at the app root, workers included, and CSS url() is no longer rewritten.
+  Solid apps need Solid 2.0+ and @solidjs/vite-plugin (vite-plugin-solid and
+  Solid 1 are not supported). React apps are detected by
+  @nativescript-community/react, not react-nativescript.
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+- Nathan Walker
+
+## 8.0.24 (2026-11-24)
+
+### 🩹 Fixes
+
+- **vite:** apply plugins from dependency nativescript.vite.mjs configs ([#11669](https://github.com/NativeScript/NativeScript/pull/11669))
+
+### ❤️ Thank You
+
+- Nathan Walker
+
+## 8.0.23 (2026-11-09)
+
+### 🩹 Fixes
+
+- **vite:** serve HMR app modules with source maps ([#11629](https://github.com/NativeScript/NativeScript/pull/11629))
+
+### ❤️ Thank You
+
+- Nathan Walker
+
+## 8.0.22 (2026-11-09)
+
+### 🚀 Features
+
+- **webpack,vite:** keep ns: builtin module imports for the runtime  [skip ci] ([#11626](https://github.com/NativeScript/NativeScript/pull/11626))
+
+### 🩹 Fixes
+
+- **vite:** bundle the closures of dynamic imports in the HMR deps bundle  [skip ci] ([#11584](https://github.com/NativeScript/NativeScript/pull/11584))
+- **vite:** resolve Solid runtime dev builds from package exports  [skip ci] ([#11628](https://github.com/NativeScript/NativeScript/pull/11628))
+- **vite:** classify minified ESM deps chunks as ESM  [skip ci] ([#11622](https://github.com/NativeScript/NativeScript/pull/11622), [#11621](https://github.com/NativeScript/NativeScript/issues/11621))
+
+### ❤️ Thank You
+
+- Alec Larson @aleclarson
+- Eduardo Speroni @edusperoni
+- Nathan Walker
+- Osei Fortune @triniwiz
+
 ## 8.0.21 (2026-10-22)
 
 ### 🩹 Fixes
