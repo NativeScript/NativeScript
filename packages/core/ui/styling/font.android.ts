@@ -1,4 +1,4 @@
-import { Font as FontBase, parseFontFamily, genericFontFamilies, FontWeight, FontVariationSettings, FONTS_BASE_PATH } from './font-common';
+import { Font as FontBase, parseFontFamily, genericFontFamilies, FontWeight, FontVariationSettings, FONTS_BASE_PATH, getNumericFontWeight } from './font-common';
 import { FontStyleType, FontWeightType, FontVariationSettingsType } from './font-interfaces';
 import { getNativeApp } from '../../application/helpers-common';
 import { Trace } from '../../trace';
@@ -235,28 +235,4 @@ function getFontWeightSuffix(fontWeight: FontWeightType): string {
 		default:
 			throw new Error(`Invalid font weight: "${fontWeight}"`);
 	}
-}
-
-function getNumericFontWeight(fontWeight: FontWeightType): number {
-	let value: number;
-
-	if (typeof fontWeight === 'number') {
-		value = fontWeight;
-	} else {
-		switch (fontWeight) {
-			case FontWeight.NORMAL:
-			case undefined:
-			case null:
-				value = 400;
-				break;
-			case FontWeight.BOLD:
-				value = 700;
-				break;
-			default:
-				value = parseInt(fontWeight);
-				break;
-		}
-	}
-
-	return value;
 }

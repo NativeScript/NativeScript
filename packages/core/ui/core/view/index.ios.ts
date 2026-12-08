@@ -1,6 +1,7 @@
 import type { Point, Position } from './view-interfaces';
 import { ViewCommon, isEnabledProperty, originXProperty, originYProperty, isUserInteractionEnabledProperty, testIDProperty, iosGlassEffectProperty, GlassEffectType, GlassEffectVariant, GlassEffectConfig, statusBarStyleProperty } from './view-common';
 import { isAccessibilityServiceEnabled } from '../../../application';
+import { setupAccessibleView, teardownAccessibleView } from '../../../application/helpers';
 import { updateA11yPropertiesCallback } from '../../../application/helpers-common';
 import { ShowModalOptions, hiddenProperty } from '../view-base';
 import { Trace } from '../../../trace';
@@ -83,7 +84,18 @@ export class View extends ViewCommon {
 		return (this._privateFlags & PFLAG_FORCE_LAYOUT) === PFLAG_FORCE_LAYOUT;
 	}
 
+	public onLoaded() {
+		super.onLoaded();
+		setupAccessibleView(this);
+	}
+
+	public onUnloaded() {
+		teardownAccessibleView(this);
+		super.onUnloaded();
+	}
+
 	disposeNativeView() {
+		teardownAccessibleView(this);
 		super.disposeNativeView();
 
 		this._cachedFrame = null;
@@ -105,8 +117,10 @@ export class View extends ViewCommon {
 			nativeView.setNeedsLayout();
 		}
 
-		if (this.viewController && this.viewController.view !== nativeView) {
-			this.viewController.view.setNeedsLayout();
+		// Layout invalidation must not load controllers before UIApplicationMain.
+		const controllerView = this.viewController?.viewIfLoaded;
+		if (controllerView && controllerView !== nativeView) {
+			controllerView.setNeedsLayout();
 		}
 
 		if (!requestedThisTurn) {

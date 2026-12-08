@@ -358,6 +358,11 @@ export abstract class View extends ViewCommon {
 	_androidContentDescriptionUpdated?: boolean;
 
 	/**
+	 * Internal use only. Determine if the view has a default contentDescription.
+	 */
+	_hasDefaultAccessibilityContentDescription?: boolean;
+
+	/**
 	 *
 	 * @nsProperty
 	 */

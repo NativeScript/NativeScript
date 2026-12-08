@@ -19,7 +19,7 @@ export function getNativeSelectedIndex(tabView: TabView): number {
 	return viewPager ? viewPager.getCurrentItem() : -1;
 }
 
-export function getNativeProminentTabIdentifier(tabView: TabView): string | null | undefined {
+export function getNativeProminentTabIndex(tabView: TabView): number | null | undefined {
 	return undefined;
 }
 

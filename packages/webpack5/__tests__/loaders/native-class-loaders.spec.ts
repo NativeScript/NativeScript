@@ -23,6 +23,9 @@ function createDownlevelContext(
 			if (err) throw err;
 			onDone(source || '', warnings);
 		},
+		async() {
+			return this.callback.bind(this);
+		},
 	} as any;
 }
 
@@ -68,5 +71,56 @@ export class FooImpl extends NSObject {
 			}),
 			INPUT_TS,
 		);
+	});
+
+	it('keeps a statement without semicolon apart from the downleveled class', async () => {
+		const input = `const a = 1
+/*__NativeClass__*/
+class Foo extends NSObject {}
+`;
+		const output = await new Promise<string>((resolve) =>
+			downlevelLoader.call(createDownlevelContext(resolve), input),
+		);
+		const { diagnostics } = ts.transpileModule(output, {
+			fileName: '/check.js',
+			reportDiagnostics: true,
+		});
+		const errors = diagnostics.map((d) =>
+			ts.flattenDiagnosticMessageText(d.messageText, '\n'),
+		);
+		expect(errors).toEqual([]);
+		expect(output).toMatch(/const a = 1\s*\n\s*var /);
+	});
+
+	it('downlevels a native class nested inside another native class', async () => {
+		const input = `/*__NativeClass__*/
+class Outer extends NSObject {
+	make() {
+		/*__NativeClass__*/
+		class Inner extends NSObject {
+			get value() {
+				return 1;
+			}
+		}
+		return Inner;
+	}
+}
+`;
+		const output = await new Promise<string>((resolve) =>
+			downlevelLoader.call(createDownlevelContext(resolve), input),
+		);
+		const { diagnostics } = ts.transpileModule(output, {
+			fileName: '/check.js',
+			reportDiagnostics: true,
+		});
+		const errors = diagnostics.map((d) =>
+			ts.flattenDiagnosticMessageText(d.messageText, '\n'),
+		);
+		expect(errors).toEqual([]);
+		expect(output).toMatch(/var Outer = /);
+		expect(output).toMatch(/var Inner = /);
+		expect(output).not.toMatch(/^\s*class /m);
+		expect(output).not.toContain('/*__NativeClass__*/');
+		expect(output).toMatch(/"value"[\s\S]*?enumerable: true/);
 	});
 });

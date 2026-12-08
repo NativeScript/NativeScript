@@ -12,8 +12,8 @@
  * file is evaluated twice.
  *
  * NativeScript ships several `enforce: 'pre'` resolver plugins
- * (`NativeScriptPlugin`, `nativescriptPackageResolver`,
- * `packagePlatformResolverPlugin`, the tsconfig-paths resolver). They all build
+ * (`NativeScriptPlugin`, `packagePlatformResolverPlugin`, the tsconfig-paths
+ * resolver). They all build
  * ids with Node's `path.resolve`/`path.join`, which on Windows emit
  * backslashes and inherit the drive-letter case of `process.cwd()`. Meanwhile
  * Vite's alias replacement (`NS_CORE_ROOT`) and Vite's own resolver emit
@@ -55,6 +55,19 @@ export function normalizeModuleId(id: string): string {
 		}
 	}
 	return normalized;
+}
+
+/**
+ * A module id for the dependency optimizer's Rolldown build. There Vite passes
+ * entries, and its own resolver returns ids, as native Windows paths
+ * (backslashes), so an id in the forward-slash form `normalizeModuleId` gives
+ * would make a second copy of a file the optimizer also reaches as an entry.
+ * Drive paths get backslashes and an uppercase drive letter; anything else is
+ * returned as `normalizeModuleId` returns it.
+ */
+export function normalizeOptimizerModuleId(id: string): string {
+	const normalized = normalizeModuleId(id);
+	return /^[A-Z]:\//.test(normalized) ? normalized.replace(/\//g, '\\') : normalized;
 }
 
 /**

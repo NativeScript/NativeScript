@@ -2,7 +2,7 @@ import { EventData, Observable } from '../data/observable';
 import { Screen } from '../platform/screen';
 import { getApplicationProperties, toggleApplicationEventListeners } from '../application/helpers-common';
 import type { ApplicationEventData } from '../application/application-interfaces';
-import { matchQuery, MediaQueryType } from '../css-mediaquery';
+import { isEvaluableMediaQuery, matchQuery, MediaQueryType } from '../css-mediaquery';
 import { Trace } from '../trace';
 
 const mediaQueryLists: MediaQueryListImpl[] = [];
@@ -10,7 +10,27 @@ const mediaQueryLists: MediaQueryListImpl[] = [];
 // In browser, developers cannot create MediaQueryList instances without calling matchMedia
 let isMediaInitializationEnabled: boolean = false;
 
+// Query results only change with orientation, appearance or screen metrics.
+const matchResultCache = new Map<string, boolean>();
+let isCacheInvalidationRegistered = false;
+
+function clearMatchResultCache() {
+	matchResultCache.clear();
+}
+
+function registerCacheInvalidation() {
+	if (isCacheInvalidationRegistered) {
+		return;
+	}
+
+	isCacheInvalidationRegistered = true;
+	toggleApplicationEventListeners(true, clearMatchResultCache);
+}
+
 function onDeviceChange(args: ApplicationEventData) {
+	// Listener order is not guaranteed, so never re-evaluate against stale results
+	clearMatchResultCache();
+
 	for (const mql of mediaQueryLists) {
 		const matches = checkIfMediaQueryMatches(mql.media);
 		if (mql.matches !== matches) {
@@ -37,32 +57,58 @@ export interface MediaQueryContext {
 }
 
 function checkIfMediaQueryMatches(mediaQueryString: string, context?: MediaQueryContext): boolean {
+	// The cache only holds main-screen results; a window context is measured every time
+	if (!context) {
+		const cachedResult = matchResultCache.get(mediaQueryString);
+		if (cachedResult !== undefined) {
+			return cachedResult;
+		}
+	}
+
 	let matches: boolean;
 
-	try {
-		let width: number, height: number, orientation: string, systemAppearance: string;
-		if (context) {
-			({ width, height, orientation, systemAppearance } = context);
-		} else {
-			const appProperties = getApplicationProperties();
-			width = Screen.mainScreen.widthPixels;
-			height = Screen.mainScreen.heightPixels;
-			orientation = appProperties.orientation;
-			systemAppearance = appProperties.systemAppearance;
-		}
+	if (isEvaluableMediaQuery(mediaQueryString)) {
+		registerCacheInvalidation();
 
-		matches = matchQuery(mediaQueryString, {
-			type: MediaQueryType.screen,
-			width,
-			height,
-			'device-width': width,
-			'device-height': height,
-			orientation,
-			'prefers-color-scheme': systemAppearance,
-		});
-	} catch (err) {
+		// Native reads are deferred until a feature in the query asks for them
+		let screenPixels: { width: number; height: number };
+		let appProperties: { orientation: string; systemAppearance: string };
+		const getScreenPixels = () => (screenPixels ??= context ? { width: context.width, height: context.height } : { width: Screen.mainScreen.widthPixels, height: Screen.mainScreen.heightPixels });
+		const getAppProperties = () => (appProperties ??= context ?? getApplicationProperties());
+
+		try {
+			matches = matchQuery(mediaQueryString, {
+				type: MediaQueryType.screen,
+				get width() {
+					return getScreenPixels().width;
+				},
+				get height() {
+					return getScreenPixels().height;
+				},
+				get 'device-width'() {
+					return getScreenPixels().width;
+				},
+				get 'device-height'() {
+					return getScreenPixels().height;
+				},
+				get orientation() {
+					return getAppProperties().orientation;
+				},
+				get 'prefers-color-scheme'() {
+					return getAppProperties().systemAppearance;
+				},
+			});
+		} catch (err) {
+			matches = false;
+			Trace.write(err, Trace.categories.MediaQuery, Trace.messageType.error);
+		}
+	} else {
 		matches = false;
-		Trace.write(err, Trace.categories.MediaQuery, Trace.messageType.error);
+		Trace.write(`Media query '${mediaQueryString}' cannot be evaluated and will never match`, Trace.categories.MediaQuery, Trace.messageType.warn);
+	}
+
+	if (!context) {
+		matchResultCache.set(mediaQueryString, matches);
 	}
 
 	return matches;

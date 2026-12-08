@@ -8,6 +8,11 @@ declare class ATTrackingManager extends NSObject {
 
 	static new(): ATTrackingManager; // inherited from NSObject
 
+	/**
+	 * @since 27.2
+	 */
+	static requestTrackingAuthorizationPreferringExpandedInterfaceAdditionalInformationActionCompletionHandler(preferExpandedInterface: boolean, additionalInformationAction: () => void | null, completion: (p1: ATTrackingManagerAuthorizationStatus) => void): void;
+
 	static requestTrackingAuthorizationWithCompletionHandler(completion: (p1: ATTrackingManagerAuthorizationStatus) => void): void;
 
 	static readonly trackingAuthorizationStatus: ATTrackingManagerAuthorizationStatus;
