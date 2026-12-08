@@ -19,5 +19,5 @@ export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; v
 	// The app CSS hot-update hook ahead of `nsRerunPlugin`'s: both are `post`,
 	// and the update gate must record the stylesheet's modules, not the ones a
 	// framework hook swapped in.
-	return [nsViteClientPlugin(), nsHmrClientVitePlugin(opts), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins(), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
+	return [nsViteClientPlugin(), nsHmrClientVitePlugin(opts), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins({ platform: opts.platform }), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
 }

@@ -227,7 +227,7 @@ describe('served typescript app entry', () => {
 				],
 			},
 			// Plugin order as in a real config: base's HMR plugins, then the flavor's.
-			plugins: [capture, ...nsAppCssModulePlugins(), nsRerunPlugin({ flavor: 'typescript' }), nsEntryBoundaryPlugin({ flavor: 'typescript' })!, ...pluginsOf(config)],
+			plugins: [capture, ...nsAppCssModulePlugins({ platform: 'ios' }), nsRerunPlugin({ flavor: 'typescript' }), nsEntryBoundaryPlugin({ flavor: 'typescript' })!, ...pluginsOf(config)],
 		});
 	});
 

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Platform } from '../../helpers/platform-types.js';
 import { registerFrameworkFlavor } from '../framework-flavors.js';
 import { NS_UPDATE_RERUN_EVENT } from '../shared/protocol.js';
 import { nsAppCssModulePlugins } from './app-css-module.js';
@@ -42,8 +43,9 @@ describe('nsAppCssModulePlugins', () => {
 	let server: ViteDevServer;
 	let sent: any[];
 	let httpServer: http.Server | undefined;
+	let resolvedFor: (Platform | undefined)[];
 
-	async function start(options: { stylesheet?: boolean; entryBoundary?: boolean; plugins?: Plugin[]; postcssPlugins?: unknown[]; files?: Record<string, string> } = {}) {
+	async function start(options: { stylesheet?: false | { name: string; content: string }; platform?: Platform; entryBoundary?: boolean; plugins?: Plugin[]; postcssPlugins?: unknown[]; files?: Record<string, string> } = {}) {
 		const files: Record<string, string> = {
 			'package.json': JSON.stringify({ main: 'main.js' }),
 			'fw.js': 'export function dispose() {}\nexport function settled() {}\n',
@@ -55,7 +57,8 @@ describe('nsAppCssModulePlugins', () => {
 			'other.html': '<Label class="other"></Label>\n',
 			...options.files,
 		};
-		if (options.stylesheet !== false) files['app.css'] = "@import './_partial.css';\n.app { color: red; }\n";
+		const sheet = options.stylesheet === false ? undefined : (options.stylesheet ?? { name: 'app.css', content: "@import './_partial.css';\n.app { color: red; }\n" });
+		if (sheet) files[sheet.name] = sheet.content;
 		root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-app-css-module-')));
 		for (const [name, content] of Object.entries(files)) {
 			fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -73,7 +76,8 @@ describe('nsAppCssModulePlugins', () => {
 				};
 			},
 		};
-		const stylesheet = path.join(root, 'app.css');
+		const stylesheet = path.join(root, sheet?.name ?? 'app.css');
+		resolvedFor = [];
 		server = await createServer({
 			root,
 			configFile: false,
@@ -83,11 +87,23 @@ describe('nsAppCssModulePlugins', () => {
 			css: { postcss: { plugins: (options.postcssPlugins ?? []) as any[] } },
 			server: { middlewareMode: true, ws: false, watch: null },
 			// The order getHMRPlugins registers them in.
-			plugins: [capture, ...(options.plugins ?? []), ...nsAppCssModulePlugins({ resolveStylesheet: () => (fs.existsSync(stylesheet) ? stylesheet : null) }), nsRerunPlugin(), ...(options.entryBoundary ? [nsEntryBoundaryPlugin({ flavor: 'app-css-module-spec' })!] : [])],
+			plugins: [
+				capture,
+				...(options.plugins ?? []),
+				...nsAppCssModulePlugins({
+					platform: options.platform ?? 'ios',
+					resolveStylesheet: (platform) => {
+						resolvedFor.push(platform);
+						return fs.existsSync(stylesheet) ? stylesheet : null;
+					},
+				}),
+				nsRerunPlugin(),
+				...(options.entryBoundary ? [nsEntryBoundaryPlugin({ flavor: 'app-css-module-spec' })!] : []),
+			],
 		});
 		await server.environments.client.transformRequest('/main.js');
 		await server.environments.client.transformRequest('/page.js');
-		if (options.stylesheet !== false) await server.environments.client.transformRequest('/app.css');
+		if (sheet) await server.environments.client.transformRequest(`/${sheet.name}`);
 	}
 
 	async function edit(name: string, content?: string) {
@@ -117,6 +133,20 @@ describe('nsAppCssModulePlugins', () => {
 		await start();
 		expect((await server.environments.client.transformRequest('/page.js'))!.code).not.toContain('app.css');
 		expect((await server.environments.ssr.transformRequest('/main.js'))!.code).not.toContain('app.css');
+	});
+
+	it('resolves the stylesheet for the build platform', async () => {
+		await start({ platform: 'android' });
+		expect(resolvedFor).toEqual(['android']);
+	});
+
+	it('compiles an SCSS stylesheet and updates it in place when it is edited', async () => {
+		await start({ entryBoundary: true, stylesheet: { name: 'app.ios.scss', content: '$accent: red;\n.app { color: $accent; }\n' } });
+		expect((await server.environments.client.transformRequest('/main.js'))!.code).toContain('import "/app.ios.scss";import { page }');
+		expect((await server.environments.client.transformRequest('/app.ios.scss'))!.code).toContain('const __vite__css = ".app {\\n  color: red;\\n}"');
+		const { meta, update } = await edit('app.ios.scss');
+		expect(update.updates).toEqual([expect.objectContaining({ type: 'js-update', path: '/app.ios.scss', acceptedPath: '/app.ios.scss' })]);
+		expect(meta.rerun).toEqual(['/app.ios.scss']);
 	});
 
 	it('does nothing without a global stylesheet', async () => {
