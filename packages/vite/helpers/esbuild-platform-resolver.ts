@@ -2,6 +2,10 @@ import { existsSync } from 'fs';
 import path from 'path';
 import { normalizeModuleId } from './normalize-id.js';
 
+// Stylesheets a pre-bundled package imports stay out of the bundle, as Vite's
+// own pre-bundling leaves them: rolldown would parse them as JavaScript.
+const STYLESHEET_RE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/;
+
 /**
  * Rolldown-compatible resolver plugin for NativeScript platform-specific file
  * resolution during dependency optimization.
@@ -73,6 +77,9 @@ export function optimizeDepsPlatformResolver(opts?: { platform: string; verbose?
 			const resolved = resolveWithPlatform(abs);
 			if (!resolved) {
 				return null;
+			}
+			if (STYLESHEET_RE.test(resolved)) {
+				return { id: normalizeModuleId(resolved), external: true };
 			}
 			if (opts?.verbose) {
 				// Note: very verbose, even for verbose mode, but can uncomment this if needed for debugging resolution issues
