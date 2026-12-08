@@ -20,11 +20,6 @@
 			"import": "./index.js",
 			"default": "./index.js"
 		},
-		"./angular": {
-			"types": "./configuration/angular.d.ts",
-			"import": "./configuration/angular.js",
-			"default": "./configuration/angular.js"
-		},
 		"./react": {
 			"types": "./configuration/react.d.ts",
 			"import": "./configuration/react.js",
@@ -101,8 +96,6 @@
 		"vite-plugin-static-copy": "^4.0.1"
 	},
 	"peerDependencies": {
-		"@analogjs/vite-plugin-angular": "^3.0.1",
-		"@angular/build": "^21.0.0 || ^22.0.0",
 		"@solidjs/vite-plugin": "^3.0.1",
 		"@vitejs/plugin-vue": "^6.0.5",
 		"@vitejs/plugin-vue-jsx": "^5.1.5",
@@ -112,12 +105,6 @@
 		"vue-tsc": "^3.2.0"
 	},
 	"peerDependenciesMeta": {
-		"@analogjs/vite-plugin-angular": {
-			"optional": true
-		},
-		"@angular/build": {
-			"optional": true
-		},
 		"@solidjs/vite-plugin": {
 			"optional": true
 		},
@@ -141,8 +128,6 @@
 		}
 	},
 	"devDependencies": {
-		"@analogjs/vite-plugin-angular": "^3.0.1",
-		"@angular/build": "^22.0.0",
 		"@solidjs/vite-plugin": "^3.0.1",
 		"@types/css": "^0.0.38",
 		"@types/node": "^24.9.1",

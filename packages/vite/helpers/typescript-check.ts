@@ -12,7 +12,7 @@ import { loadTypeScript, type TypeScript } from './typescript.js';
 const require = createRequire(import.meta.url);
 
 export type PlatformType = Platform;
-export type TypeCheckFlavor = 'typescript' | 'react' | 'solid' | 'vue' | 'angular' | 'javascript';
+export type TypeCheckFlavor = 'typescript' | 'react' | 'solid' | 'vue' | 'javascript';
 
 export type TypeCheckMode = 'off' | 'warn' | 'error';
 
@@ -552,7 +552,6 @@ export function getTypeCheckPlugins(flavor: TypeCheckFlavor, setting?: TypeCheck
 			return [typescriptCheckPlugin(options)];
 		case 'vue':
 			return [vueTypeCheckPlugin(options)];
-		case 'angular':
 		case 'javascript':
 		default:
 			return [];

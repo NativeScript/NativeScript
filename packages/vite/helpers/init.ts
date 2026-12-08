@@ -2,7 +2,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'node:module';
-import { determineProjectFlavor, findDeclaredViteFlavor } from './flavor.js';
+import { determineProjectFlavor, EXTERNAL_FLAVOR_PACKAGES, findDeclaredViteFlavor, type DeclaredViteFlavor } from './flavor.js';
 import { getProjectFilePath, getProjectRootPath } from './project.js';
 
 interface PackageJson {
@@ -20,16 +20,12 @@ const RUNTIME_DEPS = {
 
 interface BuildDependency {
 	name: string;
-	/** App dependencies whose range the package versions with, ahead of this package's peer range. */
+	/** App dependencies whose range the package versions with, ahead of the peer range. */
 	versionFrom?: readonly string[];
 }
 
-/**
- * Packages a flavor's Vite config loads. `@angular/build` must be top-level for
- * Analog to resolve it; npm only nests it under `@angular-devkit/build-angular`.
- */
+/** Packages a built-in flavor's Vite config loads. */
 const FLAVOR_BUILD_DEPS: Record<string, readonly BuildDependency[]> = {
-	angular: [{ name: '@analogjs/vite-plugin-angular' }, { name: '@angular/build', versionFrom: ['@angular-devkit/build-angular', '@angular/core'] }],
 	vue: [{ name: '@vitejs/plugin-vue' }, { name: '@vitejs/plugin-vue-jsx' }, { name: 'vue-tsc' }],
 	solid: [{ name: '@solidjs/vite-plugin' }],
 };
@@ -53,12 +49,16 @@ function ensureDependencies(pkg: PackageJson) {
 	}
 }
 
-/** Adds the flavor's build plugins to devDependencies; returns the names it added. */
-export function ensureFlavorBuildDependencies(pkg: PackageJson, flavor: string): string[] {
-	const peers: Record<string, string> = createRequire(import.meta.url)('../package.json').peerDependencies ?? {};
+/**
+ * Adds the flavor's build plugins to devDependencies; returns the names it
+ * added. A flavor a dependency declares brings its own list and peer ranges.
+ */
+export function ensureFlavorBuildDependencies(pkg: PackageJson, flavor: string, declaredFlavor?: DeclaredViteFlavor | null): string[] {
+	const external = declaredFlavor?.flavor === flavor ? declaredFlavor : undefined;
+	const peers: Record<string, string> = external ? (external.peerDependencies ?? {}) : (createRequire(import.meta.url)('../package.json').peerDependencies ?? {});
 	const added: string[] = [];
 	const declared = (name: string): string | undefined => pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
-	for (const { name, versionFrom = [] } of FLAVOR_BUILD_DEPS[flavor] ?? []) {
+	for (const { name, versionFrom = [] } of external ? (external.buildDependencies ?? []) : (FLAVOR_BUILD_DEPS[flavor] ?? [])) {
 		if (declared(name)) continue;
 		const version = versionFrom.map(declared).find(Boolean) ?? peers[name];
 		if (!version) continue;
@@ -94,11 +94,6 @@ function resolveFlavor(): string {
 
 function getFlavorImportAndConfig(flavor: string): { importLine: string; configExpr: string } {
 	switch (flavor) {
-		case 'angular':
-			return {
-				importLine: "import { angularConfig } from '@nativescript/vite/angular';",
-				configExpr: 'angularConfig({ mode })',
-			};
 		case 'react':
 			return {
 				importLine: "import { reactConfig } from '@nativescript/vite/react';",
@@ -184,9 +179,16 @@ function ensureViteBundler() {
 
 export async function runInit() {
 	const flavor = resolveFlavor();
+	const declaredFlavor = findDeclaredViteFlavor();
+	const flavorPackage = EXTERNAL_FLAVOR_PACKAGES[flavor];
+	if (flavorPackage && declaredFlavor?.flavor !== flavor) {
+		console.error(`[@nativescript/vite] This is a ${flavor} app: install ${flavorPackage} (npm i -D ${flavorPackage}), then run init again.`);
+		process.exitCode = 1;
+		return;
+	}
 	const pkg = readPackageJson();
 	ensureDependencies(pkg);
-	const addedBuildDeps = ensureFlavorBuildDependencies(pkg, flavor);
+	const addedBuildDeps = ensureFlavorBuildDependencies(pkg, flavor, declaredFlavor);
 	writePackageJson(pkg);
 	ensureGitignore();
 	ensureViteConfig(flavor);

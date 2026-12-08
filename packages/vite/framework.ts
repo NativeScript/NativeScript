@@ -5,9 +5,17 @@
  * device loader configuration.
  */
 export { registerFrameworkFlavor, getFrameworkFlavor, isBuiltInFlavor } from './hmr/framework-flavors.js';
-export type { FrameworkFlavorDefinition } from './hmr/framework-flavors.js';
+export type { FrameworkFlavorDefinition, FrameworkBootContext } from './hmr/framework-flavors.js';
 export type { FrameworkServerStrategy, FrameworkEntryBoundary } from './hmr/server/framework-strategy.js';
 
 export { baseConfig } from './configuration/base.js';
 export { getTypeCheckPlugins } from './helpers/typescript-check.js';
 export type { TypeCheckControlOptions, TypeCheckSetting, TypeCheckFlavor } from './helpers/typescript-check.js';
+
+// Project layout as the NativeScript build sees it, so a flavor's plugins agree with it.
+export { getCliFlags } from './helpers/cli-flags.js';
+export { resolveVerboseFlag } from './helpers/logging.js';
+export { getMonorepoWorkspaceRoot, getPackageJson } from './helpers/project.js';
+export { getProjectAppPath, getProjectAppRelativePath } from './helpers/utils.js';
+export { resolveProjectMainEntryPath } from './hmr/server/vite-plugin.js';
+export { viteUrlForFile } from './hmr/server/vite-url.js';

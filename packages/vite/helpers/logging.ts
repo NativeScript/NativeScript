@@ -1,5 +1,6 @@
 import { createLogger, type Logger } from 'vite';
 import { getCliFlags } from './cli-flags.js';
+import { getFrameworkFlavors } from '../hmr/framework-flavors.js';
 
 const ENV_VERBOSE_KEYS = ['NS_VITE_VERBOSE', 'NS_ENV_VERBOSE', 'NS_VERBOSE', 'VERBOSE', 'VITE_DEBUG_LOGS', 'DEBUG'];
 
@@ -81,7 +82,7 @@ export function resolveVerboseFlag(options: ResolveOptions = {}): boolean {
 //    consumer's node_modules doesn't have)
 //  - Sidecar `.js.map` files listed in a `//# sourceMappingURL=` comment that
 //    were not published alongside the `.js` file
-//  - Analog Angular optimizer/router plugins that never emit sourcemaps
+//  - whatever a registered framework flavor's `suppressLog` claims
 // Extend this list cautiously; prefer documenting each suppression reason.
 //
 // All matching uses `.includes()` (never `.startsWith()`) because Vite wraps
@@ -132,36 +133,5 @@ export function shouldSuppressViteWarning(msg: string): boolean {
 	if (msg.includes('Failed to load source map for')) {
 		return true;
 	}
-	// Analog Angular optimizer/router plugins do not emit sourcemaps; Vite floods logs with warnings.
-	if (msg.includes('Sourcemap is likely to be incorrect') && (msg.includes('analogjs-router-optimization') || msg.includes('@analogjs/vite-plugin-angular-optimizer'))) {
-		return true;
-	}
-	// "contains Angular decorators but is not in the TypeScript program."
-	//
-	// Emitted by `@analogjs/vite-plugin-angular` for any `.ts` file that
-	// has an Angular decorator (`@Injectable`, `@Component`, etc.) but
-	// isn't reachable from Angular's tsconfig program — typically because
-	// the file is dynamically imported, lives outside `tsconfig.app.json`'s
-	// `include` glob, or is loaded via a non-Angular code path
-	// (e.g. `import('./service.ts')` inside a Vite-only utility).
-	//
-	// In practice these files compile fine via our `tsFallbackTransformPlugin`
-	// (which type-strips them through Vite's oxc transformer at request
-	// time, see `configuration/angular/ts-fallback-transform.ts`'s ANGULAR_DECORATOR_RE skip-guard for
-	// the matching policy). Decorator metadata isn't generated for them
-	// because they're not in the Angular program — but that's exactly the
-	// expected outcome for files that don't need DI or template binding.
-	//
-	// The warning appears once per offending file at every cold boot of
-	// the dev server (50+ lines for a real app), drowning out signal
-	// without ever pointing at an actionable problem. Suppressing it
-	// matches the working contract `tsFallbackTransformPlugin`
-	// established. If a user actually does intend a file to be in the
-	// Angular program, they'll notice via Angular's own runtime errors
-	// (missing providers, unresolved templates) — which we never
-	// suppress.
-	if (msg.includes('@analogjs/vite-plugin-angular') && msg.includes('contains Angular decorators but is not in the TypeScript program')) {
-		return true;
-	}
-	return false;
+	return getFrameworkFlavors().some((definition) => definition.suppressLog?.(msg) === true);
 }
