@@ -10,7 +10,7 @@ import { findPackageInNodeModules } from './module-resolution.js';
 import { getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE } from './optimize-deps.js';
 import type { Platform } from './platform-types.js';
 import { getLinkedDependencyNames, getPackageJson, getProjectFilePath } from './project.js';
-import { isPreBundledPlatformMain, resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
 import { getProjectAppPath } from './utils.js';
 
 const GLOB_SPECIAL = /[*?[\]{}()!]/g;
@@ -57,16 +57,14 @@ function readPackageJson(dir: string): Record<string, any> | undefined {
 /**
  * The packages among `names` whose root import the `enforce: 'pre'` package
  * resolver (`package-platform-aliases`) rewrites to a platform file. That resolution bypasses Vite's, so served
- * code never reaches a pre-bundle of them. A CommonJS platform file is left to
- * Vite's resolver and pre-bundled instead ({@link isPreBundledPlatformMain}).
+ * code never reaches a pre-bundle of them.
  */
 export function getPlatformMainPackageNames(names: Iterable<string>, projectRoot: string, platform: Platform): string[] {
 	const out: string[] = [];
 	for (const name of names) {
 		const dir = findPackageInNodeModules(name, projectRoot);
 		const pkg = dir && readPackageJson(dir);
-		const platformMain = pkg && resolveMainFieldPlatformVariant(dir, pkg.main, platform);
-		if (platformMain && !isPreBundledPlatformMain(pkg.main, platformMain)) out.push(name);
+		if (pkg && resolveMainFieldPlatformVariant(dir, pkg.main, platform)) out.push(name);
 	}
 	return out;
 }
@@ -161,8 +159,8 @@ export interface DevOptimizeDepsOptions {
  *   `preserveSymlinks` a linked package's files sit under `node_modules`, so
  *   Vite would pre-bundle it, or inline it into another pre-bundle, instead
  *   of serving its watched source.
- * - `include`: the bare imports of the dev boot module (a virtual module the
- *   scanner never reads), the import map's package keys (the app's
+ * - `include`: the bare imports of the dev boot module and the dev client
+ *   (virtual modules the scanner never reads), the import map's package keys (the app's
  *   `dependencies` with a JavaScript entry and the flavor's specifiers:
  *   compilers add imports of them that no source file has, such as
  *   Angular's template dependencies); never an excluded one.
@@ -206,7 +204,7 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 	const boundaryModule = strategy?.entryBoundary?.module;
 	const boundaryInstalled = !!boundaryModule && isBareSpecifier(boundaryModule) && !!(opts.packageDirs?.[packageNameOf(boundaryModule)] ?? findPackageInNodeModules(packageNameOf(boundaryModule), projectRoot));
 	const unscannedImports = ['@nativescript/core/xhr', '@nativescript/core/file-system', ...(boundaryInstalled ? [boundaryModule] : [])];
-	const include = [...new Set([...bootBare, ...unscannedImports, ...mapPackages])].filter((spec) => !isExcludedSpecifier(spec, exclude));
+	const include = [...new Set([...bootBare, ...clientImports.filter(isBareSpecifier), ...unscannedImports, ...mapPackages])].filter((spec) => !isExcludedSpecifier(spec, exclude));
 
 	const mainEntry = getProjectFilePath(pkg.main);
 	const files = [mainEntry, ...bootImports.filter((spec) => spec.startsWith('/')).map((spec) => path.join(projectRoot, spec))];

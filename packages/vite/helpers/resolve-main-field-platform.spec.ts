@@ -25,26 +25,13 @@ describe('resolveMainFieldPlatformVariant', () => {
 		rmSync(pkg, { recursive: true, force: true });
 	});
 
-	it('extensionless main: prefers <main>.<platform>.js over <main>.js', () => {
+	it("extensionless main: returns null, for Vite's resolver to try resolve.extensions", () => {
 		const dir = path.join(pkg, 'p1');
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(path.join(dir, 'index.js'), '// generic');
 		writeFileSync(path.join(dir, 'index.ios.js'), '// ios');
-		expect(norm(resolveMainFieldPlatformVariant(dir, 'index', 'ios') || '')).toBe(norm(path.join(dir, 'index.ios.js')));
-		expect(norm(resolveMainFieldPlatformVariant(dir, 'index', 'android') || '')).toBe(norm(path.join(dir, 'index.js')));
-	});
-
-	it('extensionless main: falls back to <main>.js when no platform variant exists', () => {
-		const dir = path.join(pkg, 'p2');
-		mkdirSync(dir, { recursive: true });
-		writeFileSync(path.join(dir, 'main.js'), '// generic');
-		expect(norm(resolveMainFieldPlatformVariant(dir, 'main', 'ios') || '')).toBe(norm(path.join(dir, 'main.js')));
-	});
-
-	it('extensionless main: returns null when nothing exists', () => {
-		const dir = path.join(pkg, 'p3');
-		mkdirSync(dir, { recursive: true });
-		expect(resolveMainFieldPlatformVariant(dir, 'missing', 'ios')).toBeNull();
+		expect(resolveMainFieldPlatformVariant(dir, 'index', 'ios')).toBeNull();
+		expect(resolveMainFieldPlatformVariant(dir, './index', 'ios')).toBeNull();
 	});
 
 	it('main with extension that is missing: resolves <base>.<platform><ext>', () => {
@@ -66,7 +53,8 @@ describe('resolveMainFieldPlatformVariant', () => {
 		const dir = path.join(pkg, 'p6');
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(path.join(dir, 'index.ios.js'), '// ios');
-		const out = resolveMainFieldPlatformVariant(dir, 'index', 'ios') || '';
+		const out = resolveMainFieldPlatformVariant(dir, 'index.js', 'ios') || '';
+		expect(out).not.toBe('');
 		expect(out.includes('\\')).toBe(false);
 	});
 

@@ -15,7 +15,7 @@ afterEach(async () => {
 	if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
 	tmp = undefined;
 });
-const EXTENSIONS = ['.ios.ts', '.ts', '.ios.js', '.js'];
+const EXTENSIONS = ['.ios.ts', '.ios.js', '.ts', '.js'];
 
 const makeRoot = () => (tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-optimize-deps-'))));
 const write = (file: string, content = '') => {
@@ -59,7 +59,7 @@ describe('package helpers', () => {
 	it('finds the platform-main packages and the packages with a JavaScript entry', () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');
-		pkg(path.join(nm, 'ns-plugin'), { name: 'ns-plugin', main: 'index' });
+		pkg(path.join(nm, 'ns-plugin'), { name: 'ns-plugin', main: 'index.js' });
 		write(path.join(nm, 'ns-plugin/index.ios.js'), 'export {};\n');
 		pkg(path.join(nm, 'cjs-plugin'), { name: 'cjs-plugin', main: 'index' });
 		write(path.join(nm, 'cjs-plugin/index.ios.js'), "exports.a = require('./common');\n");
@@ -72,7 +72,7 @@ describe('package helpers', () => {
 		expect(['ns-plugin', 'esm-lib', 'css-only', 'index-only', 'missing'].filter((name) => hasJavaScriptEntry(name, root))).toEqual(['ns-plugin', 'esm-lib', 'index-only']);
 	});
 
-	it('resolvePackageEntryFile prefers the platform main, then the root export, module, main and index', () => {
+	it('resolvePackageEntryFile prefers a platform file for a missing main, then the root export, module, main and index', () => {
 		const root = makeRoot();
 		const entry = (name: string, json: Record<string, unknown>, files: string[]) => {
 			const dir = path.join(root, name);
@@ -80,7 +80,8 @@ describe('package helpers', () => {
 			for (const file of files) write(path.join(dir, file));
 			return resolvePackageEntryFile(dir, 'ios', EXTENSIONS) && path.relative(dir, resolvePackageEntryFile(dir, 'ios', EXTENSIONS)!);
 		};
-		expect(entry('platform-main', { main: 'index', module: 'esm.js' }, ['index.ios.js', 'index.js', 'esm.js'])).toBe('index.ios.js');
+		expect(entry('platform-main', { main: 'index.js', module: 'esm.js' }, ['index.ios.js', 'esm.js'])).toBe('index.ios.js');
+		expect(entry('extensionless-main', { main: 'index' }, ['index.ios.js', 'index.js'])).toBe('index.ios.js');
 		expect(entry('exports-string', { exports: './dist/esm.js', main: 'cjs.js' }, ['dist/esm.js', 'cjs.js'])).toBe('dist/esm.js');
 		expect(entry('exports-conditions', { exports: { '.': { require: './cjs.js', import: './esm.mjs' }, './package.json': './package.json' } }, ['cjs.js', 'esm.mjs'])).toBe('esm.mjs');
 		expect(entry('module-field', { module: 'm.js', main: 'c.js' }, ['m.js', 'c.js'])).toBe('m.js');
@@ -122,9 +123,9 @@ describe('getDevOptimizeDeps', () => {
 		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
 		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'typescript', platform: 'ios', extensions: EXTENSIONS, packageDirs: { '@nativescript/core': core } });
 
-		expect(deps.exclude).toEqual(['@nativescript/core', '@nativescript/vite', 'module', 'linked-lib', 'linked-tool', 'ns-plugin', '@valor/nativescript-websockets']);
-		expect(deps.include).toEqual(['cjs-lib']);
-		expect(deps.entries).toEqual(['src/main.ts', 'src/polyfills.ts', 'src/pages/home.ts', 'core-src/globals/index.ts', 'core-src/bundle-entry-points.ts', 'node_modules/@valor/nativescript-websockets/index.js', 'node_modules/@nativescript/vite/hmr/shared/runtime/session-bootstrap.js', 'core-src/inspector_modules.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/dev-globals.js', 'core-src/index.ts', 'node_modules/linked-lib/index.js', 'node_modules/ns-plugin/index.ios.js']);
+		expect(deps.exclude).toEqual(['@nativescript/core', '@nativescript/vite', 'module', 'linked-lib', 'linked-tool']);
+		expect(deps.include).toEqual(['@valor/nativescript-websockets', 'cjs-lib', 'ns-plugin']);
+		expect(deps.entries).toEqual(['src/main.ts', 'src/polyfills.ts', 'src/pages/home.ts', 'core-src/globals/index.ts', 'core-src/bundle-entry-points.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/session-bootstrap.js', 'core-src/inspector_modules.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/dev-globals.js', 'core-src/index.ts', 'node_modules/linked-lib/index.js']);
 	});
 
 	it('serves the Solid libraries that publish JSX', async () => {
@@ -179,7 +180,7 @@ describe('getDevOptimizeDeps', () => {
 		write(path.join(root, 'src/main.ts'), "import { a } from 'linked-plugin';\nimport { b } from 'platform-plugin';\nconsole.log(a, b);\n");
 		pkg(path.join(root, 'libs/linked-plugin'), { name: 'linked-plugin', main: 'index.js', type: 'module' });
 		write(path.join(root, 'libs/linked-plugin/index.js'), "import dep from 'cjs-a';\nexport const a = dep.value;\n");
-		pkg(path.join(nm, 'platform-plugin'), { name: 'platform-plugin', main: 'index' });
+		pkg(path.join(nm, 'platform-plugin'), { name: 'platform-plugin', main: 'index.js' });
 		write(path.join(nm, 'platform-plugin/index.ios.js'), "import dep from 'cjs-b';\nexport const b = dep.value;\n");
 		fs.symlinkSync(path.join(root, 'libs/linked-plugin'), path.join(nm, 'linked-plugin'));
 		for (const name of ['cjs-a', 'cjs-b']) {
@@ -216,7 +217,7 @@ describe('getDevOptimizeDeps', () => {
 		}
 	});
 
-	it('pre-bundles a CommonJS platform-main package instead of serving it', async () => {
+	it('pre-bundles packages whose extensionless main resolves to a platform file, CommonJS or ESM', async () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');
 		pkg(root, { name: 'app', main: 'src/main.ts', dependencies: { 'cjs-plugin': '*', 'esm-plugin': '*' } });
@@ -225,7 +226,7 @@ describe('getDevOptimizeDeps', () => {
 		write(path.join(nm, 'cjs-plugin/index.ios.js'), "var common = require('./index-common');\nexports.a = common.value;\n");
 		write(path.join(nm, 'cjs-plugin/index.android.js'), "exports.a = 'android';\n");
 		write(path.join(nm, 'cjs-plugin/index-common.js'), "exports.value = 'ios';\n");
-		pkg(path.join(nm, 'esm-plugin'), { name: 'esm-plugin', version: '1.0.0', main: 'index' });
+		pkg(path.join(nm, 'esm-plugin'), { name: 'esm-plugin', version: '1.0.0', main: './index' });
 		write(path.join(nm, 'esm-plugin/index.ios.js'), 'export const b = 1;\n');
 
 		process.chdir(root);
@@ -233,9 +234,9 @@ describe('getDevOptimizeDeps', () => {
 		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
 		const { packagePlatformResolverPlugin } = await import('./package-platform-aliases.js');
 		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'typescript', platform: 'ios', extensions: EXTENSIONS });
-		expect(deps.exclude).toContain('esm-plugin');
 		expect(deps.exclude).not.toContain('cjs-plugin');
-		expect(deps.include).toContain('cjs-plugin');
+		expect(deps.exclude).not.toContain('esm-plugin');
+		expect(deps.include).toEqual(expect.arrayContaining(['cjs-plugin', 'esm-plugin']));
 		server = await createServer({
 			root,
 			configFile: false,
@@ -249,12 +250,14 @@ describe('getDevOptimizeDeps', () => {
 		const env = server.environments.client;
 		await env.depsOptimizer!.init();
 		await env.depsOptimizer!.scanProcessing;
-		expect(env.depsOptimizer!.metadata.discovered['cjs-plugin']?.src).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
+		const optimized = { ...env.depsOptimizer!.metadata.optimized, ...env.depsOptimizer!.metadata.discovered };
+		expect(optimized['cjs-plugin']?.src).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
+		expect(optimized['esm-plugin']?.src).toBe(path.join(nm, 'esm-plugin/index.ios.js'));
 
 		const served = await env.transformRequest('/src/main.ts');
 		const preBundleUrl = served!.code.match(/from "(\/node_modules\/\.vite\/deps\/cjs-plugin\.js\?v=[^"]+)"/)?.[1];
 		expect(preBundleUrl).toBeDefined();
-		expect(served!.code).toMatch(/from "\/node_modules\/esm-plugin\/index\.ios\.js(\?v=[^"]*)?"/);
+		expect(served!.code).toMatch(/from "\/node_modules\/\.vite\/deps\/esm-plugin\.js\?v=[^"]+"/);
 		const preBundle = await env.transformRequest(preBundleUrl!);
 		expect(preBundle!.code).toContain('"ios"');
 		expect(preBundle!.code).not.toContain('"android"');

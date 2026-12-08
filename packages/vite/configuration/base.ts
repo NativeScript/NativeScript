@@ -25,6 +25,7 @@ import { externalConfigsPlugin } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
+import { getPlatformExtensions } from '../helpers/platform-extensions.js';
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
 import { createNativeClassTransformerPlugin } from '../helpers/nativeclass-transformer-plugin.js';
@@ -118,23 +119,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	const tsConfigFile = getTsConfigFile();
 
 	// Common resolve configuration for both main and worker builds
-	// Build platform-aware extension preference order and exclude the opposite platform
-	const platformExtensions = (() => {
-		const base = ['.tsx', '.jsx', '.ts', '.js'] as const;
-		const exts: string[] = [];
-		if (platform === 'android') {
-			exts.push('.android.tsx', '.tsx', '.android.jsx', '.jsx', '.android.ts', '.ts', '.android.js', '.js');
-		} else if (platform === 'ios' || platform === 'visionos') {
-			// Treat visionOS like iOS for file resolution
-			exts.push('.ios.tsx', '.tsx', '.ios.jsx', '.jsx', '.ios.ts', '.ts', '.ios.js', '.js');
-		} else {
-			// Fallback: no platform-specific preference
-			exts.push(...base);
-		}
-		// Always allow these last
-		exts.push('.mjs', '.json');
-		return exts;
-	})();
+	const platformExtensions = getPlatformExtensions(platform);
 
 	const themeGenericAliases = getThemeCoreGenericAliases(THEME_CORE_ROOT, platform);
 

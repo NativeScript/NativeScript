@@ -29,30 +29,23 @@ async function createResolver(packages: Record<string, { main: string; files: Re
 	const { packagePlatformResolverPlugin } = await import('./package-platform-aliases.js');
 	const resolveId = packagePlatformResolverPlugin({ tsConfig: null, platform: 'ios' }).resolveId as (this: unknown, id: string) => string | null;
 	const nm = path.join(tmp, 'node_modules');
-	return {
-		nm,
-		dev: (id: string) => resolveId.call({ environment: { depsOptimizer: {} } }, id),
-		build: (id: string) => resolveId.call({ environment: {} }, id),
-	};
+	return { nm, resolve: (id: string) => resolveId.call({}, id) };
 }
 
 describe('packagePlatformResolverPlugin', () => {
-	it('leaves a CommonJS platform main to the dev optimizer and resolves it for builds', async () => {
-		const { nm, dev, build } = await createResolver({
+	it("leaves an extensionless main to Vite's resolver, CommonJS or ESM", async () => {
+		const { resolve } = await createResolver({
 			'cjs-plugin': { main: 'index', files: { 'index.ios.js': "exports.a = require('./common');\n" } },
-			'esm-plugin': { main: 'index', files: { 'index.ios.js': 'export const a = 1;\n' } },
+			'esm-plugin': { main: './index', files: { 'index.ios.js': 'export const a = 1;\n' } },
 		});
-		expect(dev('cjs-plugin')).toBeNull();
-		expect(build('cjs-plugin')).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
-		expect(dev('cjs-plugin')).toBeNull();
-		expect(dev('esm-plugin')).toBe(path.join(nm, 'esm-plugin/index.ios.js'));
-		expect(build('esm-plugin')).toBe(path.join(nm, 'esm-plugin/index.ios.js'));
+		expect(resolve('cjs-plugin')).toBeNull();
+		expect(resolve('esm-plugin')).toBeNull();
 	});
 
-	it("keeps serving a CommonJS platform file Vite's resolver can't reach from main", async () => {
-		const { nm, dev } = await createResolver({
+	it("rewrites a main whose file is missing to the platform file Vite's resolver can't reach", async () => {
+		const { nm, resolve } = await createResolver({
 			'cjs-plugin': { main: 'index.js', files: { 'index.ios.js': 'exports.a = 1;\n' } },
 		});
-		expect(dev('cjs-plugin')).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
+		expect(resolve('cjs-plugin')).toBe(path.join(nm, 'cjs-plugin/index.ios.js'));
 	});
 });
