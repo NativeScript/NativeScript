@@ -19,6 +19,7 @@ import { PlatformSuffixPlugin } from '../plugins/PlatformSuffixPlugin';
 import { applyFileReplacements } from '../helpers/fileReplacements';
 import { addCopyRule, applyCopyRules } from '../helpers/copyRules';
 import { WatchStatePlugin } from '../plugins/WatchStatePlugin';
+import { NativeScriptBuiltinModulesPlugin } from '../plugins/NativeScriptBuiltinModulesPlugin';
 import { CompatDefinePlugin } from '../plugins/CompatDefinePlugin';
 import { applyDotEnvPlugin } from '../helpers/dotEnv';
 import { env as _env, IWebpackEnv } from '../index';
@@ -141,6 +142,11 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	// this ensures it's not included in the bundle, but rather
 	// resolved at runtime
 	config.externals(['package.json', '~/package.json']);
+
+	// `ns:` builtins are resolved by the runtime itself
+	config
+		.plugin('NativeScriptBuiltinModulesPlugin')
+		.use(NativeScriptBuiltinModulesPlugin);
 
 	// disable marking built-in node modules as external
 	// since they are not available at runtime and
