@@ -1,6 +1,9 @@
 import { outPointer } from '../utils/gtk.linux';
 import type { NativeScriptConfig } from '../config/config.interface';
 import { CoreTypes } from '../core-types';
+// A default import, as in style-scope: `require()` of this JSON returns the ES module namespace under Vite.
+// @ts-ignore apps resolve this at runtime with path alias in project bundlers
+import appConfig from '~/package.json';
 
 let primaryWindow: any = null;
 
@@ -16,11 +19,7 @@ let initialized = false;
 
 /** The app's `nativescript.config` (copied into the bundle's package.json by the CLI). */
 export function getAppConfig(): { id?: string; name?: string; linux?: NativeScriptConfig['linux'] } {
-	try {
-		return require('~/package.json');
-	} catch {
-		return {};
-	}
+	return appConfig ?? {};
 }
 
 /** Folder holding the executable, icons and App_Resources (parent of the app folder). */

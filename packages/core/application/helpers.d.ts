@@ -3,6 +3,10 @@
  */
 export function setupAccessibleView(view: View): void;
 /**
+ * Clean up accessibility focus registration for View on unload/dispose.
+ */
+export function teardownAccessibleView(view: View): void;
+/**
  * Android: Update the content description for views
  */
 export const updateContentDescription: (view: any /* View */, forceUpdate?: boolean) => string | null;

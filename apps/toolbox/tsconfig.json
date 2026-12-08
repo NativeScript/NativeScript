@@ -4,7 +4,7 @@
 	"compilerOptions": {
 		"diagnostics": false,
 		"paths": {
-			"~/*": ["src/*"]
+			"~/*": ["./src/*"]
 		}
 	},
 	"exclude": ["node_modules", "tmp", "platforms", "__tests__", "vite.config.ts"]

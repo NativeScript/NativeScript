@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { typescriptCheckPlugin } from './typescript-check.js';
+import type { ConfigEnv, Plugin, UserConfig } from 'vite';
+import { getTypeCheckPlugins, typescriptCheckPlugin, type TypeCheckSetting } from './typescript-check.js';
+
+const cliFlags = vi.hoisted(() => ({ current: {} as Record<string, string | boolean> }));
+vi.mock('./cli-flags.js', () => ({ getCliFlags: () => cliFlags.current, resolvePlatform: () => 'ios' }));
 
 const FAKE_TSRX_TSC = `
 const fs = require('node:fs');
@@ -73,6 +77,7 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		process.chdir(cwd);
 		delete process.env.NS_TSRX_TEST_OUT;
 		delete process.env.NS_TSRX_TEST_EXIT;
+		cliFlags.current = {};
 		vi.restoreAllMocks();
 		fs.rmSync(root, { recursive: true, force: true });
 	});
@@ -134,5 +139,103 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		expect(warn.mock.calls.flat().join('\n')).toContain('install @tsrx/typescript-plugin');
 		expect(fs.existsSync(outFile)).toBe(false);
 		expect(fs.existsSync(path.join(root, 'node_modules', '.ns-vite'))).toBe(false);
+	});
+});
+
+function createProjectWithTypeError(): string {
+	const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ns-vite-type-check-'));
+	fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'type-check-app', private: true }));
+	fs.writeFileSync(
+		path.join(root, 'tsconfig.json'),
+		JSON.stringify({
+			compilerOptions: { target: 'es2020', module: 'esnext', moduleResolution: 'bundler', strict: true, noEmit: true, noEmitOnError: true, skipLibCheck: true, lib: ['es2020'], types: [] },
+			include: ['src/**/*.ts'],
+		}),
+	);
+	fs.mkdirSync(path.join(root, 'src'));
+	fs.writeFileSync(path.join(root, 'src', 'main.ts'), "export const count: number = 'one';\n");
+	return root;
+}
+
+describe('type check failure policy', () => {
+	let cwd: string;
+	let root: string;
+	let warn: ReturnType<typeof vi.spyOn>;
+	let error: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		cwd = process.cwd();
+		root = createProjectWithTypeError();
+		process.chdir(root);
+		warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		error = vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		process.chdir(cwd);
+		delete process.env.NS_VITE_TYPECHECK;
+		cliFlags.current = {};
+		vi.restoreAllMocks();
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	function pluginFor(build: { mode: string; hmr?: boolean; typecheckFlag?: string }, setting?: TypeCheckSetting): Plugin {
+		cliFlags.current = { ...(build.hmr ? { hmr: true } : {}), ...(build.typecheckFlag ? { typecheck: build.typecheckFlag } : {}) };
+		const [plugin] = getTypeCheckPlugins('typescript', setting) as Plugin[];
+		return plugin;
+	}
+
+	const applies = (plugin: Plugin, mode: string) => (plugin.apply as (config: UserConfig, env: ConfigEnv) => boolean)({}, { command: 'build', mode });
+
+	async function runBuild(build: { mode: string; hmr?: boolean; typecheckFlag?: string }, setting?: TypeCheckSetting): Promise<void> {
+		const plugin = pluginFor(build, setting);
+		expect(applies(plugin, build.mode)).toBe(true);
+		await (plugin.buildStart as unknown as () => Promise<void>)();
+	}
+
+	const output = (spy: ReturnType<typeof vi.spyOn>) => spy.mock.calls.flat().join('\n');
+
+	it("skips the dev server's in-process build under HMR, even when asked to fail", () => {
+		expect(applies(pluginFor({ mode: 'development', hmr: true }), 'development')).toBe(false);
+		expect(applies(pluginFor({ mode: 'development', hmr: true, typecheckFlag: 'error' }), 'development')).toBe(false);
+		expect(applies(pluginFor({ mode: 'development', hmr: true }, 'error'), 'development')).toBe(false);
+	});
+
+	it('follows tsconfig noEmitOnError in dev builds without HMR and in production', async () => {
+		await expect(runBuild({ mode: 'development' })).rejects.toThrow('TypeScript found 1 error.');
+		await expect(runBuild({ mode: 'production', hmr: true })).rejects.toThrow('TypeScript found 1 error.');
+	});
+
+	it('lets an explicit typeCheck option warn in a build without HMR', async () => {
+		await runBuild({ mode: 'production' }, 'warn');
+
+		expect(output(warn)).toContain('TypeScript found 1 error; continuing build');
+		expect(output(warn)).not.toContain('HMR');
+	});
+
+	it('watches the checked files in watch mode, so fixing a failed build rebuilds it', async () => {
+		const addWatchFile = vi.fn();
+		const plugin = pluginFor({ mode: 'development' });
+		await expect((plugin.buildStart as any).call({ meta: { watchMode: true }, addWatchFile })).rejects.toThrow('TypeScript found 1 error.');
+		expect(addWatchFile.mock.calls.flat()).toEqual([path.join(root, 'tsconfig.json'), path.join(root, 'src', 'main.ts')]);
+	});
+
+	it('re-checks edited and added files across watch rebuilds of one plugin instance', async () => {
+		const plugin = pluginFor({ mode: 'development' });
+		const rebuild = () => (plugin.buildStart as unknown as () => Promise<void>)();
+		let tick = Date.now() / 1000;
+		const write = (file: string, code: string) => {
+			fs.writeFileSync(path.join(root, 'src', file), code);
+			tick += 10;
+			fs.utimesSync(path.join(root, 'src', file), tick, tick);
+		};
+
+		await expect(rebuild()).rejects.toThrow('TypeScript found 1 error.');
+		write('main.ts', 'export const count: number = 1;\n');
+		await expect(rebuild()).resolves.toBeUndefined();
+		write('extra.ts', "import { count } from './main';\nexport const label: string = count;\n");
+		await expect(rebuild()).rejects.toThrow('TypeScript found 1 error.');
+		write('main.ts', "export const count: string = 'one';\n");
+		await expect(rebuild()).resolves.toBeUndefined();
 	});
 });

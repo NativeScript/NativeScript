@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { shouldSuppressViteWarning } from './logging.js';
+import { registerFrameworkFlavor } from '../hmr/framework-flavors.js';
 
 describe('shouldSuppressViteWarning', () => {
 	describe('cross-package sourcemap warnings', () => {
@@ -60,93 +61,21 @@ describe('shouldSuppressViteWarning', () => {
 		});
 	});
 
-	describe('vendor bundle diagnostics (legacy coverage)', () => {
-		it('drops eval warnings attributed to the @nativescript/vendor virtual module', () => {
-			expect(shouldSuppressViteWarning('Use of eval is discouraged in "@nativescript/vendor"')).toBe(true);
-			expect(shouldSuppressViteWarning('Use of eval is discouraged in @nativescript/vendor virtual')).toBe(true);
-		});
-
-		it('keeps eval warnings for arbitrary modules', () => {
+	describe('eval and annotation warnings', () => {
+		it('keeps eval warnings', () => {
 			expect(shouldSuppressViteWarning('Use of eval in /abs/my-app/src/some-file.ts')).toBe(false);
 		});
 
-		it('drops annotation/license position warnings for the vendor bundle', () => {
-			expect(shouldSuppressViteWarning('Comment "/*! LEGAL */" in "@nativescript/vendor" contains an annotation that Rollup cannot interpret')).toBe(true);
-			expect(shouldSuppressViteWarning('position of the comment in "@nativescript/vendor"')).toBe(true);
-		});
-
-		it('keeps annotation warnings for other modules', () => {
+		it('keeps annotation warnings', () => {
 			expect(shouldSuppressViteWarning('Comment in "my-pkg" contains an annotation that Rollup cannot interpret')).toBe(false);
 		});
 	});
 
-	describe('Analog Angular optimizer warnings', () => {
-		it('drops "Sourcemap is likely to be incorrect" for analogjs-router-optimization', () => {
-			expect(shouldSuppressViteWarning('Sourcemap is likely to be incorrect: a plugin (analogjs-router-optimization) was used to transform files')).toBe(true);
-		});
-
-		it('drops the same warning for @analogjs/vite-plugin-angular-optimizer', () => {
-			expect(shouldSuppressViteWarning('Sourcemap is likely to be incorrect: a plugin (@analogjs/vite-plugin-angular-optimizer) was used to transform files')).toBe(true);
-		});
-
-		it('keeps the warning for other optimizer plugins', () => {
-			// We only silence the analog plugins because they deliberately
-			// skip sourcemap generation; other tools might expose a real
-			// bug the user wants to know about.
-			expect(shouldSuppressViteWarning('Sourcemap is likely to be incorrect: a plugin (some-other-plugin) was used to transform files')).toBe(false);
-		});
-	});
-
-	describe('Analog "contains Angular decorators but is not in the TypeScript program" warnings', () => {
-		// These appear once per offending file at every cold boot of the
-		// dev server (50+ lines for a typical NS Angular app). They aren't
-		// actionable — the matching files go through our
-		// `tsFallbackTransformPlugin` and load fine without being in the
-		// Angular program. See the suppression's inline comment in
-		// `logging.ts` for the full rationale.
-		const buildAnalogWarning = (filePath: string) => [`warning: [@analogjs/vite-plugin-angular]: "${filePath}" contains Angular decorators but is not in the TypeScript program. Ensure it is included in your tsconfig.`, '  Plugin: @analogjs/vite-plugin-angular', `  File: ${filePath}`].join('\n');
-
-		it('drops the multi-line warning shape Vite actually emits', () => {
-			// This is the verbatim shape from the dev server log the user
-			// reported — same message, same trailing Plugin/File lines.
-			const msg = buildAnalogWarning('/Users/me/app/src/app/shared/services/schedule-time.service.ts');
-			expect(shouldSuppressViteWarning(msg)).toBe(true);
-		});
-
-		it('drops the warning for any source path (services, components, pipes, directives)', () => {
-			const paths = ['/abs/src/app/shared/services/foo.service.ts', '/abs/src/app/components/bar.component.ts', '/abs/src/app/pipes/baz.pipe.ts', '/abs/src/app/directives/qux.directive.ts', '/abs/src/app/utils/dynamic-import-target.ts'];
-			for (const p of paths) {
-				expect(shouldSuppressViteWarning(buildAnalogWarning(p)), `should suppress for ${p}`).toBe(true);
-			}
-		});
-
-		it('drops the single-line variant (no trailing Plugin/File lines)', () => {
-			// Vite sometimes wraps the message without the multi-line
-			// payload (e.g. when warnOnce dedupes). We must catch both
-			// shapes — gating purely on the unique substring keeps the
-			// match robust.
-			const msg = `[@analogjs/vite-plugin-angular]: "/abs/foo.ts" contains Angular decorators but is not in the TypeScript program. Ensure it is included in your tsconfig.`;
-			expect(shouldSuppressViteWarning(msg)).toBe(true);
-		});
-
-		it('handles ANSI-colored variants (picocolors-wrapped TTY output)', () => {
-			const wrapped = `\u001b[33mwarning: [@analogjs/vite-plugin-angular]: "/abs/foo.ts" contains Angular decorators but is not in the TypeScript program. Ensure it is included in your tsconfig.\u001b[39m`;
-			expect(shouldSuppressViteWarning(wrapped)).toBe(true);
-		});
-
-		it('does NOT suppress unrelated Analog warnings (only the decorator-missing-from-program one)', () => {
-			// Guards against over-aggressive matching — any Analog
-			// warning that ISN'T this specific message must still
-			// surface so we don't silently swallow real diagnostics.
-			expect(shouldSuppressViteWarning('warning: [@analogjs/vite-plugin-angular]: Failed to compile component template')).toBe(false);
-			expect(shouldSuppressViteWarning('warning: [@analogjs/vite-plugin-angular]: Inline style URL could not be resolved')).toBe(false);
-		});
-
-		it('does NOT suppress similar wording from non-Analog sources', () => {
-			// Same hallmark phrase but from a different plugin → keep.
-			// Defensive: if some other tool ever emits the same text we
-			// shouldn't blindly hide it.
-			expect(shouldSuppressViteWarning('warning: [some-other-plugin]: file contains Angular decorators but is not in the TypeScript program')).toBe(false);
+	describe('registered flavors', () => {
+		it('drops a warning a registered flavor suppresses, and only that one', () => {
+			registerFrameworkFlavor({ flavor: 'logging-spec', suppressLog: (msg) => msg.includes('[logging-spec-plugin]') });
+			expect(shouldSuppressViteWarning('warning: [logging-spec-plugin]: noisy')).toBe(true);
+			expect(shouldSuppressViteWarning('warning: [other-plugin]: noisy')).toBe(false);
 		});
 	});
 
@@ -160,15 +89,5 @@ describe('shouldSuppressViteWarning', () => {
 				expect(shouldSuppressViteWarning(msg), `should NOT suppress: ${JSON.stringify(msg)}`).toBe(false);
 			}
 		});
-	});
-});
-
-describe('shouldSuppressViteInfo', () => {
-	it('drops the stock web-client HMR verdicts, which never apply to a device session', async () => {
-		const { shouldSuppressViteInfo } = await import('./logging.js');
-		expect(shouldSuppressViteInfo('page reload src/octane/driver.ts')).toBe(true);
-		expect(shouldSuppressViteInfo('hmr update /src/app.tsx')).toBe(true);
-		expect(shouldSuppressViteInfo('  VITE v8.2.2  ready in 1007 ms')).toBe(false);
-		expect(shouldSuppressViteInfo('server restarted.')).toBe(false);
 	});
 });

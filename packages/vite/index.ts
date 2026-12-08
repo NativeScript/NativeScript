@@ -11,14 +11,5 @@ export { appComponentsPlugin, type AppComponentsOptions } from './helpers/app-co
 // without having to re-implement the parser.
 export { getCliFlags } from './helpers/cli-flags.js';
 
-// Simple CLI entry to support `npx @nativescript/vite init`
-// This keeps the library export surface intact while allowing a
-// lightweight command for project bootstrapping.
-if (process.argv[1] && /@nativescript[\/\\]vite/.test(process.argv[1]) && process.argv[2] === 'init') {
-	import('./helpers/init.js')
-		.then(({ runInit }) => runInit())
-		.catch((err) => {
-			console.error('[@nativescript/vite] init failed:', err?.message ?? err);
-			process.exitCode = 1;
-		});
-}
+// Keep `ns:` / `node:` builtin modules for the NativeScript runtime.
+export { nativescriptBuiltinModules, type NativeScriptBuiltinModulesOptions } from './helpers/builtin-modules.js';

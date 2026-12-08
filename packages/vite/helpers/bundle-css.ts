@@ -11,8 +11,9 @@ function isCssAsset(file: any): boolean {
 /**
  * The bundle's CSS assets in the order the modules import them: a chunk's
  * static imports first, then its own CSS, then its dynamic imports. Bundle
- * order would put the entry's CSS ahead of `vendor.css`, letting node_modules
- * rules win equal-specificity ties against the app's overrides.
+ * order can put the entry's CSS ahead of a statically imported chunk's,
+ * letting node_modules rules win equal-specificity ties against the app's
+ * overrides.
  */
 export function collectBundleCssAssets(bundle: Record<string, any>): any[] {
 	const cssByName = new Map<string, any>();

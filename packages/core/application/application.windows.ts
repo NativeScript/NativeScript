@@ -3,6 +3,7 @@ import { ApplicationCommon } from './application-common';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { isAppInBackground, setAppMainEntry, setToggleApplicationEventListenersCallback, setApplicationPropertiesCallback, setA11yUpdatePropertiesCallback } from './helpers-common';
 import type { View } from '../ui/core/view';
+import type { ApplicationEventData } from './application-interfaces';
 import { setRootView } from './helpers-common';
 import { CoreTypes } from '../core-types';
 import { applyDefaultWindowTitle, findCurrentWindow, getCurrentWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, setPrimaryWindow } from './window-helper.windows';
@@ -13,7 +14,6 @@ import { Screen, Device } from '../platform';
 import type { NativeWindow, NativeWindowEventData, WindowOpenOptions } from '../native-window';
 import { NativeWindowEvents } from '../native-window/native-window-interfaces';
 import { WindowsNativeWindow, type WindowsWindowLifecycle } from '../native-window/native-window.windows';
-
 
 enum AppEventKind {
 	Activated = 1,
@@ -27,7 +27,6 @@ enum AppEventKind {
 }
 
 export class WindowsApplication extends ApplicationCommon {
-
 	private _rootView: View;
 	private _mirroredWindow: NativeWindow | null = null;
 	// App-level state only changes when a set empties or fills.
@@ -207,12 +206,12 @@ export class WindowsApplication extends ApplicationCommon {
 		}
 	}
 
-	private notifyExit(): void {
+	notifyExit(data?: Partial<ApplicationEventData>): void {
 		if (this._exitNotified) {
 			return;
 		}
 		this._exitNotified = true;
-		this.notify({ eventName: this.exitEvent, object: this });
+		super.notifyExit(data);
 	}
 
 	// --- Aggregate application state ---
@@ -297,7 +296,7 @@ export class WindowsApplication extends ApplicationCommon {
 					}
 				};
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Desktop windows resize continuously, so @media re-evaluates on every resize.
@@ -393,10 +392,10 @@ export class WindowsApplication extends ApplicationCommon {
 		}
 		try {
 			frame._flushPageCache?.();
-		} catch (_e) { }
+		} catch (_e) {}
 		try {
 			frame.replacePage({ moduleName });
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 }
 
@@ -406,7 +405,6 @@ function updateAccessibilityProperties(view: any): void {
 	if (!view || !view.nativeViewProtected) {
 		return;
 	}
-
 }
 
 setA11yUpdatePropertiesCallback(updateAccessibilityProperties);

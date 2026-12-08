@@ -1,5 +1,6 @@
 import { ApplicationCommon } from './application-common';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
+import type { ApplicationEventData } from './application-interfaces';
 import { getAppMainEntry, isAppInBackground, setAppMainEntry, setToggleApplicationEventListenersCallback, setApplicationPropertiesCallback, setA11yUpdatePropertiesCallback } from './helpers-common';
 import type { View } from '../ui/core/view';
 import { setRootView } from './helpers-common';
@@ -208,12 +209,12 @@ export class LinuxApplication extends ApplicationCommon {
 		}
 	}
 
-	private notifyExit(): void {
+	notifyExit(data?: Partial<ApplicationEventData>): void {
 		if (this._exitNotified) {
 			return;
 		}
 		this._exitNotified = true;
-		this.notify({ eventName: this.exitEvent, object: this });
+		super.notifyExit(data);
 	}
 
 	// --- Aggregate application state ---

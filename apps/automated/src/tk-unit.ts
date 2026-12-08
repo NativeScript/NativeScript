@@ -17,6 +17,21 @@ const sdkVersion = parseInt(Device.sdkVersion);
 
 Trace.enable();
 
+/**
+ * Schedules a step of the runner itself. The iOS runtime never runs a timer
+ * task inside another one, so a test that runs from a setTimeout callback
+ * would never see a setTimeout fire while waitUntilReady spins the run loop.
+ * A dedicated NSTimer keeps test bodies outside the runtime's timer tasks.
+ */
+export function scheduleRunnerStep(callback: () => void, delayMs: number): void {
+	if (__APPLE__) {
+		const timer = NSTimer.timerWithTimeIntervalRepeatsBlock(delayMs / 1000, false, () => callback());
+		NSRunLoop.currentRunLoop.addTimerForMode(timer, NSRunLoopCommonModes);
+	} else {
+		setTimeout(callback, delayMs);
+	}
+}
+
 export interface TestInfoEntry {
 	testFunc: () => void;
 	instance: Object;
@@ -41,7 +56,7 @@ export function write(message: string, type?: number) {
 }
 
 function runTest(testInfo: TestInfoEntry) {
-	let start = time();
+	const start = time();
 	let duration;
 	try {
 		if (testInfo.instance) {
@@ -118,7 +133,7 @@ function runAsync(testInfo: TestInfoEntry, recursiveIndex: number, testTimeout?:
 				testInfo.errorMessage = 'Test timeout.';
 				runTests(testsQueue, recursiveIndex + 1);
 			} else {
-				setTimeout(checkFinished, 20);
+				scheduleRunnerStep(checkFinished, 20);
 			}
 		}
 	};
@@ -134,7 +149,7 @@ function runAsync(testInfo: TestInfoEntry, recursiveIndex: number, testTimeout?:
 		doneCallback(e);
 	}
 
-	setTimeout(checkFinished, 20);
+	scheduleRunnerStep(checkFinished, 20);
 }
 
 export function runTests(tests: Array<TestInfoEntry>, recursiveIndex) {
@@ -204,8 +219,8 @@ export function assertEqual<T extends { equals?(arg: T): boolean } | any>(actual
  * Assert two json like objects are deep equal.
  */
 export function assertDeepEqual(actual, expected, message: string = '', path: any[] = []): void {
-	let typeofActual: string = typeof actual;
-	let typeofExpected: string = typeof expected;
+	const typeofActual: string = typeof actual;
+	const typeofExpected: string = typeof expected;
 	if (typeofActual !== typeofExpected) {
 		throw new Error(message + ' ' + 'At /' + path.join('/') + ' types of actual ' + typeofActual + ' and expected ' + typeofExpected + ' differ.');
 	} else if (typeofActual === 'object' || typeofActual === 'array') {
@@ -243,13 +258,13 @@ export function assertDeepEqual(actual, expected, message: string = '', path: an
 				throw new Error(message + ' ' + 'At /' + path.join('/') + ' expected is Set but actual is not.');
 			}
 		}
-		for (let key in actual) {
+		for (const key in actual) {
 			if (!(key in expected)) {
 				throw new Error(message + ' ' + 'At /' + path.join('/') + ' found unexpected key ' + key + '.');
 			}
 			assertDeepEqual(actual[key], expected[key], message, path.concat([key]));
 		}
-		for (let key in expected) {
+		for (const key in expected) {
 			if (!(key in actual)) {
 				throw new Error(message + ' ' + 'At /' + path.join('/') + ' expected a key ' + key + '.');
 			}
@@ -260,12 +275,12 @@ export function assertDeepEqual(actual, expected, message: string = '', path: an
 }
 
 export function assertDeepSuperset(actual, expected, path: any[] = []): void {
-	let typeofActual: string = typeof actual;
-	let typeofExpected: string = typeof expected;
+	const typeofActual: string = typeof actual;
+	const typeofExpected: string = typeof expected;
 	if (typeofActual !== typeofExpected) {
 		throw new Error('At /' + path.join('/') + ' types of actual ' + typeofActual + ' and expected ' + typeofExpected + ' differ.');
 	} else if (typeofActual === 'object' || typeofActual === 'array') {
-		for (let key in expected) {
+		for (const key in expected) {
 			if (!(key in actual)) {
 				throw new Error('At /' + path.join('/') + ' expected a key ' + key + '.');
 			}

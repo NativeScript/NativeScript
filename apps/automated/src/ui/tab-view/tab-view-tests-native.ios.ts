@@ -15,12 +15,23 @@ export function getNativeSelectedIndex(tabView: TabView): number {
 	return tabView.ios.selectedIndex;
 }
 
-export function getNativeProminentTabIdentifier(tabView: TabView): string | null | undefined {
+export function getNativeProminentTabIndex(tabView: TabView): number | null | undefined {
 	if (Utils.SDK_VERSION < 27) {
 		return undefined;
 	}
 
-	return tabView.ios.prominentTabIdentifier;
+	const identifier = tabView.ios.prominentTabIdentifier;
+	if (!identifier) {
+		return null;
+	}
+	const tabs = tabView.ios.tabs;
+	for (let i = 0; i < tabs.count; i++) {
+		if (tabs.objectAtIndex(i).identifier === identifier) {
+			return i;
+		}
+	}
+
+	return -1;
 }
 
 export function getNativeFont(tabView: TabView): UIFont {

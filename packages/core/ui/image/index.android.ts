@@ -1,10 +1,9 @@
 import { ImageBase, stretchProperty, imageSourceProperty, srcProperty, tintColorProperty } from './image-common';
-import { isDataURI, isFontIconURI, isFileOrResourcePath, RESOURCE_PREFIX } from '../../utils';
+import { isDataURI, isFontIconURI, isFileOrResourcePath, resolveFilePath, RESOURCE_PREFIX } from '../../utils';
 import { Color } from '../../color';
 import { ImageSource } from '../../image-source';
 import { ImageAsset } from '../../image-asset';
 import { Length } from '../styling/length-shared';
-import { knownFolders } from '../../file-system';
 
 import { Screen } from '../../platform';
 export * from './image-common';
@@ -29,8 +28,6 @@ function initializeImageLoadedListener() {
 	class ImageLoadedListenerImpl extends java.lang.Object implements org.nativescript.widgets.image.Worker.OnImageLoadedListener {
 		constructor(public owner: Image) {
 			super();
-
-			return global.__native(this);
 		}
 
 		public handlesImageUpdate(): boolean {
@@ -128,11 +125,7 @@ export class Image extends ImageBase {
 				if (value.indexOf(RESOURCE_PREFIX) === 0) {
 					imageView.setUri(value, decodeWidth, decodeHeight, keepAspectRatio, this.useCache, async);
 				} else {
-					let fileName = value;
-					if (fileName.indexOf('~/') === 0) {
-						fileName = knownFolders.currentApp().path + '/' + fileName.replace('~/', '');
-					}
-
+					const fileName = resolveFilePath(value) ?? value;
 					imageView.setUri(FILE_PREFIX + fileName, decodeWidth, decodeHeight, keepAspectRatio, this.useCache, async);
 				}
 			} else {

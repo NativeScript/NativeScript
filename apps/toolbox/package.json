@@ -13,12 +13,12 @@
     "@valor/nativescript-websockets": "file:../../node_modules/@valor/nativescript-websockets"
   },
   "devDependencies": {
-    "@nativescript/android": "9.1.1",
-    "@nativescript/ios": "9.1.0-alpha.6",
+    "@nativescript/android": "9.1.3-next.2026-12-07-47752217803",
+    "@nativescript/ios": "9.1.2-next.2026-12-07-47756557394",
     "@nativescript/visionos": "~9.0.0",
     "@nativescript/vite": "file:../../dist/packages/vite",
     "@nativescript/webpack": "file:../../dist/packages/webpack5",
     "@nativescript/windows": "1.0.0-beta.13",
-    "typescript": "~5.9.3"
+    "typescript": "~6.0.3"
   }
 }
