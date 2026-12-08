@@ -93,6 +93,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
 		platform = 'visionos';
+	} else if (cliFlags.windows) {
+		platform = 'windows';
 	}
 	if (verbose) {
 		console.log('--------------');
@@ -315,8 +317,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// address to Node: dual-stack `::`, or `0.0.0.0` where IPv6
 					// can't bind. The CLI tells each device the origin to use in
 					// its `dev-server.json` (`NS_HMR_HOST` sets that, never this
-					// bind).
-					host: true,
+					// bind). A Windows app runs on this machine and the CLI gives it
+					// 127.0.0.1, so its server stays on loopback (no firewall prompt)
+					// unless NS_HMR_HOST sends it elsewhere.
+					host: platform === 'windows' && !process.env.NS_HMR_HOST?.trim() ? '127.0.0.1' : true,
 					// The CLI picks a free port per platform session and hands
 					// it in as `NS_HMR_PORT`; that same port is in every device's
 					// origin and tunnelled with `adb reverse`, so Vite must not
@@ -414,12 +418,12 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// Preserve side effects for NativeScript core so classes/functions
 					// aren't tree-shaken out inadvertently. This does NOT cause cross‑chunk duplication;
 					// it only prevents Rollup from dropping modules it considers side‑effect free.
-					// Also preserve side effects for .android and .ios files which may contain
+					// Also preserve side effects for .android/.ios/.windows files which may contain
 					// other decorated classes that register with the native runtime
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|windows)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

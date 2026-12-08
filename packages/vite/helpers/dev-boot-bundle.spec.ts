@@ -34,7 +34,7 @@ describe('composeDevBootBundle', () => {
 describe('package.json', () => {
 	it('declares the dev-server.json capability for every single-process platform', async () => {
 		const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-		expect(pkg.nativescriptCli.devServerFile).toEqual(['ios', 'visionos', 'android']);
+		expect(pkg.nativescriptCli.devServerFile).toEqual(['ios', 'visionos', 'android', 'windows']);
 		expect(pkg.nativescriptCli.devServerFile).toEqual(pkg.nativescriptCli.singleProcessDev);
 	});
 });

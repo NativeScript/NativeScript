@@ -5,6 +5,7 @@ describe('getPlatformExtensions', () => {
 	it('puts every platform variant ahead of every generic extension', () => {
 		expect(getPlatformExtensions('ios')).toEqual(['.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 		expect(getPlatformExtensions('android')).toEqual(['.android.tsx', '.android.jsx', '.android.ts', '.android.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+		expect(getPlatformExtensions('windows')).toEqual(['.windows.tsx', '.windows.jsx', '.windows.ts', '.windows.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 	});
 
 	it('resolves .ios files on visionOS', () => {

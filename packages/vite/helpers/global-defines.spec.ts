@@ -45,3 +45,25 @@ describe('getGlobalDefines — webpack compatibility', () => {
 		expect(defines).not.toHaveProperty('__non_webpack_require__');
 	});
 });
+
+describe('windows platform defines', () => {
+	it('mirrors webpack: __WINDOWS__ and global.isWindows in the Vite define map', () => {
+		const defines = getGlobalDefines({ platform: 'windows', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+		expect(defines.__WINDOWS__).toBe('true');
+		expect(defines['global.isWindows']).toBe('true');
+		expect(defines.__ANDROID__).toBe('false');
+		expect(defines.__IOS__).toBe('false');
+		expect(defines.__VISIONOS__).toBe('false');
+		expect(defines.__APPLE__).toBe('false');
+		expect(defines['global.isIOS']).toBe('false');
+		expect(defines['global.isAndroid']).toBe('false');
+	});
+
+	it('keeps __WINDOWS__ false on the existing platforms', () => {
+		for (const platform of ['android', 'ios', 'visionos']) {
+			const defines = getGlobalDefines({ platform, targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+			expect(defines.__WINDOWS__).toBe('false');
+			expect(defines['global.isWindows']).toBe('false');
+		}
+	});
+});

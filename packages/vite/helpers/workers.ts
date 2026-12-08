@@ -187,7 +187,7 @@ export function workerHmrUrlPlugin(opts?: WorkerHmrUrlPluginOptions): Plugin {
 				return null;
 			}
 
-			const cleanId = id.split('?', 1)[0];
+			const cleanId = normalizeModuleId(id.split('?', 1)[0]);
 			if (!cleanId || SKIP_TRANSFORM_ID_RE.test(cleanId)) {
 				return null;
 			}

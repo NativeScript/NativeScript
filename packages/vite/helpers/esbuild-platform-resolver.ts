@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import path from 'path';
-import { normalizeModuleId } from './normalize-id.js';
+import { normalizeModuleId, normalizeOptimizerModuleId } from './normalize-id.js';
 
 // Stylesheets a pre-bundled package imports stay out of the bundle, as Vite's
 // own pre-bundling leaves them: rolldown would parse them as JavaScript.
@@ -88,9 +88,9 @@ export function optimizeDepsPlatformResolver(opts?: { platform: string; verbose?
 				// 	console.log(`ns-optimize-deps-resolver: ${relImporter ?? importer} -> ${source} => ${path.relative(process.cwd(), resolved)}`);
 				// } catch {}
 			}
-			// Canonicalize separators/drive case so the prebundle graph dedupes
-			// platform files consistently on Windows. No-op on POSIX.
-			return normalizeModuleId(resolved);
+			// The optimizer's own ids (its entries included) are native paths on
+			// Windows; the same form keeps each file one module. No-op on POSIX.
+			return normalizeOptimizerModuleId(resolved);
 		},
 	} as any;
 }

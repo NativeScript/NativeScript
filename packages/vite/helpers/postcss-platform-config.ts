@@ -2,6 +2,7 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { preserveCssUrls } from './css-url-preserve.js';
+import { platformCssExt } from './platform-types.js';
 import { loadPostCssConfig, POSTCSS_CONFIG_FILES, type LoadedPostCssConfig } from './postcss-load-config.js';
 
 interface PostCssConfigOptions {
@@ -21,7 +22,7 @@ function postcssPluginNames(entry: any): string[] {
 }
 
 function platformPostcssImport(postcssImport: any, platform: string) {
-	const platformExt = platform === 'android' ? '.android.css' : '.ios.css';
+	const platformExt = platformCssExt(platform);
 	return postcssImport({
 		resolve(id: string, basedir: string) {
 			if (id.startsWith('.') || id.startsWith('/')) {
