@@ -1,11 +1,12 @@
 import path from 'node:path';
 import { normalizePath, type Plugin } from 'vite';
+import type { Platform } from '../../helpers/platform-types.js';
 import { resolveProjectGlobalCssPath } from '../../helpers/utils.js';
 import { resolveProjectMainEntryPath } from './vite-plugin.js';
 import { viteUrlForFile } from './vite-url.js';
 
 /**
- * Imports the global stylesheet (`app.css`, or `styles.css`) from the app
+ * Imports the global stylesheet (see `resolveProjectGlobalCssPath`) from the app
  * entry. Vite serves it as a CSS-as-JS module that applies itself through
  * `/@vite/client`'s `updateStyle` and accepts its own updates, so an edit of
  * it, of an `@import`ed partial or of a PostCSS dependency replaces the
@@ -16,7 +17,7 @@ import { viteUrlForFile } from './vite-url.js';
  * hook must run ahead of the update gate's, which an `enforce: 'post'` plugin
  * never does.
  */
-export function nsAppCssModulePlugins(opts: { resolveStylesheet?: (root: string) => string | null } = {}): Plugin[] {
+export function nsAppCssModulePlugins(opts: { platform: Platform | undefined; resolveStylesheet?: typeof resolveProjectGlobalCssPath }): Plugin[] {
 	let entryFile: string | undefined;
 	let stylesheet: string | null = null;
 	let importCode = '';
@@ -28,7 +29,7 @@ export function nsAppCssModulePlugins(opts: { resolveStylesheet?: (root: string)
 			enforce: 'post',
 			configResolved(config) {
 				entryFile = path.join(config.root, resolveProjectMainEntryPath(config.root));
-				stylesheet = (opts.resolveStylesheet ?? resolveProjectGlobalCssPath)(config.root);
+				stylesheet = (opts.resolveStylesheet ?? resolveProjectGlobalCssPath)(opts.platform, config.root);
 				// No newline: the entry's line numbers stay those of its source.
 				importCode = stylesheet ? `import ${JSON.stringify(viteUrlForFile(stylesheet, config.root))};` : '';
 			},

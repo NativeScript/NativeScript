@@ -1,9 +1,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { resolveNativeScriptPlatformFile, resolveNativeScriptPlatformModule } from './utils.js';
+// The app directory comes from package.json `main`; cwd may be the workspace root.
+vi.mock('./project.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./project.js')>()), getPackageJson: () => ({ main: 'src/main.ts' }) }));
+
+import { resolveNativeScriptPlatformFile, resolveNativeScriptPlatformModule, resolveProjectGlobalCssPath } from './utils.js';
 
 describe('resolveNativeScriptPlatformFile', () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-resolve-'));
@@ -58,5 +61,36 @@ describe('resolveNativeScriptPlatformModule', () => {
 	it('falls back to the directory barrel', () => {
 		const index = write('b/application/index.ios.js');
 		expect(resolveNativeScriptPlatformModule(path.join(root, 'b/application'), ['.ts', '.js'], 'ios')).toBe(index);
+	});
+});
+
+describe('resolveProjectGlobalCssPath', () => {
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-global-css-')));
+	const write = (...files: string[]) => {
+		fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+		for (const file of files) fs.writeFileSync(path.join(root, 'src', file), '');
+	};
+
+	afterEach(() => fs.rmSync(path.join(root, 'src'), { recursive: true, force: true }));
+	afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+	it('prefers the platform SCSS, then platform CSS, SCSS, CSS and finally styles.css', () => {
+		const order = ['app.ios.scss', 'app.ios.css', 'app.scss', 'app.css', 'styles.css'];
+		write(...order);
+		for (const file of order) {
+			expect(resolveProjectGlobalCssPath('ios', root)).toBe(path.join(root, 'src', file));
+			fs.rmSync(path.join(root, 'src', file));
+		}
+		expect(resolveProjectGlobalCssPath('ios', root)).toBeNull();
+	});
+
+	it.each(['ios', 'android', 'visionos'] as const)('picks the %s stylesheet over the other platforms', (platform) => {
+		write('app.ios.scss', 'app.android.scss', 'app.visionos.scss', 'app.scss');
+		expect(resolveProjectGlobalCssPath(platform, root)).toBe(path.join(root, 'src', `app.${platform}.scss`));
+	});
+
+	it('skips platform stylesheets when the platform is unknown', () => {
+		write('app.ios.scss', 'app.scss');
+		expect(resolveProjectGlobalCssPath(undefined, root)).toBe(path.join(root, 'src', 'app.scss'));
 	});
 });

@@ -50,7 +50,7 @@ function createBundlerContextPlugin(opts: { excludeGlobalStylesheet?: boolean } 
 			// Under HMR the app entry imports the global stylesheet as a Vite CSS
 			// module; a raw copy here would reach core's launch-time `loadAppCss`
 			// as an untagged base stylesheet whose rules no edit can remove.
-			const globalStylesheet = opts.excludeGlobalStylesheet ? resolveProjectGlobalCssPath() : null;
+			const globalStylesheet = opts.excludeGlobalStylesheet ? resolveProjectGlobalCssPath(platform) : null;
 			const styleFiles = enumerate((ext) => styleExtsSet.has(ext)).filter((f) => !shouldExcludeAbsolute(f) && !(globalStylesheet && path.resolve(f) === globalStylesheet));
 			// Served, the entry imports this context: listing the entry here too
 			// would make it its own importer.

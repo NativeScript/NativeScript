@@ -206,9 +206,8 @@ function generateBootCode(opts: BootCodeOptions): string {
 	}
 
 	// ---- Global CSS injection (non-HMR, if the file exists) ----
-	// Prefer `app.css`, fall back to `styles.css` (common in web projects).
 	// Under HMR the app entry imports it as a Vite CSS module instead.
-	const hasAppCss = !opts.hmrActive && !!resolveProjectGlobalCssPath(projectRoot);
+	const hasAppCss = !opts.hmrActive && !!resolveProjectGlobalCssPath(opts.platform, projectRoot);
 
 	if (hasAppCss) {
 		// The virtual module's body calls `addTaggedAdditionalCSS(ast,
@@ -339,10 +338,10 @@ export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'
 			// CSS to JS without setting moduleType:'js', so vite:css still tries to run
 			// PostCSS on the JS output). This virtual module sidesteps that.
 			if (id === APP_CSS_RESOLVED) {
-				// Same resolver as the entry generator (app.css → styles.css fallback)
-				// so both always pick the same file. Only reached when a global
-				// stylesheet exists, but guard defensively against a mid-session delete.
-				const appCssPath = resolveProjectGlobalCssPath(getProjectEntry().projectRoot);
+				// Same resolver as the entry generator so both always pick the same
+				// file. Only reached when a global stylesheet exists, but guard
+				// defensively against a mid-session delete.
+				const appCssPath = resolveProjectGlobalCssPath(opts.platform, getProjectEntry().projectRoot);
 				if (!appCssPath) {
 					return { code: 'export default "";', moduleType: 'js' };
 				}
