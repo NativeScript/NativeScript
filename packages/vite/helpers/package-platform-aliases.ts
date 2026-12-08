@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getProjectRootPath } from './project.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
+import { resolveServedFile } from './resolver.js';
 import { matchesTsConfigPaths } from './ts-config-paths.js';
 
 const projectRoot = getProjectRootPath();
@@ -19,7 +20,7 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 	return {
 		name: 'ns-package-platform-resolver',
 		enforce: 'pre',
-		resolveId(id) {
+		async resolveId(id, importer, resolveOptions) {
 			if (!/^(@[^/]+\/[^@/]+|[^@/]+)$/.test(id)) {
 				return null;
 			}
@@ -30,8 +31,10 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 
 			// Only handle packages that exist in node_modules (real npm packages)
 			const packageName = id;
+			// Only the file is cached: Vite's `?v=` changes with each re-optimization.
+			const serve = (file: string | null) => (file ? resolveServedFile(this, file, importer, resolveOptions) : null);
 			if (resolveCache.has(packageName)) {
-				return resolveCache.get(packageName)!;
+				return serve(resolveCache.get(packageName)!);
 			}
 			// Compute once, then memoize (incl. the null "no rewrite" result so a
 			// known package short-circuits on the next resolve).
@@ -55,7 +58,7 @@ export function packagePlatformResolverPlugin(opts: { tsConfig: { paths?: Record
 			})();
 
 			resolveCache.set(packageName, resolved);
-			return resolved;
+			return serve(resolved);
 		},
 	};
 }

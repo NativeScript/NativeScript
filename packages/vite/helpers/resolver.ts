@@ -1,4 +1,4 @@
-import type { DevEnvironment, Plugin } from 'vite';
+import type { DevEnvironment, Plugin, Rolldown } from 'vite';
 import path from 'path';
 import { resolveNativeScriptPlatformModule } from './utils.js';
 import { normalizeModuleId } from './normalize-id.js';
@@ -35,14 +35,17 @@ export default function NativeScriptPlugin(options: { platform: 'ios' | 'android
 			// backslash form here makes Rolldown treat the same core file as a
 			// second module, double-evaluating widthProperty.register. No-op on
 			// POSIX. See normalize-id.ts for the full rationale.
-			const id = normalizeModuleId(file);
-			// With a dep optimizer, Vite's resolver versions node_modules files
-			// (`?v=`); resolving the platform file through it keeps one URL per
-			// file however the file is reached.
-			if ((this.environment as DevEnvironment | undefined)?.depsOptimizer) {
-				return (await this.resolve(id, importer, { ...resolveOptions, skipSelf: true })) ?? id;
-			}
-			return id;
+			return resolveServedFile(this, normalizeModuleId(file), importer, resolveOptions);
 		},
 	};
+}
+
+/**
+ * Hands a file a NativeScript resolver picked back to Vite's resolver when a
+ * deps optimizer exists, which versions node_modules files (`?v=`), so every
+ * resolver yields the same id, and the device one URL, for a file.
+ */
+export async function resolveServedFile(context: Rolldown.PluginContext, file: string, importer: string | undefined, options: Parameters<Rolldown.PluginContext['resolve']>[2]): Promise<Rolldown.ResolveIdResult> {
+	if (!(context.environment as DevEnvironment | undefined)?.depsOptimizer) return file;
+	return (await context.resolve(file, importer, { ...options, skipSelf: true })) ?? file;
 }
