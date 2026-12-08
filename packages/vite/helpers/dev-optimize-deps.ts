@@ -197,9 +197,13 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 	const strategy = getFrameworkServerStrategy(flavor);
 	const strategySpecifiers = new Set(strategy?.importMapSpecifiers?.() ?? []);
 	const mapPackages = collectImportMapSpecifiers({ projectRoot, strategy }).filter((spec) => isBareSpecifier(spec) && (strategySpecifiers.has(spec) || hasJavaScriptEntry(spec, projectRoot)));
-	// Imported by modules the scanner never reads: `virtual:ns-xhr-polyfill` (a boot import) and the
-	// `require` helper `nsModuleRequirePlugin` injects into served modules.
-	const unscannedImports = ['@nativescript/core/xhr', '@nativescript/core/file-system'];
+	// Imported by modules the scanner never reads: `virtual:ns-xhr-polyfill` (a boot import), the
+	// `require` helper `nsModuleRequirePlugin` injects into served modules, and the framework's entry
+	// boundary module, which the dev server adds to the app entry. A boundary module that isn't an
+	// installed package (a monorepo path alias) is app source, served like the rest of it.
+	const boundaryModule = strategy?.entryBoundary?.module;
+	const boundaryInstalled = !!boundaryModule && isBareSpecifier(boundaryModule) && !!(opts.packageDirs?.[packageNameOf(boundaryModule)] ?? findPackageInNodeModules(packageNameOf(boundaryModule), projectRoot));
+	const unscannedImports = ['@nativescript/core/xhr', '@nativescript/core/file-system', ...(boundaryInstalled ? [boundaryModule] : [])];
 	const include = [...new Set([...bootBare, ...unscannedImports, ...mapPackages])].filter((spec) => !isExcludedSpecifier(spec, exclude));
 
 	const mainEntry = getProjectFilePath(pkg.main);
