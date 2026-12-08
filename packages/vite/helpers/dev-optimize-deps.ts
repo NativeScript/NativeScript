@@ -159,8 +159,8 @@ export interface DevOptimizeDepsOptions {
  *   `preserveSymlinks` a linked package's files sit under `node_modules`, so
  *   Vite would pre-bundle it, or inline it into another pre-bundle, instead
  *   of serving its watched source.
- * - `include`: the bare imports of the dev boot module (a virtual module the
- *   scanner never reads), the import map's package keys (the app's
+ * - `include`: the bare imports of the dev boot module and the dev client
+ *   (virtual modules the scanner never reads), the import map's package keys (the app's
  *   `dependencies` with a JavaScript entry and the flavor's specifiers:
  *   compilers add imports of them that no source file has, such as
  *   Angular's template dependencies); never an excluded one.
@@ -204,7 +204,7 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 	const boundaryModule = strategy?.entryBoundary?.module;
 	const boundaryInstalled = !!boundaryModule && isBareSpecifier(boundaryModule) && !!(opts.packageDirs?.[packageNameOf(boundaryModule)] ?? findPackageInNodeModules(packageNameOf(boundaryModule), projectRoot));
 	const unscannedImports = ['@nativescript/core/xhr', '@nativescript/core/file-system', ...(boundaryInstalled ? [boundaryModule] : [])];
-	const include = [...new Set([...bootBare, ...unscannedImports, ...mapPackages])].filter((spec) => !isExcludedSpecifier(spec, exclude));
+	const include = [...new Set([...bootBare, ...clientImports.filter(isBareSpecifier), ...unscannedImports, ...mapPackages])].filter((spec) => !isExcludedSpecifier(spec, exclude));
 
 	const mainEntry = getProjectFilePath(pkg.main);
 	const files = [mainEntry, ...bootImports.filter((spec) => spec.startsWith('/')).map((spec) => path.join(projectRoot, spec))];
