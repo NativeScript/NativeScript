@@ -822,7 +822,7 @@ export class View extends ViewCommon {
 		return false;
 	}
 
-	public handleGestureTouch(event: android.view.MotionEvent): any {
+	public handleGestureTouch(event: android.view.MotionEvent, origin: View = this): any {
 		// This keeps a copy of gesture observers from the map to ensure concurrency
 		const allObservers = Object.values(this._gestureObservers);
 
@@ -836,7 +836,7 @@ export class View extends ViewCommon {
 			if (length === 1) {
 				const entry = observers[0];
 				if (entry) {
-					entry.androidOnTouchEvent(event);
+					entry.androidOnTouchEvent(event, origin);
 				}
 			} else {
 				// This keeps a copy of gesture observers list to ensure concurrency
@@ -845,14 +845,14 @@ export class View extends ViewCommon {
 				for (let i = 0; i < length; i++) {
 					const entry = observersCp[i];
 					if (entry) {
-						entry.androidOnTouchEvent(event);
+						entry.androidOnTouchEvent(event, origin);
 					}
 				}
 			}
 		}
 
 		if (this.parent instanceof View) {
-			this.parent.handleGestureTouch(event);
+			this.parent.handleGestureTouch(event, origin);
 		}
 	}
 

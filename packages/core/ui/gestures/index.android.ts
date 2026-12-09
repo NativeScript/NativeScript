@@ -25,6 +25,18 @@ interface TapAndDoubleTapGestureListener {
 	new (observer: GesturesObserver, target: View, type: number): android.view.GestureDetector.SimpleOnGestureListener;
 }
 
+// A touch is delivered to the observers of the view it started on and of each ancestor
+// (View.handleGestureTouch), so a doubleTap observed anywhere on that path competes with a tap.
+function doubleTapObservedOnPath(origin: View): boolean {
+	for (let view = origin; view && typeof view.getGestureObservers === 'function'; view = view.parent as View) {
+		if (view.getGestureObservers(GestureTypes.doubleTap)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 let TapAndDoubleTapGestureListener: TapAndDoubleTapGestureListener;
 function initializeTapAndDoubleTapGestureListener() {
 	if (TapAndDoubleTapGestureListener) {
@@ -67,8 +79,8 @@ function initializeTapAndDoubleTapGestureListener() {
 
 		public onDown(motionEvent: android.view.MotionEvent): boolean {
 			const tapTime = Date.now();
-			// Without a doubleTap observer every tap stands alone, however quickly it follows the last.
-			this._isDoubleTapping = !!this._target.getGestureObservers(GestureTypes.doubleTap) && tapTime - this._lastUpTime <= TapAndDoubleTapGestureListenerImpl.DoubleTapTimeout;
+			// Without a competing doubleTap every tap stands alone, however quickly it follows the last.
+			this._isDoubleTapping = tapTime - this._lastUpTime <= TapAndDoubleTapGestureListenerImpl.DoubleTapTimeout && doubleTapObservedOnPath(this._observer.touchOrigin);
 			if (this._isDoubleTapping) {
 				this._handleDoubleTap(motionEvent);
 			}
@@ -84,7 +96,7 @@ function initializeTapAndDoubleTapGestureListener() {
 		}
 
 		private _handleSingleTap(motionEvent: android.view.MotionEvent): void {
-			if (this._target.getGestureObservers(GestureTypes.doubleTap)) {
+			if (doubleTapObservedOnPath(this._observer.touchOrigin)) {
 				// In the case of having both tap and double-tap observers, keep a copy of motion event
 				// This will ensure that the event data will be the same even after tap timeout emits
 				const eventCp = android.view.MotionEvent.obtain(motionEvent);
@@ -95,12 +107,8 @@ function initializeTapAndDoubleTapGestureListener() {
 						_executeCallback(this._observer, args);
 					}
 
-					if (this._tapTimeoutId != null) {
-						if (this._tapTimeoutId !== timeoutId) {
-							clearTimeout(this._tapTimeoutId);
-						} else {
-							this._tapTimeoutId = null;
-						}
+					if (this._tapTimeoutId === timeoutId) {
+						this._tapTimeoutId = null;
 					}
 				}, TapAndDoubleTapGestureListenerImpl.DoubleTapTimeout);
 				this._tapTimeoutId = timeoutId;
@@ -270,6 +278,11 @@ export class GesturesObserver extends GesturesObserverBase {
 
 	private _eventData: TouchGestureEventData;
 
+	/**
+	 * The view the touch being dispatched started on; only set while the detectors run.
+	 */
+	public touchOrigin: View;
+
 	private _onTargetLoaded: (data: EventData) => void;
 	private _onTargetUnloaded: (data: EventData) => void;
 
@@ -380,7 +393,9 @@ export class GesturesObserver extends GesturesObserverBase {
 		});
 	}
 
-	public androidOnTouchEvent(motionEvent: android.view.MotionEvent) {
+	public androidOnTouchEvent(motionEvent: android.view.MotionEvent, origin?: View) {
+		this.touchOrigin = origin ?? this.target;
+
 		if (this._notifyTouch) {
 			if (!this._eventData) {
 				this._eventData = new TouchGestureEventData();
@@ -409,6 +424,8 @@ export class GesturesObserver extends GesturesObserverBase {
 		if (this._rotateGestureDetector) {
 			this._rotateGestureDetector.onTouchEvent(motionEvent);
 		}
+
+		this.touchOrigin = null;
 	}
 }
 
