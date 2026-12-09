@@ -158,6 +158,8 @@ export function _setAndroidFragmentTransitions(animated: boolean, navigationTran
 
 	let currentFragmentNeedsDifferentAnimation = false;
 	if (currentEntry) {
+		// Its first-show animator would otherwise run again when its kept fragment is shown.
+		currentEntry.isNestedDefaultTransition = false;
 		_updateTransitions(currentEntry);
 		if (currentEntry.transitionName !== name || currentEntry.transition !== transition || isNestedDefaultTransition) {
 			clearExitAndReenterTransitions(currentEntry, true);
@@ -467,6 +469,15 @@ function cloneExpandedTransitionListener(attachedListener: AttachedTransitionLis
 
 function clearExitAndReenterTransitions(entry: ExpandedEntry, removeListener: boolean): void {
 	const fragment: androidx.fragment.app.Fragment = entry.fragment;
+	if (!fragment) {
+		if (removeListener) {
+			entry.exitTransitionListener = null;
+			entry.reenterTransitionListener = null;
+		}
+
+		return;
+	}
+
 	const exitListener = entry.exitTransitionListener;
 	if (exitListener) {
 		const exitTransition = fragment.getExitTransition();
@@ -559,6 +570,15 @@ function clearTransitions(entry: ExpandedEntry, removeListener: boolean): void {
 	clearExitAndReenterTransitions(entry, removeListener);
 
 	const fragment: androidx.fragment.app.Fragment = entry.fragment;
+	if (!fragment) {
+		if (removeListener) {
+			entry.enterTransitionListener = null;
+			entry.returnTransitionListener = null;
+		}
+
+		return;
+	}
+
 	const enterListener = entry.enterTransitionListener;
 	if (enterListener) {
 		const enterTransition = fragment.getEnterTransition();
