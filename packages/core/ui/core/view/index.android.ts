@@ -703,7 +703,7 @@ export class View extends ViewCommon {
 		return this.hasListeners(ViewCommon.androidOverflowInsetEvent);
 	}
 
-	public _getChildFragmentManager(): androidx.fragment.app.FragmentManager {
+	public _getChildFragmentManager(child?: ViewBase): androidx.fragment.app.FragmentManager {
 		return null;
 	}
 
@@ -720,6 +720,7 @@ export class View extends ViewCommon {
 		if (!manager) {
 			// An ancestor may be a ViewBase that is no View (a TabViewItem), which has fragments of its own.
 			let view: ViewBase = this;
+			let child: ViewBase = null;
 			let frameOrTabViewItemFound = false;
 			while (view) {
 				// when interacting with nested fragments instead of using getSupportFragmentManager
@@ -744,13 +745,14 @@ export class View extends ViewCommon {
 				const fragments = view as any;
 				if (fragments._hasFragments) {
 					if (frameOrTabViewItemFound) {
-						manager = fragments._getChildFragmentManager();
+						manager = fragments._getChildFragmentManager(child);
 						break;
 					}
 
 					frameOrTabViewItemFound = true;
 				}
 
+				child = view;
 				view = view.parent;
 			}
 
