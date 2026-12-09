@@ -38,6 +38,7 @@ function initializeTapAndDoubleTapGestureListener() {
 		private _type: GestureTypes;
 
 		private _lastUpTime = 0;
+		private _isDoubleTapping = false;
 		private _tapTimeoutId: NodeJS.Timeout;
 
 		private static DoubleTapTimeout = android.view.ViewConfiguration.getDoubleTapTimeout();
@@ -51,6 +52,13 @@ function initializeTapAndDoubleTapGestureListener() {
 		}
 
 		public onSingleTapUp(motionEvent: android.view.MotionEvent): boolean {
+			if (this._isDoubleTapping) {
+				// This up ends a double tap; a quick third tap starts a new sequence.
+				this._isDoubleTapping = false;
+				this._lastUpTime = 0;
+				return true;
+			}
+
 			this._handleSingleTap(motionEvent);
 			this._lastUpTime = Date.now();
 
@@ -59,7 +67,9 @@ function initializeTapAndDoubleTapGestureListener() {
 
 		public onDown(motionEvent: android.view.MotionEvent): boolean {
 			const tapTime = Date.now();
-			if (tapTime - this._lastUpTime <= TapAndDoubleTapGestureListenerImpl.DoubleTapTimeout) {
+			// Without a doubleTap observer every tap stands alone, however quickly it follows the last.
+			this._isDoubleTapping = !!this._target.getGestureObservers(GestureTypes.doubleTap) && tapTime - this._lastUpTime <= TapAndDoubleTapGestureListenerImpl.DoubleTapTimeout;
+			if (this._isDoubleTapping) {
 				this._handleDoubleTap(motionEvent);
 			}
 
@@ -323,7 +333,12 @@ export class GesturesObserver extends GesturesObserverBase {
 			case GestureTypes.doubleTap:
 			case GestureTypes.longPress: {
 				initializeTapAndDoubleTapGestureListener();
-				recognizer = this._simpleGestureDetector = <any>new androidx.core.view.GestureDetectorCompat(target._context, new TapAndDoubleTapGestureListener(this, this.target, type));
+				const detector = new androidx.core.view.GestureDetectorCompat(target._context, new TapAndDoubleTapGestureListener(this, this.target, type));
+				// Double taps are detected by the listener itself. Left enabled, the platform's own
+				// detection swallows onSingleTapUp for any second tap within the double-tap timeout,
+				// dropping quick repeat taps on views that only listen for tap.
+				detector.setOnDoubleTapListener(null);
+				recognizer = this._simpleGestureDetector = <any>detector;
 				break;
 			}
 			case GestureTypes.pinch: {
