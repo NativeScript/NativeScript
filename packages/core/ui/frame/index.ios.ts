@@ -121,42 +121,29 @@ export class Frame extends FrameBase {
 			throw new Error('Required page does not have a viewController created.');
 		}
 
-		const clearHistory = backstackEntry.entry.clearHistory;
+		const navigationType = this._executingContext?.navigationType ?? NavigationType.forward;
+		const isReplace = navigationType === NavigationType.replace;
+		const clearHistory = FrameBase._clearsHistory(backstackEntry, navigationType);
 		if (clearHistory) {
 			navDepth = -1;
 		}
 
-		const isReplace = this._executingContext && this._executingContext.navigationType === NavigationType.replace;
+		const seeded = isReplace ? [] : (backstackEntry.seededBackstack ?? []);
+		const seededControllers = seeded.map((seed) => {
+			navDepth++;
+			prepareController(this, seed, this._getIsAnimatedNavigation(seed.entry));
+
+			return seed.resolvedPage.ios as UIViewController;
+		});
+
 		if (!isReplace) {
 			navDepth++;
 		}
 
-		let navigationTransition: NavigationTransition;
 		const animated = this.currentPage ? this._getIsAnimatedNavigation(backstackEntry.entry) : false;
-		if (animated) {
-			navigationTransition = this._getNavigationTransition(backstackEntry.entry);
-			viewController[TRANSITION] = navigationTransition;
-		} else {
-			//https://github.com/NativeScript/NativeScript/issues/1787
-			viewController[TRANSITION] = { name: NON_ANIMATED_TRANSITION };
-		}
-
-		// UIKit disables content Back when custom animation callbacks are advertised.
-		let delegate: UINavigationControllerDelegate;
-		if (navigationTransition) {
-			if (!transitionControllerDelegate) {
-				transitionControllerDelegate = UINavigationControllerTransitionDelegateImpl.new();
-			}
-			delegate = transitionControllerDelegate;
-		} else {
-			if (!navControllerDelegate) {
-				navControllerDelegate = UINavigationControllerDelegateImpl.new();
-			}
-			delegate = navControllerDelegate;
-		}
-
-		this._ios.controller.delegate = delegate;
-		viewController[DELEGATE] = delegate;
+		// Popping to a seed animates as if this entry was pushed.
+		const navigationTransition = prepareController(this, backstackEntry, animated || (seeded.length > 0 && this._getIsAnimatedNavigation(backstackEntry.entry)));
+		this._ios.controller.delegate = viewController[DELEGATE];
 
 		const nativeTransition = _getNativeTransition(navigationTransition, true, this.direction);
 		if (!nativeTransition && navigationTransition) {
@@ -173,9 +160,6 @@ export class Frame extends FrameBase {
 			}
 		}
 
-		backstackEntry[NAV_DEPTH] = navDepth;
-		viewController[ENTRY] = backstackEntry;
-
 		if (!animated && SDK_VERSION > 10) {
 			// Reset back button title before pushing view controller to prevent
 			// displaying default 'back' title (when NavigaitonButton custom title is set).
@@ -189,7 +173,19 @@ export class Frame extends FrameBase {
 			this._updateActionBar(backstackEntry.resolvedPage, true);
 			// Core defaults modalPresentationStyle to 1 for standard frame navigation
 			// for all others, it's modal presentation
-			this.pushViewControllerAnimated(viewController, animated, this._ios?.controller?.modalPresentationStyle !== 1);
+			const isModal = this._ios?.controller?.modalPresentationStyle !== 1;
+			if (seededControllers.length) {
+				viewController.navigationItem.hidesBackButton = false;
+				const newControllers = NSArray.arrayWithArray<UIViewController>([...seededControllers, viewController]);
+				afterCurrentTransition(this._ios.controller, isModal, () => this._ios.controller.setViewControllersAnimated(newControllers, false));
+				if (Trace.isEnabled()) {
+					Trace.write(`${this}.setViewControllersAnimated([${seededControllers.length} seeded, ${viewController}], false); depth = ${navDepth}`, Trace.categories.Navigation);
+				}
+
+				return;
+			}
+
+			afterCurrentTransition(this._ios.controller, isModal, () => this._ios.controller.pushViewControllerAnimated(viewController, animated));
 			if (Trace.isEnabled()) {
 				Trace.write(`${this}.pushViewControllerAnimated(${viewController}, ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
 			}
@@ -199,8 +195,9 @@ export class Frame extends FrameBase {
 
 		// We should clear the entire history.
 		if (clearHistory) {
-			viewController.navigationItem.hidesBackButton = true;
-			const newControllers = NSMutableArray.alloc().initWithCapacity(1);
+			viewController.navigationItem.hidesBackButton = seededControllers.length === 0;
+			const newControllers = NSMutableArray.alloc().initWithCapacity(seededControllers.length + 1);
+			seededControllers.forEach((controller) => newControllers.addObject(controller));
 			newControllers.addObject(viewController);
 
 			// Mark all previous ViewControllers as cleared
@@ -211,7 +208,7 @@ export class Frame extends FrameBase {
 
 			this._ios.controller.setViewControllersAnimated(newControllers, animated);
 			if (Trace.isEnabled()) {
-				Trace.write(`${this}.setViewControllersAnimated([${viewController}], ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
+				Trace.write(`${this}.setViewControllersAnimated([${seededControllers.length} seeded, ${viewController}], ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
 			}
 
 			return;
@@ -248,18 +245,6 @@ export class Frame extends FrameBase {
 		this._ios.controller.pushViewControllerAnimated(viewController, animated);
 		if (Trace.isEnabled()) {
 			Trace.write(`${this}.pushViewControllerAnimated(${viewController}, ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
-		}
-	}
-
-	private pushViewControllerAnimated(viewController: UIViewController, animated: boolean, isModal: boolean) {
-		const transitionCoordinator = this._ios.controller.transitionCoordinator;
-		if (!isModal && transitionCoordinator) {
-			transitionCoordinator.animateAlongsideTransitionCompletion(null, () => {
-				this._ios.controller.pushViewControllerAnimated(viewController, animated);
-			});
-		} else {
-			// modal should always push immediately without transition coordinator
-			this._ios.controller.pushViewControllerAnimated(viewController, animated);
 		}
 	}
 
@@ -392,6 +377,54 @@ export class Frame extends FrameBase {
 			viewController,
 		});
 	}
+}
+
+function afterCurrentTransition(controller: UINavigationController, isModal: boolean, action: () => void) {
+	const transitionCoordinator = controller.transitionCoordinator;
+	if (!isModal && transitionCoordinator) {
+		transitionCoordinator.animateAlongsideTransitionCompletion(null, action);
+	} else {
+		// modal should always push immediately without transition coordinator
+		action();
+	}
+}
+
+/**
+ * Tags the entry's controller with what the navigation delegates and the page lifecycle read back.
+ * @returns The transition recorded for the controller, if animated.
+ */
+function prepareController(frame: Frame, backstackEntry: BackstackEntry, animated: boolean): NavigationTransition {
+	const viewController: UIViewController = backstackEntry.resolvedPage.ios;
+	if (!viewController) {
+		throw new Error('Required page does not have a viewController created.');
+	}
+
+	let navigationTransition: NavigationTransition;
+	if (animated) {
+		navigationTransition = frame._getNavigationTransition(backstackEntry.entry);
+		viewController[TRANSITION] = navigationTransition;
+	} else {
+		//https://github.com/NativeScript/NativeScript/issues/1787
+		viewController[TRANSITION] = { name: NON_ANIMATED_TRANSITION };
+	}
+
+	// UIKit disables content Back when custom animation callbacks are advertised.
+	if (navigationTransition) {
+		if (!transitionControllerDelegate) {
+			transitionControllerDelegate = UINavigationControllerTransitionDelegateImpl.new();
+		}
+		viewController[DELEGATE] = transitionControllerDelegate;
+	} else {
+		if (!navControllerDelegate) {
+			navControllerDelegate = UINavigationControllerDelegateImpl.new();
+		}
+		viewController[DELEGATE] = navControllerDelegate;
+	}
+
+	backstackEntry[NAV_DEPTH] = navDepth;
+	viewController[ENTRY] = backstackEntry;
+
+	return navigationTransition;
 }
 
 const transitionDelegates = new Array<TransitionDelegate>();

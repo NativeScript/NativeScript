@@ -23,6 +23,7 @@ export interface NavigationEntry extends ViewEntry {
 	transitionAndroid?: NavigationTransition;
 	backstackVisible?: boolean;
 	clearHistory?: boolean;
+	backstack?: NavigationEntry[];
 }
 
 export interface BackstackEntry {
@@ -34,6 +35,11 @@ export interface BackstackEntry {
 	viewSavedState?: any;
 	frameId?: number;
 	recreated?: boolean;
+	/**
+	 * @private
+	 * Entries resolved from `NavigationEntry.backstack`, placed below this one once it is shown.
+	 */
+	seededBackstack?: BackstackEntry[];
 }
 
 export interface NavigationContext {

@@ -93,3 +93,59 @@ export function test_back_after_activity_recreation(done: (error?: Error) => voi
 	};
 	setTimeout(poll, 50);
 }
+
+function pollUntil(done: (error?: Error) => void, timeoutMs: number, step: () => boolean | void) {
+	const deadline = Date.now() + timeoutMs;
+	const poll = () => {
+		try {
+			if (step()) {
+				done();
+				return;
+			}
+			TKUnit.assertTrue(Date.now() < deadline, 'timed out');
+			setTimeout(poll, 50);
+		} catch (e) {
+			done(e);
+		}
+	};
+	setTimeout(poll, 50);
+}
+
+export function test_animated_back_to_seeded_page(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	frame.navigate({ create: () => new Page(), clearHistory: true, animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+	const seed = new Page();
+	frame.navigate({ create: () => new Page(), animated: true, transition: { name: 'slide', duration: 50 }, backstack: [{ create: () => seed }] });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+
+	TKUnit.assertTrue(frame.onBackPressed(), 'back handled');
+	pollUntil(done, 10000, () => {
+		if (frame.navigationQueueIsEmpty() && frame.currentPage === seed) {
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+			TKUnit.assertTrue(seed.isLoaded, 'seed loaded');
+			return true;
+		}
+	});
+}
+
+export function test_back_to_seeded_page_after_activity_recreation(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	const seed = new Page();
+	frame.navigate({ create: () => new Page(), animated: false, backstack: [{ create: () => seed }] });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+	const activity = frame.android.activity;
+	activity.recreate();
+
+	let wentBack = false;
+	pollUntil(done, 10000, () => {
+		if (!wentBack && frame.android.activity !== activity && frame.isLoaded && frame.currentPage.isLoaded) {
+			TKUnit.assertEqual(frame.backStack.length, 1, 'seed kept across recreation');
+			wentBack = true;
+			frame.goBack();
+		} else if (wentBack && frame.navigationQueueIsEmpty() && frame.currentPage === seed) {
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+			return true;
+		}
+	});
+}

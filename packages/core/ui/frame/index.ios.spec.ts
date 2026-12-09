@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Frame } from './index.ios';
 import { IOSHelper } from '../core/view/view-helper';
+import { NavigationType } from './frame-interfaces';
 
 const animation = 'navigationControllerAnimationControllerForOperationFromViewControllerToViewController';
 const interaction = 'navigationControllerInteractionControllerForAnimationController';
@@ -76,5 +77,132 @@ describe('iOS Frame navigation delegates', () => {
 		const reused = navigate(undefined, {}, true, viewController);
 		expect(reused.delegate[animation]).toBeUndefined();
 		expect(viewController._transition).toBeUndefined();
+	});
+});
+
+/**
+ * Minimal NSArray/NSMutableArray stand-ins: `_navigateCore` only builds controller lists.
+ */
+class FakeMutableArray extends Array<any> {
+	static alloc() {
+		return new FakeMutableArray();
+	}
+	static arrayWithArray(items: any[]) {
+		return FakeMutableArray.from(items);
+	}
+	initWithCapacity() {
+		return this;
+	}
+	initWithArray(items: any[]) {
+		this.push(...items);
+		return this;
+	}
+	get count() {
+		return this.length;
+	}
+	get lastObject() {
+		return this[this.length - 1];
+	}
+	objectAtIndex(i: number) {
+		return this[i];
+	}
+	addObject(item: any) {
+		this.push(item);
+	}
+	removeLastObject() {
+		this.pop();
+	}
+}
+
+function seededFrame(options: { first?: boolean; transition?: any; navigationType?: NavigationType; controllers?: any[] } = {}) {
+	const controller = {
+		modalPresentationStyle: 1,
+		viewControllers: FakeMutableArray.arrayWithArray(options.controllers ?? []),
+		setViewControllersAnimated: vi.fn(),
+		pushViewControllerAnimated: vi.fn(),
+	};
+	const current = options.first ? undefined : { entry: {}, resolvedPage: {} };
+	const frame = {
+		_ios: { controller },
+		currentPage: current?.resolvedPage ?? null,
+		_currentEntry: current,
+		_executingContext: options.navigationType === undefined ? undefined : { navigationType: options.navigationType },
+		backStack: [],
+		_updateActionBar: vi.fn(),
+		_getIsAnimatedNavigation: () => true,
+		_getNavigationTransition: () => options.transition,
+		direction: 'ltr',
+	};
+	const entry = (name: string) => ({ entry: { name }, resolvedPage: { ios: { name, navigationItem: {} } } }) as any;
+	const seeds = [entry('bottom'), entry('middle')];
+	const top = { ...entry('top'), seededBackstack: seeds };
+
+	return { frame, controller, seeds, top, navigate: () => Frame.prototype._navigateCore.call(frame as any, top) };
+}
+
+describe('iOS Frame navigation with a seeded backstack', () => {
+	beforeAll(() => {
+		vi.spyOn(IOSHelper, 'invalidateStatusBarAppearance').mockImplementation(() => {});
+		vi.stubGlobal('NSArray', FakeMutableArray);
+		vi.stubGlobal('NSMutableArray', FakeMutableArray);
+	});
+
+	afterAll(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('puts the seeded controllers below the navigated one, tagged for back navigation', () => {
+		const { controller, seeds, top, navigate } = seededFrame({ controllers: [{}, {}] });
+
+		navigate();
+
+		const [controllers, animated] = controller.setViewControllersAnimated.mock.calls[0];
+		expect([...controllers]).toEqual([seeds[0].resolvedPage.ios, seeds[1].resolvedPage.ios, top.resolvedPage.ios]);
+		expect(animated).toBe(true);
+		expect([...seeds, top].map((e) => e._navDepth)).toEqual([0, 1, 2]);
+		[...seeds, top].forEach((e) => {
+			expect(e.resolvedPage.ios._entry).toBe(e);
+			expect(e.resolvedPage.ios._delegate).toBeDefined();
+		});
+		expect(top.resolvedPage.ios.navigationItem.hidesBackButton).toBe(false);
+	});
+
+	it('records the custom transition of seeded entries so popping from them animates', () => {
+		const transition = { name: 'fade' };
+		const { seeds, navigate } = seededFrame({ transition });
+
+		navigate();
+
+		seeds.forEach((seed) => {
+			expect(seed.resolvedPage.ios._transition).toBe(transition);
+			expect(seed.resolvedPage.ios._delegate[animation]).toBeTypeOf('function');
+		});
+	});
+
+	it('seeds a first navigation without animating it, keeping the transition for popping back', () => {
+		const transition = { name: 'fade' };
+		const { controller, seeds, top, navigate } = seededFrame({ first: true, transition });
+
+		navigate();
+
+		expect(controller.pushViewControllerAnimated).not.toHaveBeenCalled();
+		const [controllers, animated] = controller.setViewControllersAnimated.mock.calls[0];
+		expect([...controllers]).toEqual([...seeds, top].map((e) => e.resolvedPage.ios));
+		expect(animated).toBe(false);
+		expect(top.resolvedPage.ios._transition).toBe(transition);
+		expect(top.resolvedPage.ios.navigationItem.hidesBackButton).toBe(false);
+	});
+
+	it('keeps the native stack when a seeded page is replaced', () => {
+		const below = {};
+		const { controller, seeds, top, navigate } = seededFrame({ navigationType: NavigationType.replace, controllers: [below, {}] });
+		top.entry.clearHistory = true;
+
+		navigate();
+
+		const [controllers] = controller.setViewControllersAnimated.mock.calls[0];
+		expect([...controllers]).toEqual([below, top.resolvedPage.ios]);
+		seeds.forEach((seed) => expect(seed.resolvedPage.ios._entry).toBeUndefined());
 	});
 });
