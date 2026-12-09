@@ -219,11 +219,7 @@ export class Frame extends FrameBase {
 			backstackEntry = this._executingContext?.entry ?? this._currentEntry;
 		}
 
-		if (backstackEntry && backstackEntry.fragment && backstackEntry.fragment.isAdded()) {
-			return backstackEntry.fragment.getChildFragmentManager();
-		}
-
-		return null;
+		return getAddedFragment(backstackEntry)?.getChildFragmentManager() ?? null;
 	}
 
 	private _findEntryForPage(page: ViewBase): BackstackEntry {
@@ -264,7 +260,7 @@ export class Frame extends FrameBase {
 	}
 
 	private disposeCurrentFragment(): void {
-		const fragments = [this._currentEntry, ...this.backStack].map((entry) => entry?.fragment).filter((fragment) => fragment?.isAdded());
+		const fragments = [this._currentEntry, ...this.backStack].map(getAddedFragment).filter(Boolean);
 		if (!fragments.length) {
 			return;
 		}
@@ -462,8 +458,8 @@ export class Frame extends FrameBase {
 			// transaction.setTransition(androidx.fragment.app.FragmentTransaction.TRANSIT_FRAGMENT_OPEN);
 		}
 
-		const currentFragment = currentEntry?.fragment;
-		if (!currentFragment?.isAdded() || FrameBase._clearsHistory(newEntry, navigationType)) {
+		const currentFragment = getAddedFragment(currentEntry);
+		if (!currentFragment || FrameBase._clearsHistory(newEntry, navigationType)) {
 			// Also drops the hidden fragments of the cleared history.
 			transaction.replace(this.containerViewId, newFragment, newFragmentTag);
 		} else {
@@ -491,8 +487,8 @@ export class Frame extends FrameBase {
 		transaction.setReorderingAllowed(true);
 
 		const currentEntry = this._currentEntry;
-		const backFragment = backstackEntry.fragment;
-		const reuseFragment = !!backFragment && backFragment.isAdded() && !backFragment.isRemoving();
+		const backFragment = getAddedFragment(backstackEntry);
+		const reuseFragment = !!backFragment && !backFragment.isRemoving();
 
 		if (!reuseFragment) {
 			// Seeded entries, entries disposed with their frame's view, and
@@ -511,14 +507,15 @@ export class Frame extends FrameBase {
 		// Hidden fragments run no effect when removed, so skipped entries need no clearing.
 		const backStack = this.backStack;
 		for (let i = backStack.indexOf(backstackEntry) + 1; i < backStack.length; i++) {
-			const skipped = backStack[i].fragment;
-			if (skipped?.isAdded()) {
+			const skipped = getAddedFragment(backStack[i]);
+			if (skipped) {
 				transaction.remove(skipped);
 			}
 		}
 
-		if (currentEntry?.fragment?.isAdded()) {
-			transaction.remove(currentEntry.fragment);
+		const currentFragment = getAddedFragment(currentEntry);
+		if (currentFragment) {
+			transaction.remove(currentFragment);
 		}
 
 		if (reuseFragment) {
@@ -551,7 +548,7 @@ export class Frame extends FrameBase {
 		const fragment = entry.fragment;
 		if (fragment) {
 			// Removing the shown fragment here would blank the frame.
-			if (fragment.isAdded() && fragment.isHidden()) {
+			if (getAddedFragment(entry)?.isHidden()) {
 				removeAddedFragment(fragment);
 			}
 			_clearFragment(entry);
@@ -781,6 +778,12 @@ class AndroidFrame extends Observable implements AndroidFrameDefinition {
 
 		return undefined;
 	}
+}
+
+function getAddedFragment(entry: BackstackEntry): androidx.fragment.app.Fragment | null {
+	const fragment: androidx.fragment.app.Fragment = entry?.fragment;
+
+	return fragment?.isAdded() ? fragment : null;
 }
 
 function removeAddedFragment(fragment: androidx.fragment.app.Fragment): void {
