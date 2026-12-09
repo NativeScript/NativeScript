@@ -21,7 +21,7 @@ import { NativeWindowEvents } from '../../native-window/native-window-interfaces
 import { AndroidNativeWindow } from '../../native-window/native-window.android';
 import { isEmbedded, setEmbeddedView } from '../embedding';
 import { CALLBACKS, FRAMEID, framesCache, setFragmentCallbacks } from './frame-helper-for-android';
-import { SDK_VERSION } from '../../utils';
+import { SDK_VERSION, layout } from '../../utils';
 import { getNativeScriptGlobals } from '../../globals/global-utils';
 import { _observeBackPressedListeners, _setBackPressedListenersChangedHandler } from '../../application/back-pressed-listeners';
 
@@ -80,6 +80,7 @@ export class Frame extends FrameBase {
 	private _isReset = false;
 	private _cachedTransitionState: TransitionState;
 	private _pendingResume: BackstackEntry;
+	private _interactiveBack: InteractiveBack;
 
 	constructor() {
 		super();
@@ -310,6 +311,11 @@ export class Frame extends FrameBase {
 	}
 
 	public setCurrent(entry: BackstackEntry, navigationType: NavigationType): void {
+		// Only the gesture completes the navigation it drives.
+		if (this._interactiveBack) {
+			return;
+		}
+
 		const current = this._currentEntry;
 		const currentEntryChanged = current !== entry;
 		if (currentEntryChanged) {
@@ -391,6 +397,143 @@ export class Frame extends FrameBase {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Reveals the previous page under the current one for a back gesture.
+	 * Returns false when this frame cannot follow the gesture.
+	 * @internal
+	 */
+	public _startInteractiveBack(swipeEdge: number): boolean {
+		if (this._interactiveBack || !this.nativeViewProtected?.isLaidOut()) {
+			return false;
+		}
+
+		const from = this._currentEntry;
+		const backStack = this.backStack;
+		const entry = backStack[backStack.length - 1];
+		const fragment: androidx.fragment.app.Fragment = entry?.fragment;
+		const isKept = !!fragment && fragment.isAdded() && fragment.isHidden() && !fragment.isRemoving();
+		if (!isKept || !from?.fragment?.isAdded() || !from.resolvedPage?.nativeViewProtected) {
+			return false;
+		}
+
+		if (this._startInteractiveBackNavigation() !== entry) {
+			return false;
+		}
+
+		// The revealed page follows the gesture, not its own transitions.
+		_clearFragment(entry);
+		const transaction = fragment.getParentFragmentManager().beginTransaction();
+		transaction.setReorderingAllowed(true);
+		transaction.show(fragment);
+		transaction.commitNowAllowingStateLoss();
+
+		// Exit animators can leave their end values on the hidden view.
+		applyPageTransform(entry.resolvedPage);
+
+		this._interactiveBack = {
+			entry,
+			from,
+			settling: false,
+			direction: swipeEdge === BACK_EVENT_EDGE_RIGHT ? -1 : 1,
+		};
+
+		return true;
+	}
+
+	/**
+	 * @internal
+	 */
+	public _updateInteractiveBack(progress: number): void {
+		const state = this._interactiveBack;
+		const view: android.view.View = state && !state.settling ? state.from.resolvedPage?.nativeViewProtected : null;
+		if (!view) {
+			return;
+		}
+
+		const scale = 1 - INTERACTIVE_BACK_SCALE * progress;
+		view.setScaleX(scale);
+		view.setScaleY(scale);
+		view.setTranslationX(state.direction * interactiveBackShift(view) * progress);
+	}
+
+	/**
+	 * @internal
+	 */
+	public _cancelInteractiveBack(): void {
+		const state = this._interactiveBack;
+		if (!state || state.settling) {
+			return;
+		}
+
+		state.settling = true;
+		const page = state.from.resolvedPage;
+		animateInteractiveBackView(page?.nativeViewProtected, page?.scaleX ?? 1, layout.toDevicePixels(page?.translateX ?? 0), page?.opacity ?? 1, INTERACTIVE_BACK_CANCEL_DURATION, () => this._finishInteractiveBack(state, false));
+	}
+
+	/**
+	 * Completes the back gesture. Returns false when no gesture is in progress.
+	 * @internal
+	 */
+	public _commitInteractiveBack(): boolean {
+		const state = this._interactiveBack;
+		if (!state || state.settling) {
+			return false;
+		}
+
+		state.settling = true;
+		const view: android.view.View = state.from.resolvedPage?.nativeViewProtected;
+		animateInteractiveBackView(view, view?.getScaleX() ?? 1, state.direction * (view?.getWidth() ?? 0), 0, INTERACTIVE_BACK_COMMIT_DURATION, () => this._finishInteractiveBack(state, true));
+
+		return true;
+	}
+
+	private _finishInteractiveBack(state: InteractiveBack, committed: boolean): void {
+		if (this._interactiveBack !== state) {
+			return;
+		}
+
+		this._interactiveBack = null;
+		const { entry, from } = state;
+		const fragment: androidx.fragment.app.Fragment = entry.fragment;
+		const transaction = fragment?.isAdded() ? fragment.getParentFragmentManager().beginTransaction() : null;
+		transaction?.setReorderingAllowed(true);
+
+		if (committed) {
+			_clearEntry(from);
+			if (transaction) {
+				if (from.fragment?.isAdded()) {
+					transaction.remove(from.fragment);
+				}
+
+				transaction.setMaxLifecycle(fragment, androidx.lifecycle.Lifecycle.State.RESUMED);
+				transaction.commitNowAllowingStateLoss();
+			}
+
+			applyPageTransform(from.resolvedPage);
+			_updateTransitions(entry);
+			if (this._executingContext?.entry === entry) {
+				this.setCurrent(entry, NavigationType.back);
+			}
+
+			return;
+		}
+
+		applyPageTransform(from.resolvedPage);
+		if (transaction) {
+			transaction.hide(fragment);
+			transaction.commitNowAllowingStateLoss();
+		}
+
+		_updateTransitions(entry);
+		const page = entry.resolvedPage;
+		if (page?.isLoaded) {
+			page.callUnloaded();
+		}
+
+		this._resolvedPage = from.resolvedPage;
+		this._abortInteractiveBackNavigation();
 	}
 
 	// HACK: This @profile decorator creates a circular dependency
@@ -624,6 +767,12 @@ export class Frame extends FrameBase {
 			this._onDetachedFromWindow();
 		}
 
+		if (this._interactiveBack) {
+			this._interactiveBack.from.resolvedPage?.nativeViewProtected?.animate().cancel();
+			this._interactiveBack = null;
+			this._abortInteractiveBackNavigation();
+		}
+
 		this._tearDownPending = !!this._executingContext;
 
 		const current = this._currentEntry;
@@ -847,6 +996,72 @@ function completeBackNavigationRunnable(frame: Frame, entry: BackstackEntry): ja
 	});
 }
 
+interface InteractiveBack {
+	entry: BackstackEntry;
+	from: BackstackEntry;
+	settling: boolean;
+	// 1 when the gesture starts at the left edge.
+	direction: number;
+}
+
+// androidx.activity.BackEventCompat.EDGE_RIGHT
+const BACK_EVENT_EDGE_RIGHT = 1;
+const INTERACTIVE_BACK_SCALE = 0.1;
+const INTERACTIVE_BACK_CANCEL_DURATION = 150;
+const INTERACTIVE_BACK_COMMIT_DURATION = 200;
+
+function interactiveBackShift(view: android.view.View): number {
+	return Math.max(0, view.getWidth() / 20 - layout.toDevicePixels(8));
+}
+
+function applyPageTransform(page: Page): void {
+	const view: android.view.View = page?.nativeViewProtected;
+	if (!view) {
+		return;
+	}
+
+	view.animate().cancel();
+	view.setScaleX(page.scaleX ?? 1);
+	view.setScaleY(page.scaleY ?? 1);
+	view.setTranslationX(layout.toDevicePixels(page.translateX ?? 0));
+	view.setAlpha(page.opacity ?? 1);
+}
+
+function animateInteractiveBackView(view: android.view.View, scale: number, translationX: number, alpha: number, duration: number, onEnd: () => void): void {
+	if (!view) {
+		onEnd();
+
+		return;
+	}
+
+	let ended = false;
+	const animator = view.animate();
+	animator.cancel();
+	animator
+		.scaleX(scale)
+		.scaleY(scale)
+		.translationX(translationX)
+		.alpha(alpha)
+		.setDuration(duration)
+		.setInterpolator(new android.view.animation.DecelerateInterpolator())
+		.setListener(
+			new android.animation.Animator.AnimatorListener({
+				onAnimationStart() {},
+				onAnimationRepeat() {},
+				onAnimationCancel() {},
+				onAnimationEnd() {
+					if (ended) {
+						return;
+					}
+
+					ended = true;
+					animator.setListener(null);
+					onEnd();
+				},
+			}),
+		);
+}
+
 function startActivity(activity: androidx.appcompat.app.AppCompatActivity, frameId: number) {
 	// TODO: Implicitly, we will open the same activity type as the current one
 	const intent = new android.content.Intent(activity, activity.getClass());
@@ -913,13 +1128,13 @@ export function _dispatchActivityBackPressed(activity: androidx.appcompat.app.Ap
  */
 export function _activityHandlesBackPressed(activity: androidx.appcompat.app.AppCompatActivity, view: View): boolean {
 	const nativeWindow = Application.android._getWindowForActivity(activity);
-	if (!view || Application.android.hasListeners(BACK_PRESSED_EVENT) || nativeWindow?.hasListeners(BACK_PRESSED_EVENT) || view.hasListeners(BACK_PRESSED_EVENT)) {
+	if (!view || hasBackPressedListeners(nativeWindow, view)) {
 		return true;
 	}
 
 	const onBackPressed = view.onBackPressed;
 	if (onBackPressed === Frame.prototype.onBackPressed) {
-		return canGoBackFrom(Frame.topmost(nativeWindow));
+		return !!goBackTarget(Frame.topmost(nativeWindow));
 	}
 
 	if (onBackPressed !== View.prototype.onBackPressed) {
@@ -935,16 +1150,43 @@ export function _activityHandlesBackPressed(activity: androidx.appcompat.app.App
 	return frame.onBackPressed !== Frame.prototype.onBackPressed || frame.canGoBack() || !frame.navigationQueueIsEmpty();
 }
 
-function canGoBackFrom(frame: FrameBase): boolean {
+/**
+ * The frame that would go back for a back press, when no handler can intervene.
+ * @internal
+ */
+export function _interactiveBackFrame(activity: androidx.appcompat.app.AppCompatActivity, view: View): Frame {
+	const nativeWindow = Application.android._getWindowForActivity(activity);
+	if (!view || hasBackPressedListeners(nativeWindow, view)) {
+		return null;
+	}
+
+	let frame: FrameBase;
+	if (view.onBackPressed === Frame.prototype.onBackPressed) {
+		frame = goBackTarget(Frame.topmost(nativeWindow));
+	} else if (view.onBackPressed === View.prototype.onBackPressed) {
+		const topmost = Frame.topmost(view.getNativeWindow());
+		if (topmost?._hasAncestorView(view) && topmost.onBackPressed === Frame.prototype.onBackPressed && topmost.canGoBack()) {
+			frame = topmost;
+		}
+	}
+
+	return frame instanceof Frame ? frame : null;
+}
+
+function hasBackPressedListeners(nativeWindow: Observable, view: View): boolean {
+	return Application.android.hasListeners(BACK_PRESSED_EVENT) || !!nativeWindow?.hasListeners(BACK_PRESSED_EVENT) || view.hasListeners(BACK_PRESSED_EVENT);
+}
+
+function goBackTarget(frame: FrameBase): FrameBase {
 	while (frame) {
 		if (frame.canGoBack()) {
-			return true;
+			return frame;
 		}
 
 		frame = getAncestor(frame, 'Frame') as FrameBase;
 	}
 
-	return false;
+	return null;
 }
 
 const backPressedCallbacks = new Set<androidx.activity.OnBackPressedCallback>();
@@ -1015,13 +1257,32 @@ if (SDK_VERSION >= 33) {
 				return;
 			}
 
+			const interactiveFrame: Frame = this['_interactiveFrame']?.deref();
+			this['_interactiveFrame'] = null;
 			const callbacks: AndroidActivityCallbacks = activity[CALLBACKS];
-			if (!_dispatchActivityBackPressed(activity, callbacks?.getRootView())) {
+			if (!interactiveFrame?._commitInteractiveBack() && !_dispatchActivityBackPressed(activity, callbacks?.getRootView())) {
 				this.setEnabled(false);
 				activity.getOnBackPressedDispatcher().onBackPressed();
 			}
 
 			updateBackPressedCallback(this);
+		},
+
+		handleOnBackStarted(backEvent: any) {
+			const activity = this['_activity']?.get() as androidx.appcompat.app.AppCompatActivity;
+			const callbacks: AndroidActivityCallbacks = activity?.[CALLBACKS];
+			const frame = activity ? _interactiveBackFrame(activity, callbacks?.getRootView()) : null;
+			this['_interactiveFrame'] = frame?._startInteractiveBack(backEvent.getSwipeEdge()) ? new WeakRef(frame) : null;
+		},
+
+		handleOnBackProgressed(backEvent: any) {
+			this['_interactiveFrame']?.deref()?._updateInteractiveBack(backEvent.getProgress());
+		},
+
+		handleOnBackCancelled() {
+			const frame: Frame = this['_interactiveFrame']?.deref();
+			this['_interactiveFrame'] = null;
+			frame?._cancelInteractiveBack();
 		},
 	});
 }

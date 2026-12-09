@@ -246,3 +246,71 @@ export function test_back_to_entry_drops_skipped_fragments(done: (error?: Error)
 	frame.goBack(frame.backStack[0]);
 	pollUntil(done, 10000, () => frame.navigationQueueIsEmpty() && frame.currentPage === first && frameFragments(frame).length === 1);
 }
+
+function setUpInteractiveBack() {
+	const frame = Frame.topmost();
+	const previous = new Page();
+	const current = new Page();
+	frame.navigate({ create: () => previous, clearHistory: true, animated: false });
+	frame.navigate({ create: () => current, animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+	const previousFragment: androidx.fragment.app.Fragment = (<any>frame.backStack[0]).fragment;
+	const events: string[] = [];
+	const onNavigatingTo = () => events.push('navigatingTo');
+	const onNavigatedTo = () => events.push('navigatedTo');
+	frame.on(Frame.navigatingToEvent, onNavigatingTo);
+	frame.on(Frame.navigatedToEvent, onNavigatedTo);
+	const stopRecording = () => {
+		frame.off(Frame.navigatingToEvent, onNavigatingTo);
+		frame.off(Frame.navigatedToEvent, onNavigatedTo);
+	};
+
+	TKUnit.assertTrue((<any>frame)._startInteractiveBack(0), 'gesture followed');
+	TKUnit.assertFalse(previousFragment.isHidden(), 'previous page revealed');
+	TKUnit.assertTrue(previous.isLoaded, 'revealed page loaded');
+	(<any>frame)._updateInteractiveBack(0.5);
+	TKUnit.assertTrue(current.nativeViewProtected.getScaleX() < 1, 'current page follows the gesture');
+
+	return { frame, previous, current, previousFragment, events, stopRecording };
+}
+
+export function test_interactive_back_commit(done: (error?: Error) => void) {
+	const { frame, previous, previousFragment, events, stopRecording } = setUpInteractiveBack();
+	const previousView = previous.nativeViewProtected;
+
+	TKUnit.assertTrue((<any>frame)._commitInteractiveBack(), 'gesture committed');
+	pollUntil(done, 10000, () => {
+		if (frame.navigationQueueIsEmpty() && !frame._executingContext && frame.currentPage === previous) {
+			stopRecording();
+			TKUnit.assertEqual(events.join(), 'navigatingTo,navigatedTo', 'events');
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+			TKUnit.assertEqual(previous.nativeViewProtected, previousView, 'native view reused');
+			TKUnit.assertTrue(previousFragment.isResumed(), 'previous fragment resumed');
+			TKUnit.assertEqual(frameFragments(frame).length, 1, 'current fragment removed');
+			return true;
+		}
+	});
+}
+
+export function test_interactive_back_cancel(done: (error?: Error) => void) {
+	const { frame, previous, current, previousFragment, events, stopRecording } = setUpInteractiveBack();
+
+	(<any>frame)._cancelInteractiveBack();
+	let wentBack = false;
+	pollUntil(done, 10000, () => {
+		if (!wentBack && !frame._executingContext) {
+			stopRecording();
+			TKUnit.assertEqual(events.join(), 'navigatingTo', 'events');
+			TKUnit.assertEqual(frame.currentPage, current, 'current page kept');
+			TKUnit.assertTrue(previousFragment.isHidden(), 'previous page hidden again');
+			TKUnit.assertFalse(previous.isLoaded, 'previous page unloaded');
+			TKUnit.assertEqual(current.nativeViewProtected.getScaleX(), 1, 'current page transform restored');
+			TKUnit.assertEqual(current.nativeViewProtected.getTranslationX(), 0, 'current page position restored');
+			wentBack = true;
+			frame.goBack();
+		} else if (wentBack && frame.navigationQueueIsEmpty() && frame.currentPage === previous) {
+			TKUnit.assertTrue(previous.isLoaded, 'previous page loaded after back');
+			return true;
+		}
+	});
+}

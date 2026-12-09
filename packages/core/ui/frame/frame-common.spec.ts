@@ -625,3 +625,58 @@ describe('navigating with a seeded backstack', () => {
 		expect(frame.backStack).toEqual(history);
 	});
 });
+
+describe('interactive back navigation', () => {
+	function createInteractiveFrame() {
+		const frame = createFrame(true);
+		const target = backStackOf(frame)[0];
+		target.resolvedPage = { onNavigatingTo: vi.fn() } as any;
+		const navigatingTo = vi.fn();
+		frame.on(FrameBase.navigatingToEvent, navigatingTo);
+		const processNext = vi.spyOn(frame as any, '_processNextNavigationEntry').mockImplementation(() => {});
+
+		return { frame, target, navigatingTo, processNext };
+	}
+
+	it('starts a back navigation to the last backstack entry and raises navigating events', () => {
+		const { frame, target, navigatingTo, processNext } = createInteractiveFrame();
+
+		expect(frame._startInteractiveBackNavigation()).toBe(target);
+
+		expect(frame._executingContext).toMatchObject({ entry: target, navigationType: NavigationType.back });
+		expect(navigationQueueOf(frame)).toEqual([frame._executingContext]);
+		expect(target.resolvedPage.onNavigatingTo).toHaveBeenCalledWith(undefined, true, undefined);
+		expect(navigatingTo).toHaveBeenCalledWith(expect.objectContaining({ isBack: true, entry: target }));
+		expect(processNext).not.toHaveBeenCalled();
+	});
+
+	it('does not start while another navigation is pending', () => {
+		const { frame, navigatingTo } = createInteractiveFrame();
+		frame.goBack();
+
+		expect(frame._startInteractiveBackNavigation()).toBeNull();
+		expect(navigatingTo).not.toHaveBeenCalled();
+	});
+
+	it('does not start without history', () => {
+		const frame = createFrame(false);
+
+		expect(frame._startInteractiveBackNavigation()).toBeNull();
+	});
+
+	it('aborts without navigated events and processes navigations queued meanwhile', () => {
+		const { frame, processNext } = createInteractiveFrame();
+		const navigatedTo = vi.fn();
+		frame.on(FrameBase.navigatedToEvent, navigatedTo);
+		frame._startInteractiveBackNavigation();
+		const queued = { entry: undefined, isBackNavigation: false, navigationType: NavigationType.forward };
+		navigationQueueOf(frame).push(queued);
+
+		frame._abortInteractiveBackNavigation();
+
+		expect(frame._executingContext).toBeNull();
+		expect(navigationQueueOf(frame)).toEqual([queued]);
+		expect(processNext).toHaveBeenCalledTimes(1);
+		expect(navigatedTo).not.toHaveBeenCalled();
+	});
+});
