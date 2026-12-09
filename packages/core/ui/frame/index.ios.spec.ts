@@ -114,14 +114,14 @@ class FakeMutableArray extends Array<any> {
 	}
 }
 
-function seededFrame(options: { first?: boolean; transition?: any; navigationType?: NavigationType; controllers?: any[] } = {}) {
+function seededFrame(options: { first?: boolean; transition?: any; navigationType?: NavigationType; controllers?: any[]; clearHistory?: boolean; currentHidden?: boolean } = {}) {
 	const controller = {
 		modalPresentationStyle: 1,
 		viewControllers: FakeMutableArray.arrayWithArray(options.controllers ?? []),
 		setViewControllersAnimated: vi.fn(),
 		pushViewControllerAnimated: vi.fn(),
 	};
-	const current = options.first ? undefined : { entry: {}, resolvedPage: {} };
+	const current = options.first ? undefined : { entry: { backstackVisible: !options.currentHidden }, resolvedPage: {} };
 	const frame = {
 		_ios: { controller },
 		currentPage: current?.resolvedPage ?? null,
@@ -136,6 +136,7 @@ function seededFrame(options: { first?: boolean; transition?: any; navigationTyp
 	const entry = (name: string) => ({ entry: { name }, resolvedPage: { ios: { name, navigationItem: {} } } }) as any;
 	const seeds = [entry('bottom'), entry('middle')];
 	const top = { ...entry('top'), seededBackstack: seeds };
+	top.entry.clearHistory = options.clearHistory;
 
 	return { frame, controller, seeds, top, navigate: () => Frame.prototype._navigateCore.call(frame as any, top) };
 }
@@ -152,8 +153,8 @@ describe('iOS Frame navigation with a seeded backstack', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('puts the seeded controllers below the navigated one, tagged for back navigation', () => {
-		const { controller, seeds, top, navigate } = seededFrame({ controllers: [{}, {}] });
+	it('replaces the controllers with the seeded ones and the navigated one when clearing history', () => {
+		const { controller, seeds, top, navigate } = seededFrame({ controllers: [{}, {}], clearHistory: true });
 
 		navigate();
 
@@ -165,6 +166,31 @@ describe('iOS Frame navigation with a seeded backstack', () => {
 			expect(e.resolvedPage.ios._entry).toBe(e);
 			expect(e.resolvedPage.ios._delegate).toBeDefined();
 		});
+		expect(top.resolvedPage.ios.navigationItem.hidesBackButton).toBe(false);
+	});
+
+	it('puts the seeded controllers between the existing ones and the navigated one', () => {
+		const existing = [{}, {}];
+		const { controller, seeds, top, navigate } = seededFrame({ controllers: existing });
+
+		navigate();
+
+		expect(controller.pushViewControllerAnimated).not.toHaveBeenCalled();
+		const [controllers, animated] = controller.setViewControllersAnimated.mock.calls[0];
+		expect([...controllers]).toEqual([...existing, ...[...seeds, top].map((e) => e.resolvedPage.ios)]);
+		expect(animated).toBe(true);
+		const [bottomDepth, middleDepth, topDepth] = [...seeds, top].map((e) => e._navDepth);
+		expect([middleDepth - bottomDepth, topDepth - middleDepth]).toEqual([1, 1]);
+	});
+
+	it('drops a current controller hidden from the backstack below the seeded ones', () => {
+		const below = {};
+		const { controller, seeds, top, navigate } = seededFrame({ controllers: [below, {}], currentHidden: true });
+
+		navigate();
+
+		const [controllers] = controller.setViewControllersAnimated.mock.calls[0];
+		expect([...controllers]).toEqual([below, ...[...seeds, top].map((e) => e.resolvedPage.ios)]);
 		expect(top.resolvedPage.ios.navigationItem.hidesBackButton).toBe(false);
 	});
 

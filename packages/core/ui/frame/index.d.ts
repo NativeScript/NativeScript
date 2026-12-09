@@ -412,11 +412,13 @@ export interface NavigationEntry extends ViewEntry {
 	clearHistory?: boolean;
 
 	/**
-	 * Entries to place in the back stack below the navigated page, bottom first, so the user can go back into pages that were never shown.
+	 * Entries to place in the back stack directly below the navigated page, bottom first, so the user can go back into pages that were never shown.
 	 * Useful to restore navigation state or to give a deep link a back stack.
 	 *
-	 * Replaces the frame's history as `clearHistory` does, whatever `clearHistory` is set to; an empty array leaves no history.
-	 * The `backstack` and `clearHistory` of the listed entries are ignored.
+	 * With `clearHistory`, the seeded entries replace the frame's history.
+	 * Without it, they go on top of the existing history and of the current page (unless it has `backstackVisible: false`),
+	 * as if they had been navigated to one after another before this entry; an empty array then behaves like a plain navigation.
+	 * Ignored by `replacePage()`. The `backstack` and `clearHistory` of the listed entries are ignored.
 	 *
 	 * Each page is created when `navigate()` is called, but it is not loaded, laid out or sent navigation events until it is navigated back to.
 	 * At that point it receives `navigatingTo` and `navigatedTo` with `isBackNavigation` set, so its content can be built lazily there.

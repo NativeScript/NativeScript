@@ -153,8 +153,8 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 
 	public canGoBack(): boolean {
 		let backstack = this._backStack.length;
-		let previousForwardNotInBackstack = false;
 		let hasCurrent = !!this._currentEntry;
+		let previousForwardNotInBackstack = hasCurrent && !FrameBase._isEntryBackstackVisible(this._currentEntry);
 		this._navigationQueue.forEach((item) => {
 			const entry = item.entry;
 			const isBackNavigation = item.navigationType === NavigationType.back;
@@ -183,6 +183,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 					backstack++;
 				}
 
+				backstack += entry.seededBackstack?.length ?? 0;
 				previousForwardNotInBackstack = entry.entry.backstackVisible === false;
 			}
 
@@ -341,12 +342,13 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 					}
 				});
 				this._backStack.length = 0;
-				if (entry.seededBackstack) {
-					this._backStack.push(...entry.seededBackstack);
-					entry.seededBackstack = undefined;
-				}
 			} else if (FrameBase._isEntryBackstackVisible(current)) {
 				this._backStack.push(current);
+			}
+
+			if (entry.seededBackstack) {
+				this._backStack.push(...entry.seededBackstack);
+				entry.seededBackstack = undefined;
 			}
 		}
 
@@ -436,7 +438,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 			return false;
 		}
 
-		return !!entry.entry.clearHistory || !!entry.seededBackstack;
+		return !!entry.entry.clearHistory;
 	}
 
 	public static _isEntryBackstackVisible(entry: BackstackEntry): boolean {

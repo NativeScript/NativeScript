@@ -471,32 +471,119 @@ describe('navigating with a seeded backstack', () => {
 		expect(frame.canGoBack()).toBe(true);
 	});
 
-	it('reports no back navigation for a pending navigation with an empty seed', () => {
+	it('treats an empty seed like a plain navigation unless it clears history', () => {
 		const first = new FrameBase();
 		first.navigate({ create: () => createPage('top'), backstack: [] });
 		const later = new FrameBase();
 		withHistory(later, 2);
 		later.navigate({ create: () => createPage('top'), backstack: [] });
+		const cleared = new FrameBase();
+		withHistory(cleared, 2);
+		cleared.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [] });
 
 		expect(first.canGoBack()).toBe(false);
-		expect(later.canGoBack()).toBe(false);
+		expect(later.canGoBack()).toBe(true);
+		expect(cleared.canGoBack()).toBe(false);
 	});
 
-	it('counts only the seeds of a pending navigation that replaces history', () => {
+	it('counts only the seeds of a pending navigation that clears history', () => {
 		const frame = new FrameBase();
 		withHistory(frame, 3);
 
-		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		frame.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [{ create: () => createPage('seed') }] });
 		frame.goBack();
 
 		expect(frame.canGoBack()).toBe(false);
 	});
 
-	it('replaces the history with the seeds once the navigation completes, whatever clearHistory says', () => {
+	it('counts the history, the current page and the seeds of a pending navigation that keeps history', () => {
+		const frame = new FrameBase();
+		withHistory(frame, 1);
+
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		frame.goBack();
+		frame.goBack();
+
+		expect(frame.canGoBack()).toBe(true);
+		frame.goBack();
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('does not count a current page hidden from the backstack', () => {
+		const frame = new FrameBase();
+		frame._currentEntry = entryFor(createPage('hidden'), { backstackVisible: false });
+
+		frame.navigate({ create: () => createPage('top') });
+
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('does not clear history for a backstack without clearHistory', () => {
+		const entry = entryFor(createPage('top'));
+		entry.seededBackstack = [entryFor(createPage('seed'))];
+
+		expect(FrameBase._clearsHistory(entry, NavigationType.forward)).toBe(false);
+	});
+
+	it('puts the seeds above the history and the current page when history is kept', () => {
 		const frame = new FrameBase();
 		const history = withHistory(frame, 2);
 		const current = frame._currentEntry;
-		frame.navigate({ create: () => createPage('top'), clearHistory: false, backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
+		const top = queuedEntry(frame);
+		const seeded = top.seededBackstack;
+		const removed = vi.spyOn(frame, '_removeEntry');
+
+		frame._updateBackstack(top, NavigationType.forward);
+
+		expect(frame.backStack).toEqual([...history, current, ...seeded]);
+		expect(top.seededBackstack).toBeUndefined();
+		expect(removed).not.toHaveBeenCalled();
+	});
+
+	it('drops a current page hidden from the backstack below the seeds', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 1);
+		const hidden = entryFor(createPage('hidden'), { backstackVisible: false });
+		frame._currentEntry = hidden;
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		const top = queuedEntry(frame);
+		const seeded = top.seededBackstack;
+		const removed = vi.spyOn(frame, '_removeEntry');
+
+		frame._updateBackstack(top, NavigationType.forward);
+
+		expect(frame.backStack).toEqual([...history, ...seeded]);
+		expect(removed.mock.calls.map(([entry]) => entry)).toEqual([hidden]);
+	});
+
+	it('goes back past the seeds into the kept history', () => {
+		const frame = new FrameBase();
+		const [old] = withHistory(frame, 1);
+		const previous = frame._currentEntry;
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		const top = queuedEntry(frame);
+		const [seed] = top.seededBackstack;
+		frame._updateBackstack(top, NavigationType.forward);
+		frame._currentEntry = top;
+		navigationQueueOf(frame).length = 0;
+
+		frame.goBack(previous);
+
+		expect(queuedEntry(frame)).toBe(previous);
+		expect(frame.canGoBack()).toBe(true);
+
+		const removed = vi.spyOn(frame, '_removeEntry');
+		frame._updateBackstack(previous, NavigationType.back);
+		expect(frame.backStack).toEqual([old]);
+		expect(removed.mock.calls.map(([entry]) => entry)).toEqual([seed, top]);
+	});
+
+	it('replaces the history with the seeds when navigating with clearHistory', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 2);
+		const current = frame._currentEntry;
+		frame.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
 		const top = queuedEntry(frame);
 		const seeded = top.seededBackstack;
 		const removed = vi.spyOn(frame, '_removeEntry');
