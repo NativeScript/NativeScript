@@ -395,6 +395,11 @@ export class LinuxApplication extends ApplicationCommon {
 	 * The `GtkApplication*`.
 	 */
 	getNativeApplication(): interop.Pointer;
+
+	/**
+	 * Overrides `linux.appearance` at runtime.
+	 */
+	setAppearance(mode: 'system' | 'light' | 'dark'): void;
 }
 
 export const VALID_FONT_SCALES: number[];
