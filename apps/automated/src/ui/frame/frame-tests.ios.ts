@@ -70,3 +70,126 @@ export function test_default_navigation_delegate_does_not_advertise_custom_anima
 		await whenNavigated(original, () => frame.goBack());
 	})().then(() => done(), done);
 }
+
+function waitForNavigation(frame: Frame) {
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty() && !frame._executingContext, 15);
+}
+
+export function test_native_back_navigates_to_seeded_page() {
+	const frame = Frame.topmost();
+	const seed = new Page();
+	seed.actionBar.title = 'Seeded title';
+	let navigatingTo: { isBack: boolean; context: any };
+	seed.on(Page.navigatingToEvent, (args: any) => (navigatingTo = { isBack: args.isBackNavigation, context: args.context }));
+	const top = new Page();
+	frame.navigate({ create: () => top, backstack: [{ create: () => seed, context: 'seed' }] });
+	waitForNavigation(frame);
+
+	const controller = frame.ios.controller;
+	TKUnit.assertEqual(controller.viewControllers.count, 2, 'native stack');
+	TKUnit.assertEqual(controller.viewControllers.objectAtIndex(0), seed.ios, 'seed controller');
+	TKUnit.assertEqual(seed.ios.navigationItem.title, 'Seeded title', 'seed title');
+	TKUnit.assertFalse(top.ios.navigationItem.hidesBackButton, 'back button shown');
+	TKUnit.assertFalse(!!seed.isLoaded, 'seed not loaded');
+
+	controller.popViewControllerAnimated(false);
+	TKUnit.waitUntilReady(() => frame.currentPage === seed && !frame._executingContext, 15);
+
+	TKUnit.assertTrue(navigatingTo?.isBack, 'navigatingTo isBackNavigation');
+	TKUnit.assertEqual(navigatingTo?.context, 'seed', 'navigatingTo context');
+	TKUnit.assertTrue(seed.isLoaded, 'seed loaded');
+	TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+	TKUnit.assertEqual(controller.viewControllers.count, 1, 'native stack after back');
+	TKUnit.assertNull(top.parent, 'top removed');
+}
+
+export function test_animated_back_to_seeded_page(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	const seed = new Page();
+	const top = new Page();
+	frame.navigate({ create: () => top, animated: true, transition: { name: 'slide', duration: 50 }, backstack: [{ create: () => seed, animated: true }] });
+	waitForNavigation(frame);
+
+	TKUnit.assertEqual((top.ios as any)._transition?.name, 'slide', 'top transition recorded');
+	seed.once(Page.navigatedToEvent, (args: any) => {
+		try {
+			TKUnit.assertTrue(args.isBackNavigation, 'isBackNavigation');
+			TKUnit.assertEqual(frame.currentPage, seed, 'seed shown');
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+			setTimeout(() => done(), 0);
+		} catch (e) {
+			done(e);
+		}
+	});
+	frame.goBack();
+}
+
+export function test_first_navigation_of_a_frame_with_backstack() {
+	const frame = new Frame();
+	const seed = new Page();
+	const top = new Page();
+
+	helper.buildUIAndRunTest(frame, () => {
+		try {
+			frame.navigate({ create: () => top, backstack: [{ create: () => seed }] });
+			TKUnit.waitUntilReady(() => frame.currentPage === top && !frame._executingContext, 15);
+
+			TKUnit.assertEqual(frame.backStack.length, 1, 'backstack');
+			TKUnit.assertEqual(frame.ios.controller.viewControllers.count, 2, 'native stack');
+			TKUnit.assertFalse(!!seed.isLoaded, 'seed not loaded');
+
+			frame.goBack();
+			TKUnit.waitUntilReady(() => frame.currentPage === seed && !frame._executingContext, 15);
+
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack after back');
+			TKUnit.assertTrue(seed.isLoaded, 'seed loaded');
+		} finally {
+			frame._removeFromFrameStack();
+		}
+	});
+}
+
+export function test_default_animated_native_back_after_seeded_first_navigation() {
+	const frame = new Frame();
+	const seed = new Page();
+	const top = new Page();
+
+	helper.buildUIAndRunTest(frame, () => {
+		try {
+			frame.navigate({ create: () => top, animated: true, backstack: [{ create: () => seed, animated: true }] });
+			TKUnit.waitUntilReady(() => frame.currentPage === top && !frame._executingContext, 15);
+
+			TKUnit.assertNotEqual((top.ios as any)._transition?.name, 'non-animated', 'top pops animated');
+
+			frame.ios.controller.popViewControllerAnimated(true);
+			TKUnit.waitUntilReady(() => frame.currentPage === seed && !frame._executingContext, 15);
+
+			TKUnit.assertEqual(frame.backStack.length, 0, 'backstack after back');
+			TKUnit.assertEqual(frame.ios.controller.viewControllers.count, 1, 'native stack after back');
+			TKUnit.assertTrue(seed.isLoaded, 'seed loaded');
+		} finally {
+			frame._removeFromFrameStack();
+		}
+	});
+}
+
+export function test_replacing_a_seeded_page_keeps_the_seeded_backstack() {
+	const frame = Frame.topmost();
+	const seed = new Page();
+	frame.navigate({ create: () => new Page(), backstack: [{ create: () => seed }] });
+	waitForNavigation(frame);
+
+	const replacement = new Page();
+	frame.replacePage({ create: () => replacement });
+	TKUnit.waitUntilReady(() => frame.currentPage === replacement && !frame._executingContext, 15);
+
+	TKUnit.assertEqual(frame.backStack.length, 1, 'backstack');
+	TKUnit.assertEqual(frame.backStack[0].resolvedPage, seed, 'seed kept');
+	TKUnit.assertEqual(frame.ios.controller.viewControllers.count, 2, 'native stack');
+	TKUnit.assertFalse(replacement.ios.navigationItem.hidesBackButton, 'back button shown');
+
+	frame.goBack();
+	TKUnit.waitUntilReady(() => frame.currentPage === seed && !frame._executingContext, 15);
+
+	TKUnit.assertEqual(frame.backStack.length, 0, 'backstack after back');
+}
