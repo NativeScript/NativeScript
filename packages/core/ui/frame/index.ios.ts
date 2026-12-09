@@ -224,18 +224,31 @@ export class Frame extends FrameBase {
 
 			// the code below fixes a phantom animation that appears on the Back button in this case
 			// TODO: investigate why the animation happens at first place before working around it
-			viewController.navigationItem.hidesBackButton = this.backStack.length === 0;
+			viewController.navigationItem.hidesBackButton = this.backStack.length === 0 && seededControllers.length === 0;
 
 			// swap the top entry with the new one
 			const skippedNavController = newControllers.lastObject;
 			(<any>skippedNavController).isBackstackSkipped = true;
 			newControllers.removeLastObject();
+			seededControllers.forEach((controller) => newControllers.addObject(controller));
 			newControllers.addObject(viewController);
 
 			// replace the controllers instead of pushing directly
 			this._ios.controller.setViewControllersAnimated(newControllers, animated);
 			if (Trace.isEnabled()) {
-				Trace.write(`${this}.setViewControllersAnimated([originalControllers - lastController + ${viewController}], ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
+				Trace.write(`${this}.setViewControllersAnimated([originalControllers - lastController + ${seededControllers.length} seeded + ${viewController}], ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
+			}
+
+			return;
+		}
+
+		if (seededControllers.length) {
+			const newControllers = NSMutableArray.alloc<UIViewController>().initWithArray(this._ios.controller.viewControllers);
+			seededControllers.forEach((controller) => newControllers.addObject(controller));
+			newControllers.addObject(viewController);
+			this._ios.controller.setViewControllersAnimated(newControllers, animated);
+			if (Trace.isEnabled()) {
+				Trace.write(`${this}.setViewControllersAnimated([originalControllers + ${seededControllers.length} seeded + ${viewController}], ${animated}); depth = ${navDepth}`, Trace.categories.Navigation);
 			}
 
 			return;

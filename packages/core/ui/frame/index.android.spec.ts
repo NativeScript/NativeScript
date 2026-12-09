@@ -55,6 +55,7 @@ describe('Android Frame navigation with a seeded backstack', () => {
 		const { frame } = createFrame();
 		const seeds = [entry('bottom'), entry('middle')];
 		const top = { ...entry('top'), seededBackstack: seeds };
+		top.entry.clearHistory = true;
 
 		Frame.prototype._navigateCore.call(frame, top);
 
@@ -65,10 +66,26 @@ describe('Android Frame navigation with a seeded backstack', () => {
 		seeds.forEach((seed) => expect(seed.fragment).toBeUndefined());
 	});
 
+	it('continues the depths of the kept history for seeded entries', () => {
+		const { frame } = createFrame();
+		const previous = entry('previous');
+		previous.entry.clearHistory = true;
+		Frame.prototype._navigateCore.call(frame, previous);
+		const seeds = [entry('bottom'), entry('middle')];
+		const top = { ...entry('top'), seededBackstack: seeds };
+
+		Frame.prototype._navigateCore.call(frame, top);
+
+		expect(seeds.map((seed) => seed.navDepth)).toEqual([1, 2]);
+		expect(top.fragmentTag).toMatch(/\[3\]$/);
+		expect(new Set([previous, ...seeds, top].map((e) => e.fragmentTag)).size).toBe(4);
+	});
+
 	it('keeps the fragment tags of seeded entries when the navigation is run again', () => {
 		const { frame } = createFrame();
 		const seeds = [entry('bottom')];
 		const top = { ...entry('top'), seededBackstack: seeds };
+		top.entry.clearHistory = true;
 		Frame.prototype._navigateCore.call(frame, top);
 		const tag = seeds[0].fragmentTag;
 
