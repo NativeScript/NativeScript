@@ -22,6 +22,7 @@
 		android:label="@string/app_name"
 		android:theme="@style/AppTheme"
 		android:hardwareAccelerated="true"
+		android:enableOnBackInvokedCallback="true"
 		android:supportsRtl="true">
 
 		<activity
