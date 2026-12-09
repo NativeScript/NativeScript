@@ -5,7 +5,7 @@ import { getAppMainEntry, isAppInBackground, setAppMainEntry, setToggleApplicati
 import type { View } from '../ui/core/view';
 import { setRootView } from './helpers-common';
 import { CoreTypes } from '../core-types';
-import { ensureGtk, getAppConfig, getPrimaryWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, setPrimaryWindow } from './window-helper.linux';
+import { ensureGtk, getAppConfig, getPrimaryWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, hasInterfaceColorScheme, setAppearance, setPrimaryWindow } from './window-helper.linux';
 import { connect } from '../utils/gtk.linux';
 import { resolveModuleName, ModuleNameResolver } from '../module-name-resolver';
 import { _setResolver } from '../module-name-resolver/helpers';
@@ -109,6 +109,18 @@ export class LinuxApplication extends ApplicationCommon {
 
 	protected getSystemAppearance(): 'dark' | 'light' | null {
 		return getWindowSystemAppearance(getPrimaryWindow());
+	}
+
+	setAppearance(mode: 'system' | 'light' | 'dark'): void {
+		setAppearance(mode);
+		this._refreshAppearance();
+	}
+
+	// reading the appearance raises a change when it moved
+	private _refreshAppearance(): void {
+		for (const nativeWindow of this._getWindows()) {
+			nativeWindow.systemAppearance();
+		}
 	}
 
 	protected getLayoutDirection(): CoreTypes.LayoutDirectionType | null {
@@ -276,12 +288,10 @@ export class LinuxApplication extends ApplicationCommon {
 	private setupLifecycleEvents(): void {
 		const settings: any = gtk_settings_get_default();
 		if (settings) {
-			const changed = () => {
-				// reading the appearance raises a change when it moved
-				for (const nativeWindow of this._getWindows()) {
-					nativeWindow.systemAppearance();
-				}
-			};
+			const changed = () => this._refreshAppearance();
+			if (hasInterfaceColorScheme()) {
+				connect(settings, 'notify::gtk-interface-color-scheme', changed, { args: 1 });
+			}
 			connect(settings, 'notify::gtk-application-prefer-dark-theme', changed, { args: 1 });
 			connect(settings, 'notify::gtk-theme-name', changed, { args: 1 });
 		}
