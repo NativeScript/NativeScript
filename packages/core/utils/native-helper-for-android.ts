@@ -4,6 +4,7 @@ import { getNativeApp } from '../application/helpers-common';
 import { androidGetCurrentActivity } from '../application/helpers';
 import { Trace } from '../trace';
 import { topmost } from '../ui/frame/frame-stack';
+import type { ViewBase } from '../ui/core/view-base';
 
 export function dataDeserialize(nativeData?: any) {
 	if (nativeData === null || typeof nativeData !== 'object') {
@@ -177,6 +178,28 @@ export function getWindow() {
 	return getCurrentActivity()?.getWindow();
 }
 
+/**
+ * The dialog fragment of the modal that hosts the view, or `undefined` outside any modal.
+ * @param view The view to start from; it may be the modal root itself.
+ */
+export function getClosestDialogFragment(view: ViewBase | undefined): androidx.fragment.app.DialogFragment | undefined {
+	// Stops at the modal root; never reaches the presenting view.
+	while (view && !(<any>view)._dialogFragment) {
+		view = view.parent;
+	}
+
+	return (<any>view)?._dialogFragment;
+}
+
+/**
+ * The dialog of the modal that holds the topmost frame, or `null` when it is in no modal.
+ */
+export function getTopmostModalDialog(): android.app.Dialog | null {
+	const frame = topmost();
+	// A modal the frame presented is above the one it sits in.
+	return (<any>frame?.modal)?._dialogFragment?.getDialog() ?? getClosestDialogFragment(frame)?.getDialog() ?? null;
+}
+
 export function showSoftInput(nativeView: android.view.View): void {
 	const inputManager = getInputMethodManager();
 	if (inputManager && nativeView instanceof android.view.View) {
@@ -194,10 +217,7 @@ export function dismissSoftInput(nativeView?: android.view.View): void {
 		}
 		windowToken = nativeView.getWindowToken();
 	} else if (getCurrentActivity() instanceof androidx.appcompat.app.AppCompatActivity) {
-		const frame = topmost();
-		const modalOwner: any = frame?._modalParent ?? frame?.modal;
-		const modalDialog = modalOwner?._dialogFragment?.getDialog();
-		const window = (modalDialog ?? getCurrentActivity()).getWindow();
+		const window = (getTopmostModalDialog() ?? getCurrentActivity()).getWindow();
 		const decorView = window.getDecorView();
 		if (decorView) {
 			windowToken = decorView.getWindowToken();

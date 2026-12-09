@@ -4,6 +4,9 @@ import { addLabelToPage } from './page-tests-common';
 import { Page } from '@nativescript/core/ui/page';
 import { Label } from '@nativescript/core/ui/label';
 import { Frame } from '@nativescript/core/ui/frame';
+import { StackLayout } from '@nativescript/core/ui/layouts/stack-layout';
+import { TextField } from '@nativescript/core/ui/text-field';
+import { Utils } from '@nativescript/core';
 
 export * from './page-tests-common';
 
@@ -94,4 +97,70 @@ export function test_Resolve_Fragment_ForPage() {
 
 	const fragment = frame.android.fragmentForPage(frame._currentEntry);
 	TKUnit.assertNotNull(fragment, 'Failed to resolve native fragment for page');
+}
+
+function showNestedModalPage(content: () => Label | TextField) {
+	const hostPage = helper.navigate(() => new Page());
+
+	const innerPage = new Page();
+	const innerContent = content();
+	innerPage.content = innerContent;
+	let innerNavigated = false;
+	innerPage.on(Page.navigatedToEvent, () => (innerNavigated = true));
+
+	const innerFrame = new Frame();
+	innerFrame.navigate({ create: () => innerPage, animated: false });
+
+	const container = new StackLayout();
+	container.addChild(innerFrame);
+	let shown = false;
+	container.on(StackLayout.shownModallyEvent, () => (shown = true));
+	let closed = false;
+
+	hostPage.showModal(container, {
+		context: {},
+		closeCallback: () => (closed = true),
+		fullscreen: false,
+		animated: false,
+	});
+
+	TKUnit.waitUntilReady(() => shown && innerNavigated);
+
+	const close = () => {
+		container.closeModal();
+		TKUnit.waitUntilReady(() => closed && !innerFrame.isLoaded);
+	};
+
+	return { hostPage, container, innerPage, innerContent, close };
+}
+
+export function test_GetClosestWindow_ReturnsDialogWindow_ForPageNestedInModal() {
+	const { hostPage, container, innerPage, innerContent, close } = showNestedModalPage(() => new Label());
+	try {
+		const dialogWindow = (<any>container)._dialogFragment.getDialog().getWindow();
+		const activityWindow = hostPage.getClosestWindow();
+
+		TKUnit.assertFalse(activityWindow.equals(dialogWindow), 'The host page should not resolve the dialog window');
+		TKUnit.assertTrue(container.getClosestWindow().equals(dialogWindow), 'The modal root should resolve the dialog window');
+		TKUnit.assertTrue(innerPage.getClosestWindow().equals(dialogWindow), 'A page nested in the modal should resolve the dialog window');
+		TKUnit.assertTrue(innerContent.getClosestWindow().equals(dialogWindow), 'A view nested in the modal should resolve the dialog window');
+	} finally {
+		close();
+	}
+}
+
+export function test_DismissKeyboard_ClearsFocus_InPageNestedInModal() {
+	const { innerContent, close } = showNestedModalPage(() => new TextField());
+	try {
+		const textField = innerContent as TextField;
+		TKUnit.assertEqual(Frame.topmost(), textField.page.frame, 'The frame inside the modal should be topmost');
+
+		textField.focus();
+		TKUnit.waitUntilReady(() => textField.android.hasFocus());
+
+		Utils.dismissKeyboard();
+		TKUnit.assertFalse(textField.android.hasFocus(), 'The text field inside the modal should lose focus');
+	} finally {
+		close();
+	}
 }
