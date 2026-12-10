@@ -73,6 +73,20 @@ export class FooImpl extends NSObject {
 		);
 	});
 
+	it('leaves a class decorated with ns:interop NativeClass untouched', (done) => {
+		const input = `import { NativeClass } from 'ns:interop';
+@NativeClass()
+class Foo extends NSObject {}
+`;
+		stripLoader.call(
+			createStripContext((stripped) => {
+				expect(stripped).toBe(input);
+				done();
+			}),
+			input,
+		);
+	});
+
 	it('keeps a statement without semicolon apart from the downleveled class', async () => {
 		const input = `const a = 1
 /*__NativeClass__*/

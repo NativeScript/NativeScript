@@ -1,5 +1,7 @@
 import { sources, type LoaderContext } from 'webpack';
 
+import { bindsInteropNativeClass } from '../../helpers/nativeInterop';
+
 // Extremely conservative textual pre-pass to neutralize any top-level '@NativeClass' decorator
 // before TypeScript compilation while leaving a marker for the transformer to detect and
 // downlevel to ES5. This guarantees no unresolved identifier at runtime and preserves our
@@ -22,8 +24,8 @@ export default function nativeClassStripLoader(
 	content: string,
 	map: any,
 ) {
-	// Fast check: if 'NativeClass' not present at all, skip work.
-	if (!/NativeClass/.test(content)) {
+	// The runtime implements ns:interop's NativeClass itself.
+	if (!/NativeClass/.test(content) || bindsInteropNativeClass(content)) {
 		this.callback(null, content, map);
 		return;
 	}

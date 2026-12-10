@@ -4,6 +4,7 @@ import { loadTypeScript, warnNativeClassSkipped } from './typescript.js';
 // downlevel that avoids edge corruption of computed property names (e.g.
 // ['frame-in']). It is the single production implementation in this package.
 import { getCliFlags } from './cli-flags.js';
+import { bindsInteropNativeClass } from './native-interop.js';
 import type { Platform } from './platform-types.js';
 
 /**
@@ -35,6 +36,9 @@ export function isNativeESClassesEnabled(platform?: Platform): boolean {
  * Apply the NativeClass transformer to a source string. Returns null if no change performed.
  */
 export function transformNativeClassSource(code: string, fileName: string) {
+	// The runtime implements ns:interop's NativeClass itself.
+	if (bindsInteropNativeClass(code)) return null;
+
 	// Avoid transforming platform-specific sources for the non-target platform.
 	// Example: don't run Android-specific transforms on iOS builds and vice versa.
 	let platform: Platform | undefined;

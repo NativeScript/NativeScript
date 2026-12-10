@@ -1,0 +1,647 @@
+import type * as TS from 'typescript';
+
+// Shared verbatim by @nativescript/webpack and @nativescript/vite; a vite spec compares the copies.
+
+/**
+ * The platform a build targets; Apple platforms share the iOS globals.
+ */
+export type NativeInteropPlatform = 'ios' | 'visionos' | 'macos' | 'android';
+
+/**
+ * A replacement of `code.slice(start, end)` with `text`; an insertion when start equals end.
+ */
+export interface SourceEdit {
+	start: number;
+	end: number;
+	text: string;
+}
+
+/**
+ * Edits to apply to a module, plus problems found in it.
+ */
+export interface NativeInteropResult {
+	edits: SourceEdit[];
+	warnings: string[];
+	errors: string[];
+}
+
+const ARGS_SYMBOL = 'Symbol.for("nativescript.interop.initializer.args")';
+const NATIVE_SYMBOL = 'Symbol.for("nativescript.interop.initializer.native")';
+const INITIALIZER = `Object.freeze({ args: ${ARGS_SYMBOL}, native: ${NATIVE_SYMBOL} })`;
+const INTEROP_GLOBAL = '(typeof interop !== "undefined" ? interop : null)';
+const ANDROID_INTEROP = ['long', 'byte', 'short', 'char', 'float', 'double'];
+const NATIVE_API = new Set(['namespace', 'resolve', 'tryResolve']);
+const BUILTIN_SPECIFIER = /^ns:(interop|native)(\/|$)/;
+const INTEROP_IMPORT = /import\s+(?!type\b)([^;]*?)\s+from\s*(['"])ns:interop\2/g;
+
+function canonicalPlatform(platform: string): string {
+	return platform === 'visionos' || platform === 'macos' ? 'ios' : platform;
+}
+
+/**
+ * True when the module binds `NativeClass` to the `ns:interop` export, which
+ * the runtime implements itself, rather than to the global marker.
+ * @param code Module source.
+ * @returns Whether a named import of `ns:interop` declares a local `NativeClass`.
+ */
+export function bindsInteropNativeClass(code: string): boolean {
+	if (!code.includes('ns:interop')) return false;
+	for (const [, clause] of code.matchAll(INTEROP_IMPORT)) {
+		const named = /\{([^}]*)\}/.exec(clause);
+		if (!named) continue;
+		for (const element of named[1].split(',')) {
+			const parts = element
+				.trim()
+				.replace(/^type\s+/, '')
+				.split(/\s+as\s+/);
+			if (parts[parts.length - 1].trim() === 'NativeClass') return true;
+		}
+	}
+	return false;
+}
+
+function emptyResult(): NativeInteropResult {
+	return { edits: [], warnings: [], errors: [] };
+}
+
+function parse(ts: typeof TS, code: string, fileName: string): TS.SourceFile {
+	const kind = /\.[jt]sx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+	return ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, kind);
+}
+
+function location(sf: TS.SourceFile, node: TS.Node): string {
+	const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+	return `${sf.fileName}:${line + 1}:${character + 1}`;
+}
+
+function getDecorators(ts: typeof TS, node: TS.Node): readonly TS.Decorator[] {
+	if (typeof ts.canHaveDecorators === 'function') {
+		return (ts.canHaveDecorators(node) && ts.getDecorators(node)) || [];
+	}
+	return (node as any).decorators ?? [];
+}
+
+function propertyName(ts: typeof TS, name: TS.PropertyName): string | undefined {
+	if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
+	return undefined;
+}
+
+function lineIndent(code: string, pos: number): string {
+	const lineStart = code.lastIndexOf('\n', pos - 1) + 1;
+	return /^[ \t]*/.exec(code.slice(lineStart))[0];
+}
+
+interface NativeClassOptions {
+	name?: TS.Expression;
+	protocols?: TS.Expression;
+	exposedMethods?: TS.Expression;
+	interfaces?: TS.Expression;
+}
+
+/**
+ * Lowers classes marked with `ns:interop`'s `NativeClass` to the global
+ * `@NativeClass` form runtimes without `ns:interop` understand: the platform
+ * options become `@JavaProxy`/`@Interfaces` (Android) or the `ObjCProtocols`/
+ * `ObjCExposedMethods` statics (Apple), and `super(options)` passes
+ * `options[initializer.args]` to the native constructor.
+ * @param ts The TypeScript compiler API.
+ * @param code Module source, before TypeScript compiles it.
+ * @param fileName Module path, for parsing and messages.
+ * @param platform Build platform.
+ * @returns The edits, plus warnings for options the old runtimes cannot honor.
+ */
+export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string, platform: NativeInteropPlatform): NativeInteropResult {
+	const result = emptyResult();
+	if (!code.includes('ns:interop') || !code.includes('NativeClass')) return result;
+	const sf = parse(ts, code, fileName);
+	const android = canonicalPlatform(platform) === 'android';
+	const text = (node: TS.Node) => code.slice(node.getStart(sf), node.end);
+
+	const locals = new Map<string, { declaration: TS.ImportDeclaration; specifier: TS.ImportSpecifier }>();
+	const namespaces = new Set<string>();
+	for (const statement of sf.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== 'ns:interop') continue;
+		const clause = statement.importClause;
+		if (!clause || clause.isTypeOnly || !clause.namedBindings) continue;
+		if (ts.isNamespaceImport(clause.namedBindings)) {
+			namespaces.add(clause.namedBindings.name.text);
+			continue;
+		}
+		for (const specifier of clause.namedBindings.elements) {
+			if (!specifier.isTypeOnly && (specifier.propertyName ?? specifier.name).text === 'NativeClass') {
+				locals.set(specifier.name.text, { declaration: statement, specifier });
+			}
+		}
+	}
+	if (!locals.size && !namespaces.size) return result;
+
+	const isNativeClass = (expression: TS.Expression) => (ts.isIdentifier(expression) && locals.has(expression.text)) || (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && namespaces.has(expression.expression.text) && expression.name.text === 'NativeClass');
+	const matchDecorator = (expression: TS.Expression): { options?: TS.Expression } | undefined => {
+		if (isNativeClass(expression)) return {};
+		if (ts.isCallExpression(expression) && isNativeClass(expression.expression)) return { options: expression.arguments[0] };
+		return undefined;
+	};
+	const matchCall = (expression: TS.Expression | undefined): { cls: TS.ClassExpression; options?: TS.Expression } | undefined => {
+		if (!expression || !ts.isCallExpression(expression) || expression.arguments.length !== 1 || !ts.isClassExpression(expression.arguments[0])) return undefined;
+		const cls = expression.arguments[0];
+		if (isNativeClass(expression.expression)) return { cls };
+		if (ts.isCallExpression(expression.expression) && isNativeClass(expression.expression.expression)) return { cls, options: expression.expression.arguments[0] };
+		return undefined;
+	};
+
+	const readOptions = (expression: TS.Expression | undefined, at: TS.Node): NativeClassOptions => {
+		const options: NativeClassOptions = {};
+		if (!expression) return options;
+		if (!ts.isObjectLiteralExpression(expression)) {
+			result.warnings.push(`${location(sf, at)}: NativeClass options must be an object literal to be lowered for runtimes without ns:interop; they are ignored.`);
+			return options;
+		}
+		const read = (literal: TS.ObjectLiteralExpression, visit: (key: string, value: TS.Expression) => void) => {
+			for (const property of literal.properties) {
+				if (ts.isPropertyAssignment(property) && propertyName(ts, property.name)) {
+					visit(propertyName(ts, property.name), property.initializer);
+				} else if (ts.isShorthandPropertyAssignment(property)) {
+					visit(property.name.text, property.name);
+				} else {
+					result.warnings.push(`${location(sf, property)}: unsupported NativeClass option syntax; it is ignored.`);
+				}
+			}
+		};
+		read(expression, (key, value) => {
+			if (key === 'name') {
+				options.name = value;
+			} else if (key === 'ios' || key === 'android') {
+				if ((key === 'android') !== android) return;
+				if (!ts.isObjectLiteralExpression(value)) {
+					result.warnings.push(`${location(sf, value)}: NativeClass "${key}" options must be an object literal; they are ignored.`);
+					return;
+				}
+				read(value, (platformKey, platformValue) => {
+					if (platformKey === 'interfaces' && android) options.interfaces = platformValue;
+					else if (platformKey === 'protocols' && !android) options.protocols = platformValue;
+					else if (platformKey === 'exposedMethods' && !android) options.exposedMethods = platformValue;
+				});
+			}
+		});
+		return options;
+	};
+
+	const spreadArgs = (argument: string, simple: boolean): string => {
+		const select = (o: string) => (android ? `(${o} && ${o}[${ARGS_SYMBOL}]) || []` : `${o} && ${o}[${ARGS_SYMBOL}] ? [${o}[${ARGS_SYMBOL}]] : []`);
+		return simple ? `...(${select(argument)})` : `...(function (o) { return ${select('o')}; })(${argument})`;
+	};
+
+	const rewriteSuperCalls = (ctor: TS.ConstructorDeclaration) => {
+		const first = ctor.parameters[0];
+		const optionsName = first && ts.isIdentifier(first.name) ? first.name.text : undefined;
+		const visit = (node: TS.Node) => {
+			if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassLike(node) || ts.isMethodDeclaration(node)) return;
+			if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword && node.arguments.length === 1) {
+				const argument = node.arguments[0];
+				const isOptions = ts.isIdentifier(argument) ? argument.text === optionsName : ts.isObjectLiteralExpression(argument);
+				if (isOptions) {
+					result.edits.push({ start: argument.getStart(sf), end: argument.end, text: spreadArgs(text(argument), ts.isIdentifier(argument)) });
+				}
+			}
+			ts.forEachChild(node, visit);
+		};
+		ts.forEachChild(ctor.body, visit);
+	};
+
+	// The downlevel passes only accept single-line decorators after @NativeClass.
+	const singleLine = (node: TS.Expression) => {
+		if (ts.isArrayLiteralExpression(node)) return `[${node.elements.map((element) => text(element).replace(/\s+/g, ' ')).join(', ')}]`;
+		return text(node).replace(/\s+/g, ' ');
+	};
+
+	let loweredIdentifierUses = 0;
+	const lower = (cls: TS.ClassLikeDeclaration, options: NativeClassOptions, className: string | undefined, marker: SourceEdit, statementEnd: number) => {
+		const indent = lineIndent(code, marker.start);
+		const decorators = ['@NativeClass'];
+		if (android && options.name) {
+			if (!ts.isStringLiteral(options.name)) {
+				result.warnings.push(`${location(sf, options.name)}: the static binding generator only reads a string literal NativeClass name.`);
+			}
+			decorators.push(`@JavaProxy(${singleLine(options.name)})`);
+			const ctor = cls.members.find((member) => ts.isConstructorDeclaration(member) && member.body);
+			const field = cls.members.find((member) => ts.isPropertyDeclaration(member) && member.initializer && !member.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword));
+			if (ctor || field) {
+				result.warnings.push(`${location(sf, ctor ?? field)}: runtimes without ns:interop never run the constructor or field initializers of a named Android class (@JavaProxy).`);
+			}
+		}
+		if (options.interfaces) {
+			if (!ts.isArrayLiteralExpression(options.interfaces)) {
+				result.warnings.push(`${location(sf, options.interfaces)}: the static binding generator only reads an array literal of interfaces.`);
+			}
+			decorators.push(`@Interfaces(${singleLine(options.interfaces)})`);
+		}
+		result.edits.push({ ...marker, text: decorators.join(`\n${indent}`) + `\n${indent}` + marker.text });
+
+		const ctor = cls.members.find((member): member is TS.ConstructorDeclaration => ts.isConstructorDeclaration(member) && !!member.body);
+		if (ctor) {
+			rewriteSuperCalls(ctor);
+		} else {
+			result.edits.push({ start: cls.members.pos, end: cls.members.pos, text: `\n${indent}\tconstructor(options) { super(${spreadArgs('options', true)}); }` + (cls.members.length ? '' : `\n${indent}`) });
+		}
+
+		const statics: string[] = [];
+		if (options.protocols) statics.push(`static ObjCProtocols = ${text(options.protocols)};`);
+		if (options.exposedMethods) statics.push(`static ObjCExposedMethods = ${text(options.exposedMethods)};`);
+		if (statics.length) {
+			result.edits.push({ start: cls.end - 1, end: cls.end - 1, text: statics.map((member) => `\n${indent}\t${member}`).join('') + `\n${indent}` });
+		}
+		if (!android && options.name) {
+			if (className) {
+				result.edits.push({ start: statementEnd, end: statementEnd, text: `\n${indent}Object.defineProperty(${className}, "name", { value: ${text(options.name)} });` });
+			} else {
+				result.warnings.push(`${location(sf, options.name)}: an anonymous class cannot take a NativeClass name on runtimes without ns:interop.`);
+			}
+		}
+	};
+
+	const visit = (node: TS.Node) => {
+		if (ts.isClassDeclaration(node)) {
+			const decorator = getDecorators(ts, node).find((d) => matchDecorator(d.expression));
+			if (decorator) {
+				const match = matchDecorator(decorator.expression);
+				let next = decorator.end;
+				while (/\s/.test(code[next] ?? '')) next++;
+				// The downlevel passes find @NativeClass only ahead of every other decorator.
+				const classStart = node.getStart(sf);
+				const decoratorStart = decorator.getStart(sf);
+				if (decoratorStart === classStart) {
+					lower(node, readOptions(match.options, decorator), node.name?.text, { start: classStart, end: next, text: '' }, node.end);
+				} else {
+					result.edits.push({ start: decoratorStart, end: next, text: '' });
+					lower(node, readOptions(match.options, decorator), node.name?.text, { start: classStart, end: classStart, text: '' }, node.end);
+				}
+				if (!ts.isPropertyAccessExpression(ts.isCallExpression(decorator.expression) ? decorator.expression.expression : decorator.expression)) loweredIdentifierUses++;
+			}
+		} else if (ts.isVariableStatement(node) && node.declarationList.declarations.length === 1) {
+			const declaration = node.declarationList.declarations[0];
+			const match = ts.isIdentifier(declaration.name) ? matchCall(declaration.initializer) : undefined;
+			if (match) {
+				const name = (declaration.name as TS.Identifier).text;
+				const exported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ? 'export ' : '';
+				const classKeyword = match.cls.getStart(sf);
+				lower(match.cls, readOptions(match.options, declaration), name, { start: node.getStart(sf), end: classKeyword, text: exported }, node.end);
+				if (match.cls.name) {
+					result.edits.push({ start: match.cls.name.getStart(sf), end: match.cls.name.end, text: name });
+				} else {
+					result.edits.push({ start: classKeyword + 'class'.length, end: classKeyword + 'class'.length, text: ` ${name}` });
+				}
+				result.edits.push({ start: match.cls.end, end: node.end, text: '' });
+				const callee = (declaration.initializer as TS.CallExpression).expression;
+				if (!ts.isPropertyAccessExpression(ts.isCallExpression(callee) ? callee.expression : callee)) loweredIdentifierUses++;
+				return ts.forEachChild(match.cls, visit);
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sf);
+
+	let references = 0;
+	const count = (node: TS.Node) => {
+		if (ts.isIdentifier(node) && locals.has(node.text) && isValueReference(ts, node)) references++;
+		ts.forEachChild(node, count);
+	};
+	count(sf);
+	if (locals.size && references === loweredIdentifierUses) {
+		for (const { declaration } of new Set(locals.values())) {
+			const named = declaration.importClause.namedBindings as TS.NamedImports;
+			const kept = named.elements.filter((element) => !locals.has(element.name.text));
+			if (kept.length || declaration.importClause.name) {
+				result.edits.push({ start: named.getStart(sf), end: named.end, text: `{ ${kept.map(text).join(', ')} }` });
+			} else {
+				result.edits.push({ start: declaration.getStart(sf), end: declaration.end, text: '' });
+			}
+		}
+	}
+	return result;
+}
+
+type Binding = { kind: 'expression'; text: string; bare?: boolean } | { kind: 'api'; name: string } | { kind: 'unsupported'; message: string };
+
+interface ModuleTarget {
+	namespace: string;
+	member(name: string): string;
+	// Members already resolve to globals of the same name.
+	bare?: boolean;
+}
+
+function nativeTarget(parts: string[], platform: NativeInteropPlatform): ModuleTarget | undefined {
+	const [specifierPlatform, namespace] = parts;
+	if (!specifierPlatform || !namespace) return undefined;
+	if (specifierPlatform === 'shared' || canonicalPlatform(specifierPlatform) !== canonicalPlatform(platform)) {
+		return { namespace: '{}', member: () => 'void 0' };
+	}
+	if (canonicalPlatform(platform) === 'android') {
+		if (!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(namespace)) return undefined;
+		return { namespace, member: (name) => `${namespace}.${name}` };
+	}
+	return { namespace: 'globalThis', member: (name) => `globalThis.${name}`, bare: true };
+}
+
+function interopTarget(specifier: string, platform: NativeInteropPlatform): ModuleTarget | undefined {
+	const canonical = canonicalPlatform(platform);
+	if (specifier === 'ns:interop') {
+		return { namespace: `Object.assign(Object.create(${INTEROP_GLOBAL}), { initializer: ${INITIALIZER} })`, member: (name) => (name === 'initializer' ? INITIALIZER : `interop.${name}`) };
+	}
+	const subpath = canonicalPlatform(specifier.slice('ns:interop/'.length));
+	if (subpath !== canonical) return { namespace: '{}', member: () => 'void 0' };
+	if (canonical === 'android') {
+		const member = (name: string) => (name === 'newArray' ? 'Array.create' : ANDROID_INTEROP.includes(name) ? `globalThis.${name}` : 'void 0');
+		return { namespace: `{ ${[...ANDROID_INTEROP, 'newArray'].map((name) => `${name}: ${member(name)}`).join(', ')} }`, member };
+	}
+	return { namespace: 'interop', member: (name) => `interop.${name}` };
+}
+
+function resolveSpecifier(specifier: string, platform: NativeInteropPlatform): string | undefined {
+	const parts = specifier.slice('ns:native/'.length).split('/');
+	const target = nativeTarget(parts, platform);
+	if (!target) return undefined;
+	if (parts.length === 2) return target.namespace;
+	if (parts.length === 3 && parts[2]) return target.member(parts[2]);
+	return undefined;
+}
+
+function wrap(expression: string): string {
+	return /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(expression) ? expression : `(${expression})`;
+}
+
+function bindingNames(ts: typeof TS, name: TS.BindingName, out: Set<string>) {
+	if (ts.isIdentifier(name)) {
+		out.add(name.text);
+	} else {
+		for (const element of name.elements) {
+			if (!ts.isOmittedExpression(element)) bindingNames(ts, element.name, out);
+		}
+	}
+}
+
+function collectVarNames(ts: typeof TS, node: TS.Node, out: Set<string>) {
+	if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+	if (ts.isVariableDeclarationList(node) && !(node.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const))) {
+		for (const declaration of node.declarations) bindingNames(ts, declaration.name, out);
+	}
+	ts.forEachChild(node, (child) => collectVarNames(ts, child, out));
+}
+
+function lexicalNames(ts: typeof TS, statements: readonly TS.Statement[], out: Set<string>) {
+	for (const statement of statements) {
+		if (ts.isVariableStatement(statement) && statement.declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) {
+			for (const declaration of statement.declarationList.declarations) bindingNames(ts, declaration.name, out);
+		} else if ((ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) && statement.name) {
+			out.add(statement.name.text);
+		}
+	}
+}
+
+function scopeNames(ts: typeof TS, scope: TS.Node): Set<string> | undefined {
+	const out = new Set<string>();
+	if (ts.isFunctionLike(scope)) {
+		for (const parameter of scope.parameters) bindingNames(ts, parameter.name, out);
+		if ((ts.isFunctionExpression(scope) || ts.isClassExpression(scope)) && scope.name) out.add(scope.name.text);
+		const body = (scope as TS.FunctionLikeDeclaration).body;
+		if (body && ts.isBlock(body)) {
+			for (const statement of body.statements) collectVarNames(ts, statement, out);
+			lexicalNames(ts, body.statements, out);
+		}
+		return out;
+	}
+	if (ts.isClassExpression(scope) && scope.name) {
+		out.add(scope.name.text);
+		return out;
+	}
+	if (ts.isBlock(scope) || ts.isModuleBlock(scope)) {
+		lexicalNames(ts, scope.statements, out);
+		return out;
+	}
+	if (ts.isCaseBlock(scope)) {
+		for (const clause of scope.clauses) lexicalNames(ts, clause.statements, out);
+		return out;
+	}
+	if ((ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
+		for (const declaration of scope.initializer.declarations) bindingNames(ts, declaration.name, out);
+		return out;
+	}
+	if (ts.isCatchClause(scope) && scope.variableDeclaration) {
+		bindingNames(ts, scope.variableDeclaration.name, out);
+		return out;
+	}
+	return undefined;
+}
+
+function isValueReference(ts: typeof TS, node: TS.Identifier): boolean {
+	const parent = node.parent;
+	if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+	if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent) || ts.isGetAccessor(parent) || ts.isSetAccessor(parent) || ts.isPropertySignature(parent) || ts.isMethodSignature(parent) || ts.isEnumMember(parent)) && parent.name === node) return false;
+	if (ts.isBindingElement(parent) || ts.isVariableDeclaration(parent) || ts.isParameter(parent)) return parent.initializer === node;
+	if ((ts.isFunctionDeclaration(parent) || ts.isFunctionExpression(parent) || ts.isClassLike(parent) || ts.isInterfaceDeclaration(parent) || ts.isTypeAliasDeclaration(parent) || ts.isEnumDeclaration(parent) || ts.isModuleDeclaration(parent) || ts.isTypeParameterDeclaration(parent)) && parent.name === node) return false;
+	if (ts.isLabeledStatement(parent) || ts.isBreakStatement(parent) || ts.isContinueStatement(parent) || ts.isMetaProperty(parent) || ts.isQualifiedName(parent)) return false;
+	if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isNamespaceImport(parent) || ts.isImportClause(parent) || ts.isImportEqualsDeclaration(parent) || ts.isJsxAttribute(parent)) return false;
+	for (let current: TS.Node = parent; current && !ts.isSourceFile(current); current = current.parent) {
+		if (ts.isExpressionWithTypeArguments(current) && ts.isHeritageClause(current.parent)) {
+			return current.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(current.parent.parent);
+		}
+		if (ts.isTypeNode(current)) return false;
+	}
+	return true;
+}
+
+/**
+ * Rewrites imports of `ns:native` and `ns:interop` modules to the globals
+ * runtimes without those builtins expose: `ns:native/<platform>/<namespace>`
+ * members and string-literal `namespace`/`resolve`/`tryResolve` calls become
+ * the global objects, `ns:interop` exports read the `interop` global and
+ * `initializer` becomes a pair of registry symbols. Any other use of those
+ * modules is reported as an error.
+ * @param ts The TypeScript compiler API.
+ * @param code Module source; JavaScript or TypeScript.
+ * @param fileName Module path, for parsing and messages.
+ * @param platform Build platform.
+ * @returns The edits, plus errors for uses with no global equivalent.
+ */
+export function rewriteNativeModules(ts: typeof TS, code: string, fileName: string, platform: NativeInteropPlatform): NativeInteropResult {
+	const result = emptyResult();
+	if (!code.includes('ns:interop') && !code.includes('ns:native')) return result;
+	const sf = parse(ts, code, fileName);
+	const bindings = new Map<string, Binding>();
+	const declarations = new Map<string, string>();
+	const handled = new Set<TS.Node>();
+	const importEdits: SourceEdit[] = [];
+	const error =(node: TS.Node, message: string) => result.errors.push(`${location(sf, node)}: ${message}`);
+
+	const moduleTarget = (specifier: string): ModuleTarget | 'api' | undefined => {
+		if (specifier === 'ns:native') return 'api';
+		if (specifier.startsWith('ns:interop')) return interopTarget(specifier, platform);
+		const parts = specifier.slice('ns:native/'.length).split('/');
+		return parts.length === 2 ? nativeTarget(parts, platform) : undefined;
+	};
+	const bindingFor = (specifier: string, target: ModuleTarget | 'api', imported: string): Binding => {
+		if (target === 'api') {
+			return NATIVE_API.has(imported) ? { kind: 'api', name: imported } : { kind: 'unsupported', message: `ns:native has no export "${imported}".` };
+		}
+		if (specifier === 'ns:interop' && imported === 'NativeClass') {
+			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it can be lowered.' };
+		}
+		return { kind: 'expression', text: target.member(imported), bare: target.bare };
+	};
+
+	for (const statement of sf.statements) {
+		if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && BUILTIN_SPECIFIER.test(statement.moduleSpecifier.text)) {
+			const specifier = statement.moduleSpecifier.text;
+			handled.add(statement);
+			const clause = statement.importClause;
+			if (clause && !clause.isTypeOnly) {
+				const target = moduleTarget(specifier);
+				if (!target) {
+					error(statement.moduleSpecifier, `"${specifier}" has no global equivalent.`);
+					continue;
+				}
+				const namespaceLocal = clause.name ?? (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings) ? clause.namedBindings.name : undefined);
+				if (namespaceLocal) {
+					if (target === 'api') {
+						bindings.set(namespaceLocal.text, { kind: 'unsupported', message: 'use named imports of ns:native.' });
+					} else if (specifier.startsWith('ns:interop')) {
+						declarations.set(namespaceLocal.text, target.namespace);
+					} else {
+						bindings.set(namespaceLocal.text, { kind: 'expression', text: target.namespace });
+					}
+				}
+				if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+					for (const element of clause.namedBindings.elements) {
+						if (element.isTypeOnly) continue;
+						const imported = (element.propertyName ?? element.name).text;
+						const binding = bindingFor(specifier, target, imported);
+						if (binding.kind === 'expression' && specifier === 'ns:interop' && imported === 'initializer') {
+							declarations.set(element.name.text, binding.text);
+						} else if (binding.kind === 'expression' && binding.bare && element.name.text === imported) {
+							bindings.set(element.name.text, { ...binding, text: imported });
+						} else {
+							bindings.set(element.name.text, binding);
+						}
+					}
+				}
+			}
+			importEdits.push({ start: statement.getStart(sf), end: statement.end, text: '' });
+		} else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && BUILTIN_SPECIFIER.test(statement.moduleSpecifier.text)) {
+			const specifier = statement.moduleSpecifier.text;
+			handled.add(statement);
+			const target = moduleTarget(specifier);
+			if (statement.isTypeOnly) {
+				result.edits.push({ start: statement.getStart(sf), end: statement.end, text: '' });
+				continue;
+			}
+			if (!target || target === 'api' || !statement.exportClause) {
+				error(statement, `re-exporting "${specifier}" has no global equivalent.`);
+				continue;
+			}
+			const exports: string[] = [];
+			if (ts.isNamespaceExport(statement.exportClause)) {
+				exports.push(`export const ${statement.exportClause.name.text} = ${target.namespace};`);
+			} else {
+				for (const element of statement.exportClause.elements) {
+					if (element.isTypeOnly) continue;
+					const binding = bindingFor(specifier, target, (element.propertyName ?? element.name).text);
+					if (binding.kind !== 'expression' || element.name.text === 'default') {
+						error(element, binding.kind === 'unsupported' ? binding.message : `re-exporting "${element.name.text}" from "${specifier}" has no global equivalent.`);
+						continue;
+					}
+					exports.push(`export const ${element.name.text} = ${binding.text};`);
+				}
+			}
+			result.edits.push({ start: statement.getStart(sf), end: statement.end, text: exports.join(' ') });
+		}
+	}
+
+	const exported = new Set<string>();
+	for (const statement of sf.statements) {
+		if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+			for (const element of statement.exportClause.elements) exported.add((element.propertyName ?? element.name).text);
+		} else if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression)) {
+			exported.add(statement.expression.text);
+		}
+	}
+	for (const name of exported) {
+		const binding = bindings.get(name);
+		if (binding?.kind === 'expression') {
+			declarations.set(name, binding.text);
+			bindings.delete(name);
+		}
+	}
+	if (declarations.size && importEdits.length) {
+		importEdits[0].text = [...declarations].map(([name, value]) => `const ${name} = ${value};`).join(' ');
+	}
+	result.edits.push(...importEdits);
+
+	const scopes = new Map<TS.Node, Set<string> | undefined>();
+	const isShadowed = (node: TS.Node, name: string) => {
+		for (let current = node.parent; current && !ts.isSourceFile(current); current = current.parent) {
+			if (!scopes.has(current)) scopes.set(current, scopeNames(ts, current));
+			if (scopes.get(current)?.has(name)) return true;
+		}
+		return false;
+	};
+	const literal = (node: TS.Expression | undefined) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined);
+
+	const visit = (node: TS.Node) => {
+		if (handled.has(node)) return;
+		if (ts.isCallExpression(node)) {
+			const callee = node.expression;
+			const binding = ts.isIdentifier(callee) && !isShadowed(callee, callee.text) ? bindings.get(callee.text) : undefined;
+			if (binding?.kind === 'api') {
+				const specifier = node.arguments.length === 1 ? literal(node.arguments[0]) : undefined;
+				const resolved = specifier?.startsWith('ns:native/') ? resolveSpecifier(specifier, platform) : undefined;
+				if (resolved === undefined) {
+					error(node, `ns:native's ${binding.name}() needs a string literal "ns:native/<platform>/<namespace>[/<name>]" argument on runtimes without ns:native.`);
+				} else {
+					const isSymbol = specifier.slice('ns:native/'.length).split('/').length === 3;
+					if (binding.name === 'namespace' && isSymbol) {
+						error(node, 'namespace() takes a namespace specifier, not a symbol.');
+					}
+					const value = binding.name === 'tryResolve' ? `(function () { try { return ${resolved}; } catch (e) { return void 0; } })()` : wrap(resolved);
+					result.edits.push({ start: node.getStart(sf), end: node.end, text: value });
+				}
+				return;
+			}
+			const target = literal(node.arguments[0]);
+			if (target && BUILTIN_SPECIFIER.test(target) && (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require'))) {
+				error(node, `"${target}" has no global equivalent; import it statically.`);
+			}
+		}
+		if (ts.isExternalModuleReference(node) && literal(node.expression) && BUILTIN_SPECIFIER.test(literal(node.expression))) {
+			error(node, `"${literal(node.expression)}" has no global equivalent; import it statically.`);
+		}
+		if (ts.isIdentifier(node)) {
+			const binding = bindings.get(node.text);
+			if (binding && isValueReference(ts, node) && !isShadowed(node, node.text)) {
+				if (binding.kind === 'unsupported' || binding.kind === 'api') {
+					error(node, binding.kind === 'api' ? `ns:native's ${binding.name}() can only be called directly.` : binding.message);
+				} else if (ts.isShorthandPropertyAssignment(node.parent)) {
+					result.edits.push({ start: node.getStart(sf), end: node.end, text: `${node.text}: ${wrap(binding.text)}` });
+				} else if (binding.text !== node.text) {
+					result.edits.push({ start: node.getStart(sf), end: node.end, text: wrap(binding.text) });
+				}
+			}
+			return;
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sf);
+	return result;
+}
+
+/**
+ * Applies non-overlapping edits to a string.
+ * @param code Source text.
+ * @param edits Edits whose offsets refer to `code`.
+ * @returns The edited text.
+ */
+export function applySourceEdits(code: string, edits: readonly SourceEdit[]): string {
+	let output = code;
+	for (const edit of [...edits].sort((a, b) => b.start - a.start || b.end - a.end)) {
+		output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
+	}
+	return output;
+}
