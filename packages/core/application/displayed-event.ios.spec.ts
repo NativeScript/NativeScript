@@ -80,6 +80,10 @@ describe('displayed event', () => {
 	it('is raised on the first frame when the runtime starts inside a running app', () => {
 		// No root view: the embedded start stops before touching windows.
 		vi.spyOn(app as any, 'createRootView').mockReturnValue(null);
+		// The embedded start also posts the openURL ready notification.
+		vi.stubGlobal('NSNotificationCenter', {
+			defaultCenter: { addObserverSelectorNameObject() {}, postNotificationNameObject() {} },
+		});
 
 		(app as any).runAsEmbeddedApp();
 
