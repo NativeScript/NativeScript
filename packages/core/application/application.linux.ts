@@ -218,6 +218,14 @@ export class LinuxApplication extends ApplicationCommon {
 				this._loopHeld = false;
 				nativescript.unref();
 			}
+			// Timers, frame callbacks and watchers would otherwise keep a windowless app running.
+			if (getAppConfig().linux?.quitOnLastWindowClosed !== false) {
+				setTimeout(() => {
+					if (this._getWindows().length === 0) {
+						(globalThis as any).process?.exit?.();
+					}
+				});
+			}
 		}
 	}
 

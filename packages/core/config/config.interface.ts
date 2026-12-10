@@ -171,6 +171,12 @@ interface IConfigLinux extends IConfigPlatform {
 	 */
 	appearance?: 'system' | 'light' | 'dark';
 	/**
+	 * Exit once the last window closes, even with timers or watchers still running.
+	 * Set false to keep running without a window and exit with `process.exit()`.
+	 * Default: true
+	 */
+	quitOnLastWindowClosed?: boolean;
+	/**
 	 * Release builds ship the app folder as one read-only archive, app.nsbundle, next to the
 	 * executable. App code reads it through the usual file APIs; writing to app files fails.
 	 * Debug builds (LiveSync, HMR) always use the plain folder.
