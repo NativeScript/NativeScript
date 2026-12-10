@@ -229,7 +229,7 @@ Re-exports (`export { UIView } from 'ns:native/ios/UIKit'`) and exported imports
 
 ``--env.legacyInterop` (or the `nativescriptLegacyInterop({ platform })` plugins, listed before `nativescriptBuiltinModules`)` compiles code written against `ns:interop` and `ns:native` for runtimes that don't provide those modules:
 
-- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the `ObjCClassName` static, which the napi Apple runtime reads. `super(options)` passes `options[initializer.args]` to the native constructor.
+- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the `ObjCClassName` static, which the napi Apple runtime reads and the iOS 9.x runtime ignores. `super(options)` passes `options[initializer.args]` to the native constructor.
 - Imports of `ns:native/<platform>/<namespace>` and string-literal `namespace`/`resolve`/`tryResolve` calls read the native globals, such as `android.view.View` or `UIView`.
 - `ns:interop` exports read the global `interop`, and `initializer` holds two `Symbol.for` keys shared by every module.
 

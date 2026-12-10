@@ -100,11 +100,13 @@ interface NativeClassOptions {
 
 // The runtime's JavaProxy returns the extended native class in place of the JS class, so `new` would skip the
 // JS constructor. KEEP runs just before it and RESTORE just after, handing back the JS class with the named class
-// stored where `__extends` looks for one, so `_super.apply` constructs it. The static binding generator only
-// reads the global `JavaProxy` callee and skips decorators that aren't calls, so these stay plain identifiers.
+// stored where `__extends` looks for one, so `_super.apply` constructs it. `class` is forwarded because the
+// runtime's accessor, read through the JS class, resolves the parent's type (napi) or throws (9.x). The static
+// binding generator only reads the global `JavaProxy` callee and skips decorators that aren't calls, so these
+// stay plain identifiers.
 const KEEP_JAVA_CLASS = '__nsKeepJavaClass';
 const RESTORE_JAVA_CLASS = '__nsRestoreJavaClass';
-const JAVA_CLASS_HELPERS = `function ${KEEP_JAVA_CLASS}(target) { ${KEEP_JAVA_CLASS}.target = target; }\nfunction ${RESTORE_JAVA_CLASS}(extended) { var target = ${KEEP_JAVA_CLASS}.target; ${KEEP_JAVA_CLASS}.target = undefined; target.__extended = extended; target[Symbol.hasInstance] = function (instance) { return instance instanceof this.__extended; }; return target; }`;
+const JAVA_CLASS_HELPERS = `function ${KEEP_JAVA_CLASS}(target) { ${KEEP_JAVA_CLASS}.target = target; }\nfunction ${RESTORE_JAVA_CLASS}(extended) { var target = ${KEEP_JAVA_CLASS}.target; ${KEEP_JAVA_CLASS}.target = undefined; target.__extended = extended; Object.defineProperty(target, 'class', { configurable: true, get: function () { return extended.class; } }); return target; }`;
 
 function javaClassHelpersEdit(code: string): SourceEdit[] {
 	return code.includes(`function ${KEEP_JAVA_CLASS}(`) ? [] : [{ start: code.length, end: code.length, text: `\n${JAVA_CLASS_HELPERS}\n` }];

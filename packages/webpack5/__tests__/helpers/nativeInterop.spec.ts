@@ -257,6 +257,45 @@ class D extends java.lang.Object {}
 		expect(code).not.toMatch(/\.extend\(/);
 	});
 
+	it('hands back the JS class of a named Android class, constructing through the named one', () => {
+		const { code } = lower(
+			`import { NativeClass } from 'ns:interop';
+@NativeClass({ name: 'a.b.C' })
+export class C extends java.lang.Object {
+	value = 1;
+	get() { return this.value; }
+}
+`,
+			'android',
+		);
+		const commonjs = ts.transpileModule(code, {
+			compilerOptions: {
+				target: ts.ScriptTarget.ES5,
+				module: ts.ModuleKind.CommonJS,
+				experimentalDecorators: true,
+			},
+		}).outputText;
+		function Extended() {}
+		(Extended as any).class = 'class a.b.C';
+		const names: string[] = [];
+		const JavaProxy = (name: string) => (target: unknown) => {
+			names.push(name);
+			return Extended;
+		};
+		const exports: Record<string, any> = {};
+		new Function('exports', 'java', 'JavaProxy', 'NativeClass', commonjs)(
+			exports,
+			{ lang: { Object: function () {} } },
+			JavaProxy,
+			(target: unknown) => target,
+		);
+		expect(names).toEqual(['a.b.C']);
+		expect(exports.C).not.toBe(Extended);
+		expect(exports.C.__extended).toBe(Extended);
+		expect(exports.C.class).toBe('class a.b.C');
+		expect(new exports.C().get()).toBe(1);
+	});
+
 	it('adds the JavaProxy helpers only for named Android classes', () => {
 		const source = `import { NativeClass } from 'ns:interop';
 @NativeClass({ name: 'MyC' })
