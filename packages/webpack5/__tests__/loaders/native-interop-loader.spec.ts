@@ -112,9 +112,10 @@ export class MainActivity extends androidx.appcompat.app.AppCompatActivity {
 		);
 		expect(warnings).toEqual([]);
 		expect(code).toMatch(
-			/MainActivity = __decorate\(\[\s*JavaProxy\('com\.example\.MainActivity'\)\s*\], MainActivity\);/,
+			/MainActivity = __decorate\(\[\s*__nsRestoreJavaClass,\s*JavaProxy\('com\.example\.MainActivity'\),\s*__nsKeepJavaClass\s*\], MainActivity\);/,
 		);
 		expect(code).toContain('}(androidx.appcompat.app.AppCompatActivity));');
+		expect(code).toContain('function __nsRestoreJavaClass(extended) {');
 	});
 
 	it('compiles an Apple class with protocols, exposed methods and a name', async () => {
@@ -149,9 +150,7 @@ export class DataSource extends NSObject {
 		expect(code).toContain(
 			'DataSource.ObjCExposedMethods = { refresh: { returns: interop.types.void, params: [interop.types.int32] } };',
 		);
-		expect(code).toContain(
-			`Object.defineProperty(DataSource, "name", { value: 'MyDataSource' });`,
-		);
+		expect(code).toContain("DataSource.ObjCClassName = 'MyDataSource';");
 		expect(code).toContain('}(NSObject));');
 	});
 

@@ -98,6 +98,18 @@ interface NativeClassOptions {
 	interfaces?: TS.Expression;
 }
 
+// The runtime's JavaProxy returns the extended native class in place of the JS class, so `new` would skip the
+// JS constructor. KEEP runs just before it and RESTORE just after, handing back the JS class with the named class
+// stored where `__extends` looks for one, so `_super.apply` constructs it. The static binding generator only
+// reads the global `JavaProxy` callee and skips decorators that aren't calls, so these stay plain identifiers.
+const KEEP_JAVA_CLASS = '__nsKeepJavaClass';
+const RESTORE_JAVA_CLASS = '__nsRestoreJavaClass';
+const JAVA_CLASS_HELPERS = `function ${KEEP_JAVA_CLASS}(target) { ${KEEP_JAVA_CLASS}.target = target; }\nfunction ${RESTORE_JAVA_CLASS}(extended) { var target = ${KEEP_JAVA_CLASS}.target; ${KEEP_JAVA_CLASS}.target = undefined; target.__extended = extended; target[Symbol.hasInstance] = function (instance) { return instance instanceof this.__extended; }; return target; }`;
+
+function javaClassHelpersEdit(code: string): SourceEdit[] {
+	return code.includes(`function ${KEEP_JAVA_CLASS}(`) ? [] : [{ start: code.length, end: code.length, text: `\n${JAVA_CLASS_HELPERS}\n` }];
+}
+
 /**
  * Lowers classes marked with `ns:interop`'s `NativeClass` to the global
  * `@NativeClass` form runtimes without `ns:interop` understand: the platform
@@ -216,19 +228,16 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 	};
 
 	let loweredIdentifierUses = 0;
-	const lower = (cls: TS.ClassLikeDeclaration, options: NativeClassOptions, className: string | undefined, marker: SourceEdit, statementEnd: number) => {
+	let usesJavaProxy = false;
+	const lower = (cls: TS.ClassLikeDeclaration, options: NativeClassOptions, marker: SourceEdit) => {
 		const indent = lineIndent(code, marker.start);
 		const decorators = ['@NativeClass'];
 		if (android && options.name) {
 			if (!ts.isStringLiteral(options.name)) {
 				result.warnings.push(`${location(sf, options.name)}: the static binding generator only reads a string literal NativeClass name.`);
 			}
-			decorators.push(`@JavaProxy(${singleLine(options.name)})`);
-			const ctor = cls.members.find((member) => ts.isConstructorDeclaration(member) && member.body);
-			const field = cls.members.find((member) => ts.isPropertyDeclaration(member) && member.initializer && !member.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword));
-			if (ctor || field) {
-				result.warnings.push(`${location(sf, ctor ?? field)}: runtimes without ns:interop never run the constructor or field initializers of a named Android class (@JavaProxy).`);
-			}
+			decorators.push(`@${RESTORE_JAVA_CLASS}`, `@JavaProxy(${singleLine(options.name)})`, `@${KEEP_JAVA_CLASS}`);
+			usesJavaProxy = true;
 		}
 		if (options.interfaces) {
 			if (!ts.isArrayLiteralExpression(options.interfaces)) {
@@ -247,17 +256,11 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 		}
 
 		const statics: string[] = [];
+		if (!android && options.name) statics.push(`static ObjCClassName = ${text(options.name)};`);
 		if (options.protocols) statics.push(`static ObjCProtocols = ${text(options.protocols)};`);
 		if (options.exposedMethods) statics.push(`static ObjCExposedMethods = ${text(options.exposedMethods)};`);
 		if (statics.length) {
 			result.edits.push({ start: cls.end - 1, end: cls.end - 1, text: statics.map((member) => `\n${indent}\t${member}`).join('') + `\n${indent}` });
-		}
-		if (!android && options.name) {
-			if (className) {
-				result.edits.push({ start: statementEnd, end: statementEnd, text: `\n${indent}Object.defineProperty(${className}, "name", { value: ${text(options.name)} });` });
-			} else {
-				result.warnings.push(`${location(sf, options.name)}: an anonymous class cannot take a NativeClass name on runtimes without ns:interop.`);
-			}
 		}
 	};
 
@@ -272,10 +275,10 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 				const classStart = node.getStart(sf);
 				const decoratorStart = decorator.getStart(sf);
 				if (decoratorStart === classStart) {
-					lower(node, readOptions(match.options, decorator), node.name?.text, { start: classStart, end: next, text: '' }, node.end);
+					lower(node, readOptions(match.options, decorator), { start: classStart, end: next, text: '' });
 				} else {
 					result.edits.push({ start: decoratorStart, end: next, text: '' });
-					lower(node, readOptions(match.options, decorator), node.name?.text, { start: classStart, end: classStart, text: '' }, node.end);
+					lower(node, readOptions(match.options, decorator), { start: classStart, end: classStart, text: '' });
 				}
 				if (!ts.isPropertyAccessExpression(ts.isCallExpression(decorator.expression) ? decorator.expression.expression : decorator.expression)) loweredIdentifierUses++;
 			}
@@ -286,7 +289,7 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 				const name = (declaration.name as TS.Identifier).text;
 				const exported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ? 'export ' : '';
 				const classKeyword = match.cls.getStart(sf);
-				lower(match.cls, readOptions(match.options, declaration), name, { start: node.getStart(sf), end: classKeyword, text: exported }, node.end);
+				lower(match.cls, readOptions(match.options, declaration), { start: node.getStart(sf), end: classKeyword, text: exported });
 				if (match.cls.name) {
 					result.edits.push({ start: match.cls.name.getStart(sf), end: match.cls.name.end, text: name });
 				} else {
@@ -319,6 +322,7 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 			}
 		}
 	}
+	if (usesJavaProxy) result.edits.push(...javaClassHelpersEdit(code));
 	return result;
 }
 
@@ -366,14 +370,30 @@ export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName
 	};
 
 	// Recompiles the class as TypeScript source through lowerNativeClasses and the ES5 downlevel the global form uses.
-	const toES5 = (cls: TS.ClassLikeDeclaration, options: TS.Expression | undefined, name: string): string | undefined => {
+	let usesJavaProxy = false;
+	const toES5 = (cls: TS.ClassLikeDeclaration, options: TS.Expression | undefined, name: string, base?: string, bodyEdits: SourceEdit[] = []): string | undefined => {
 		const heritage = cls.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
 		if (!heritage) {
 			result.errors.push(`${location(sf, cls)}: a NativeClass must extend a native class.`);
 			return undefined;
 		}
-		const source = `import { NativeClass } from 'ns:interop';\n@NativeClass(${options ? text(options) : ''})\nclass ${name} ${text(heritage)} {${code.slice(cls.members.pos, cls.members.end)}}\n`;
+		const ctor = cls.members.find((member): member is TS.ConstructorDeclaration => ts.isConstructorDeclaration(member) && !!member.body);
+		const first = ctor?.body.statements[0];
+		const call = first && ts.isExpressionStatement(first) && ts.isCallExpression(first.expression) && first.expression.expression.kind === ts.SyntaxKind.SuperKeyword ? first.expression : undefined;
+		const spread = call?.arguments.length === 1 && ts.isSpreadElement(call.arguments[0]) && ts.isIdentifier(call.arguments[0].expression) && call.arguments[0].expression.text === 'arguments' ? call.arguments[0] : undefined;
+		if (spread && !ctor.parameters.length) {
+			// Compilers emit `super(...arguments)` for an implicit constructor that has field or decorator initializers.
+			const options = /\boptions\b/.test(code.slice(cls.members.pos, cls.members.end)) ? '__options' : 'options';
+			bodyEdits = [...bodyEdits, { start: ctor.parameters.pos, end: ctor.parameters.end, text: options }, { start: spread.getStart(sf), end: spread.end, text: options }];
+		}
+		const body = applySourceEdits(code.slice(cls.members.pos, cls.members.end), bodyEdits.map((edit) => ({ ...edit, start: edit.start - cls.members.pos, end: edit.end - cls.members.pos })));
+		const source = `import { NativeClass } from 'ns:interop';\n@NativeClass(${options ? text(options) : ''})\nclass ${name} ${base ? `extends ${base}` : text(heritage)} {${body}}\n`;
 		const inner = lowerNativeClasses(ts, source, 'native-class.ts', platform);
+		const helper = inner.edits.findIndex((edit) => edit.text.includes(JAVA_CLASS_HELPERS));
+		if (helper >= 0) {
+			inner.edits.splice(helper, 1);
+			usesJavaProxy = true;
+		}
 		const at = location(sf, cls);
 		result.warnings.push(...inner.warnings.map((warning) => warning.replace(/^native-class\.ts:\d+:\d+/, at)));
 		const globalForm = applySourceEdits(source, inner.edits);
@@ -402,10 +422,7 @@ export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName
 	const decorateCall = (expression: TS.Expression): TS.CallExpression | undefined => {
 		while (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) expression = expression.right;
 		if (!ts.isCallExpression(expression) || expression.arguments.length !== 2 || !ts.isArrayLiteralExpression(expression.arguments[0]) || !ts.isIdentifier(expression.arguments[1])) return undefined;
-		let callee: TS.Expression = expression.expression;
-		if (ts.isParenthesizedExpression(callee) && ts.isBinaryExpression(callee.expression) && callee.expression.operatorToken.kind === ts.SyntaxKind.CommaToken) callee = callee.expression.right;
-		const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
-		return calleeName === '__decorate' ? expression : undefined;
+		return helperName(expression.expression) === '__decorate' ? expression : undefined;
 	};
 	const classOf = (statement: TS.Statement, name: string): TS.ClassLikeDeclaration | undefined => {
 		if (ts.isClassDeclaration(statement)) return statement.name?.text === name ? statement : undefined;
@@ -416,8 +433,118 @@ export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName
 		return initializer && ts.isClassExpression(initializer) ? initializer : undefined;
 	};
 
+	const removeElement = (elements: TS.NodeArray<TS.Expression>, element: TS.Expression): SourceEdit => {
+		if (elements.length === 1) return { start: element.getStart(sf), end: element.end, text: '' };
+		const at = elements.indexOf(element);
+		return at === 0 ? { start: element.getStart(sf), end: elements[1].getStart(sf), text: '' } : { start: elements[at - 1].end, end: element.end, text: '' };
+	};
+	const helperName = (callee: TS.Expression) => {
+		if (ts.isParenthesizedExpression(callee) && ts.isBinaryExpression(callee.expression) && callee.expression.operatorToken.kind === ts.SyntaxKind.CommaToken) callee = callee.expression.right;
+		return ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+	};
+	const findCall = (root: TS.Node, name: string, accept: (call: TS.CallExpression) => boolean): TS.CallExpression | undefined => {
+		let found: TS.CallExpression | undefined;
+		const search = (node: TS.Node) => {
+			if (found) return;
+			if (ts.isCallExpression(node) && helperName(node.expression) === name && accept(node)) found = node;
+			else ts.forEachChild(node, search);
+		};
+		search(root);
+		return found;
+	};
+
+	// TypeScript's standard-decorator output: a block holding `let _classDecorators = [...]`, the anonymous class
+	// (`var X = [_classThis =] class extends _classSuper`), and `__esDecorate(..., { value: _classThis }, _classDecorators, ...)`.
+	const lowerStandard = (statements: readonly TS.Statement[], declaration: TS.VariableDeclaration, element: TS.Expression) => {
+		const block = declaration.parent.parent.parent;
+		const decoratorsName = (declaration.name as TS.Identifier).text;
+		const decorate = findCall(block, '__esDecorate', (call) => call.arguments.length > 2 && ts.isIdentifier(call.arguments[2]) && call.arguments[2].text === decoratorsName);
+		const descriptor = decorate?.arguments[1];
+		const value = descriptor && ts.isBinaryExpression(descriptor) && ts.isObjectLiteralExpression(descriptor.right) ? descriptor.right.properties.find((p) => p.name && ts.isIdentifier(p.name) && p.name.text === 'value') : undefined;
+		const classThis = value && ts.isPropertyAssignment(value) && ts.isIdentifier(value.initializer) ? value.initializer.text : undefined;
+		let name: string | undefined;
+		let cls: TS.ClassExpression | undefined;
+		for (const statement of statements) {
+			if (!ts.isVariableStatement(statement)) continue;
+			for (const d of statement.declarationList.declarations) {
+				let initializer = d.initializer;
+				while (initializer && ts.isBinaryExpression(initializer) && initializer.operatorToken.kind === ts.SyntaxKind.EqualsToken) initializer = initializer.right;
+				if (initializer && ts.isClassExpression(initializer) && ts.isIdentifier(d.name)) {
+					name = d.name.text;
+					cls = initializer;
+				}
+			}
+		}
+		if (!classThis || !cls) return;
+		const heritage = cls.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+		let base: string | undefined;
+		if (heritage && ts.isIdentifier(heritage)) {
+			for (const statement of statements) {
+				if (!ts.isVariableStatement(statement)) continue;
+				const superDeclaration = statement.declarationList.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === heritage.text);
+				if (superDeclaration?.initializer) base = text(superDeclaration.initializer);
+			}
+		}
+		// The class is anonymous, so its own name in the body means the decorated class, which `classThis` holds.
+		const bodyEdits: SourceEdit[] = [];
+		const rename = (node: TS.Node) => {
+			if (ts.isIdentifier(node) && node.text === name && isValueReference(ts, node)) {
+				let shadowed = false;
+				for (let current = node.parent; current && current !== cls; current = current.parent) {
+					if (scopeNames(ts, current)?.has(name)) shadowed = true;
+				}
+				if (!shadowed) bodyEdits.push({ start: node.getStart(sf), end: node.end, text: classThis });
+			}
+			ts.forEachChild(node, rename);
+		};
+		cls.members.forEach(rename);
+
+		// ES2022+ output decorates in `static {}` blocks; ES5 classes can't keep `this` there, so the static
+		// elements run after the class instead, in order, as TypeScript emits them for older targets.
+		const hasPrivate = (node: TS.Node): boolean => ts.isPrivateIdentifier(node) || !!ts.forEachChild(node, hasPrivate);
+		const statics = cls.members.filter((member) => (ts.isClassStaticBlockDeclaration(member) || (ts.isPropertyDeclaration(member) && member.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword))) && !hasPrivate(member));
+		const after: string[] = [];
+		for (const member of statics) {
+			const edits = bodyEdits.filter((edit) => edit.start >= member.getStart(sf) && edit.end <= member.end);
+			const replaceThis = (node: TS.Node) => {
+				if (node.kind === ts.SyntaxKind.ThisKeyword) edits.push({ start: node.getStart(sf), end: node.end, text: classThis });
+				else if (!ts.isFunctionDeclaration(node) && !ts.isFunctionExpression(node) && !ts.isClassLike(node) && !ts.isMethodDeclaration(node) && !ts.isAccessor(node)) ts.forEachChild(node, replaceThis);
+			};
+			const slice = (node: TS.Node) => applySourceEdits(code.slice(node.getStart(sf), node.end), edits.filter((edit) => edit.start >= node.getStart(sf) && edit.end <= node.end).map((edit) => ({ ...edit, start: edit.start - node.getStart(sf), end: edit.end - node.getStart(sf) })));
+			if (ts.isClassStaticBlockDeclaration(member)) {
+				ts.forEachChild(member.body, replaceThis);
+				after.push(`(() => ${slice(member.body)})();`);
+			} else if (ts.isPropertyDeclaration(member)) {
+				if (member.initializer) replaceThis(member.initializer);
+				const key = ts.isIdentifier(member.name) ? `.${member.name.text}` : ts.isComputedPropertyName(member.name) ? `[${slice(member.name.expression)}]` : `[${slice(member.name)}]`;
+				after.push(`${classThis}${key} = ${member.initializer ? slice(member.initializer) : 'void 0'};`);
+			}
+			for (let i = bodyEdits.length - 1; i >= 0; i--) if (bodyEdits[i].start >= member.getStart(sf) && bodyEdits[i].end <= member.end) bodyEdits.splice(i, 1);
+			bodyEdits.push({ start: member.getStart(sf), end: member.end, text: '' });
+		}
+		const expression = toES5(cls, matchDecorator(element).options, name, base, bodyEdits);
+		if (expression === undefined) return;
+		handled.add(cls);
+		consume(element);
+		result.edits.push(removeElement((declaration.initializer as TS.ArrayLiteralExpression).elements, element));
+		// The ES5 class (after JavaProxy) must be what the remaining decorators and `return X = _classThis` see.
+		result.edits.push({ start: cls.getStart(sf), end: cls.end, text: `(${classThis} = ${expression})` });
+		const statement = ts.findAncestor(cls, ts.isVariableStatement);
+		if (after.length && statement) result.edits.push({ start: statement.end, end: statement.end, text: `\n${after.join('\n')}` });
+		const setName = findCall(block, '__setFunctionName', (call) => ts.isIdentifier(call.arguments[0]) && call.arguments[0].text === classThis);
+		if (setName && ts.isExpressionStatement(setName.parent)) result.edits.push({ start: setName.parent.getStart(sf), end: setName.parent.end, text: '' });
+	};
+
 	const handled = new Set<TS.Node>();
 	const visitStatements = (statements: readonly TS.Statement[]) => {
+		for (const statement of statements) {
+			if (!ts.isVariableStatement(statement)) continue;
+			for (const declaration of statement.declarationList.declarations) {
+				const elements = declaration.initializer && ts.isArrayLiteralExpression(declaration.initializer) && ts.isIdentifier(declaration.name) ? declaration.initializer.elements : undefined;
+				const element = elements?.find((e) => matchDecorator(e));
+				if (element) lowerStandard(statements, declaration, element);
+			}
+		}
 		statements.forEach((statement, index) => {
 			const call = ts.isExpressionStatement(statement) ? decorateCall(statement.expression) : undefined;
 			const elements = call ? (call.arguments[0] as TS.ArrayLiteralExpression).elements : undefined;
@@ -431,14 +558,7 @@ export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName
 			handled.add(cls);
 			consume(element);
 			result.edits.push(ts.isClassDeclaration(cls) ? declarationEdit(cls, expression) : { start: cls.getStart(sf), end: cls.end, text: expression });
-			if (elements.length === 1) {
-				result.edits.push({ start: statement.getStart(sf), end: statement.end, text: '' });
-			} else {
-				const at = elements.indexOf(element);
-				const start = at === 0 ? element.getStart(sf) : elements[at - 1].end;
-				const end = at === 0 ? elements[1].getStart(sf) : element.end;
-				result.edits.push({ start, end, text: '' });
-			}
+			result.edits.push(elements.length === 1 ? { start: statement.getStart(sf), end: statement.end, text: '' } : removeElement(elements, element));
 		});
 	};
 
@@ -493,6 +613,7 @@ export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName
 			else result.edits.push({ start: declaration.getStart(sf), end: declaration.end, text: '' });
 		}
 	}
+	if (usesJavaProxy) result.edits.push(...javaClassHelpersEdit(code));
 	return result;
 }
 
@@ -671,7 +792,7 @@ export function rewriteNativeModules(ts: typeof TS, code: string, fileName: stri
 			return NATIVE_API.has(imported) ? { kind: 'api', name: imported } : { kind: 'unsupported', message: `ns:native has no export "${imported}".` };
 		}
 		if (specifier === 'ns:interop' && imported === 'NativeClass') {
-			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it (compiled with experimentalDecorators) or wrapped in a NativeClass(...)(class ...) call can be lowered.' };
+			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it or wrapped in a NativeClass(...)(class ...) call can be lowered.' };
 		}
 		const text = target.member(imported);
 		return text === undefined ? { kind: 'unsupported', message: `${specifier} has no export "${imported}".` } : { kind: 'expression', text, bare: target.bare };

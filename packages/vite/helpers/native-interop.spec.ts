@@ -54,7 +54,8 @@ export const created = new Listener({ [initializer.args]: [] });
 			);
 			expect(output).not.toMatch(/from ['"]ns:/);
 			expect(output).toContain('__extends(Listener, _super);');
-			expect(output).toMatch(/JavaProxy\(['"]com\.example\.Listener['"]\),\s*Interfaces\(\[android\.view\.View\.OnClickListener\]\)/);
+			expect(output).toMatch(/__nsRestoreJavaClass,\s*JavaProxy\(['"]com\.example\.Listener['"]\),\s*__nsKeepJavaClass,\s*Interfaces\(\[android\.view\.View\.OnClickListener\]\)/);
+			expect(output).toContain('function __nsRestoreJavaClass(extended)');
 			expect(output).toContain('(java.lang.Object)');
 		});
 

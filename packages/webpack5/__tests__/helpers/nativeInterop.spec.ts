@@ -102,7 +102,9 @@ export class Task extends java.lang.Object {
 		expect(code).not.toContain("from 'ns:interop'");
 		expect(code).toContain(
 			`@NativeClass
+@__nsRestoreJavaClass
 @JavaProxy('com.example.Task')
+@__nsKeepJavaClass
 @Interfaces([java.lang.Runnable, android.view.View.OnClickListener])
 export class Task extends java.lang.Object {`,
 		);
@@ -124,9 +126,7 @@ class Target extends NSObject {
 		expect(code).toContain(
 			'static ObjCExposedMethods = { tapped: { returns: types.void } };',
 		);
-		expect(code).toContain(
-			`Object.defineProperty(Target, "name", { value: 'MyTarget' });`,
-		);
+		expect(code).toContain("static ObjCClassName = 'MyTarget';");
 		expect(code).toMatch(/@NativeClass\nclass Target/);
 	});
 
@@ -191,7 +191,7 @@ class C extends java.lang.Object {}
 			'android',
 		);
 		expect(code).toMatch(
-			/@NativeClass\n@JavaProxy\('a\.b\.C'\)\n@Other\(\)\nclass C/,
+			/@NativeClass\n@__nsRestoreJavaClass\n@JavaProxy\('a\.b\.C'\)\n@__nsKeepJavaClass\n@Other\(\)\nclass C/,
 		);
 	});
 
@@ -204,7 +204,7 @@ const Plain = NativeClass(class Inner extends java.lang.Object {});
 			'android',
 		);
 		expect(code).toMatch(
-			/@NativeClass\n@JavaProxy\('a\.b\.Called'\)\nexport class Called extends java\.lang\.Object \{/,
+			/@NativeClass\n@__nsRestoreJavaClass\n@JavaProxy\('a\.b\.Called'\)\n@__nsKeepJavaClass\nexport class Called extends java\.lang\.Object \{/,
 		);
 		expect(code).toMatch(
 			/@NativeClass\nclass Plain extends java\.lang\.Object/,
@@ -236,21 +236,41 @@ const decorate = NativeClass;
 		expect(code).toContain("import { NativeClass } from 'ns:interop';");
 	});
 
-	it('warns that a named Android class never runs its constructor', () => {
-		const { warnings } = lower(
+	it('keeps the JS class of a named Android class around JavaProxy', () => {
+		const { code, warnings } = lower(
 			`import { NativeClass } from 'ns:interop';
 @NativeClass({ name: 'a.b.C' })
 class C extends java.lang.Object {
 	value = 1;
 }
+@NativeClass({ name: 'a.b.D' })
+class D extends java.lang.Object {}
 `,
 			'android',
 		);
-		expect(warnings).toEqual([
-			expect.stringContaining(
-				'never run the constructor or field initializers',
-			),
-		]);
+		expect(warnings).toEqual([]);
+		expect(code).toContain(
+			`@NativeClass\n@__nsRestoreJavaClass\n@JavaProxy('a.b.C')\n@__nsKeepJavaClass\nclass C`,
+		);
+		expect(code.match(/^function __nsKeepJavaClass\(/gm)).toHaveLength(1);
+		expect(code.match(/^function __nsRestoreJavaClass\(/gm)).toHaveLength(1);
+		expect(code).not.toMatch(/\.extend\(/);
+	});
+
+	it('adds the JavaProxy helpers only for named Android classes', () => {
+		const source = `import { NativeClass } from 'ns:interop';
+@NativeClass({ name: 'MyC' })
+class C extends NSObject {}
+`;
+		expect(lower(source, 'ios').code).not.toContain('__nsKeepJavaClass');
+		expect(
+			lower(
+				source
+					.replace("{ name: 'MyC' }", '')
+					.replace('NSObject', 'java.lang.Object'),
+				'android',
+			).code,
+		).not.toContain('__nsKeepJavaClass');
 	});
 
 	it('warns about options it cannot read statically', () => {
@@ -509,6 +529,24 @@ export const Called = NativeClass({ name: 'com.example.Called' })(class Called e
 		expect(code).toContain("JavaProxy('com.example.Called')");
 	});
 
+	it('adds the JavaProxy helpers once, at module level', () => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+@NativeClass({ name: 'com.example.A' })
+export class A extends java.lang.Object {}
+@NativeClass({ name: 'com.example.B' })
+export class B extends java.lang.Object {}
+`,
+			'android',
+		);
+		expect(errors).toEqual([]);
+		expect(code.match(/^function __nsKeepJavaClass\(/gm)).toHaveLength(1);
+		expect(code.match(/^function __nsRestoreJavaClass\(/gm)).toHaveLength(1);
+		expect(code).toMatch(
+			/__decorate\(\[\s*__nsRestoreJavaClass,\s*JavaProxy\('com\.example\.B'\),\s*__nsKeepJavaClass/,
+		);
+	});
+
 	it('names an Apple class and sets its ObjC statics', () => {
 		const { code, errors } = compileAndLower(
 			`import { NativeClass } from 'ns:interop';
@@ -525,9 +563,7 @@ export class MyView extends UIView {
 		);
 		expect(errors).toEqual([]);
 		expect(code).toContain('MyView.ObjCProtocols = [UITableViewDataSource];');
-		expect(code).toContain(
-			'Object.defineProperty(MyView, "name", { value: \'MyView\' });\nreturn MyView;\n})();',
-		);
+		expect(code).toContain("MyView.ObjCClassName = 'MyView';");
 		expect(code).toContain('__classPrivateFieldGet(this, _MyView_secret, "f")');
 		expect(code).toContain('}(UIView));');
 	});
@@ -545,18 +581,72 @@ export const args = initializer.args;
 		expect(code).toContain('const initializer = Object.freeze(');
 	});
 
-	it('reports standard decorators, which it cannot lower', () => {
-		const { errors } = compileAndLower(
+	it.each([
+		['ES2020', ts.ScriptTarget.ES2020],
+		['ES2022', ts.ScriptTarget.ES2022],
+	])('lowers standard decorators compiled for %s', (_, target) => {
+		const { code, errors, warnings } = compileAndLower(
 			`import { NativeClass } from 'ns:interop';
+import { Object as JavaObject, Runnable } from 'ns:native/android/java.lang';
+function log(target: any, context: any) {}
+
+@log
+@NativeClass({ name: 'com.example.Task', android: { interfaces: [Runnable] } })
+export class Task extends JavaObject {
+	static made = 1;
+	@log run() { return Task.made; }
+}
+
 @NativeClass
-export class Plain extends android.widget.TextView {}
+export class Plain extends android.widget.TextView {
+	constructor(options: any) { super(options); }
+}
 `,
 			'android',
-			{ experimentalDecorators: false },
+			{ experimentalDecorators: false, target },
 		);
-		expect(errors).toEqual([
-			expect.stringContaining('compiled with experimentalDecorators'),
-		]);
+		expect(errors).toEqual([]);
+		expect(warnings).toEqual([]);
+		expect(code).not.toMatch(/from ['"]ns:/);
+		expect(code).toContain('let _classDecorators = [log];');
+		expect(code).toContain('let _classDecorators = [];');
+		expect(code).toMatch(
+			/var Task = (_classThis = )?\(_classThis = \/\*\* @class \*\/ \(function \(_super\) \{/,
+		);
+		expect(code).toContain(
+			"__nsRestoreJavaClass,\n        JavaProxy('com.example.Task'),\n        __nsKeepJavaClass,\n        Interfaces([java.lang.Runnable])",
+		);
+		expect(code).toContain('}(java.lang.Object)));');
+		expect(code).toContain('}(android.widget.TextView)));');
+		expect(code).toContain(
+			`var _this = _super.apply(this, ((options && options[${ARGS}]) || [])) || this;`,
+		);
+		expect(code).toContain(
+			'Task.prototype.run = function () { return _classThis.made; };',
+		);
+		expect(code).toContain('_classThis.made = 1;');
+		expect(code).toMatch(/__esDecorate\(_classThis, null, _run_decorators/);
+		expect(code).not.toContain('__setFunctionName(');
+		expect(code).not.toContain('= (void 0)');
+	});
+
+	it('names an Apple class compiled with standard decorators', () => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+import { UIView } from 'ns:native/ios/UIKit';
+@NativeClass({ name: 'MyView', ios: { protocols: [UITableViewDataSource] } })
+export class MyView extends UIView {
+	static shared = new MyView();
+}
+`,
+			'ios',
+			{ experimentalDecorators: false, target: ts.ScriptTarget.ES2022 },
+		);
+		expect(errors).toEqual([]);
+		expect(code).toContain('MyView.ObjCProtocols = [UITableViewDataSource];');
+		expect(code).toContain("MyView.ObjCClassName = 'MyView';");
+		expect(code).toContain('_classThis.shared = new _classThis();');
+		expect(code).toContain('}(UIView)));');
 	});
 
 	it('reports a CommonJS module', () => {

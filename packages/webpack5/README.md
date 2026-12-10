@@ -132,15 +132,15 @@ Re-exports (`export { UIView } from 'ns:native/ios/UIKit'`) and exported imports
 
 ``--env.legacyInterop`` compiles code written against `ns:interop` and `ns:native` for runtimes that don't provide those modules:
 
-- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the class's `name`. `super(options)` passes `options[initializer.args]` to the native constructor.
+- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the `ObjCClassName` static, which the napi Apple runtime reads. `super(options)` passes `options[initializer.args]` to the native constructor.
 - Imports of `ns:native/<platform>/<namespace>` and string-literal `namespace`/`resolve`/`tryResolve` calls read the native globals, such as `android.view.View` or `UIView`.
 - `ns:interop` exports read the global `interop`, and `initializer` holds two `Symbol.for` keys shared by every module.
 
-Compiled code, such as published plugins and Angular output, gets the same treatment. A class compiled with `experimentalDecorators` (`X = __decorate([NativeClass(...)], X)`) or wrapped in a `NativeClass(...)(class ...)` call becomes an ES5 class in the global form. Code that uses the global `NativeClass` is left as it is.
+Compiled code, such as published plugins and Angular output, gets the same treatment. A class compiled with `experimentalDecorators` (`X = __decorate([NativeClass(...)], X)`), compiled with standard decorators, or wrapped in a `NativeClass(...)(class ...)` call becomes an ES5 class in the global form. Code that uses the global `NativeClass` is left as it is.
 
-A use with no global equivalent fails the build, for example a dynamic `import('ns:native/...')`, a non-literal `resolve()`, or a class compiled with standard decorators.
+A use with no global equivalent fails the build, for example a dynamic `import('ns:native/...')` or a non-literal `resolve()`.
 
-NativeScript 9.x and the napi runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) never runs its constructor, even through `new`, and can't be defined in a worker, where `JavaProxy` doesn't exist.
+NativeScript 9.x and the napi runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) can't be defined in a worker, where `JavaProxy` doesn't exist.
 
 ## 🎛️ CLI Flags
 
