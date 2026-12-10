@@ -227,11 +227,11 @@ describe('base configuration', () => {
 		init({ android: true, legacyInterop: true });
 		const config = base(new Config());
 
-		const classes = config.module.rule('native-interop-classes');
+		const classes = config.module.rule('native-class');
 		expect(classes.get('enforce')).toBe('pre');
-		expect(classes.use('native-interop-loader').get('options')).toEqual({
+		expect(classes.use('native-class-loader').get('options')).toEqual({
 			platform: 'android',
-			phase: 'classes',
+			legacyInterop: true,
 		});
 		const modules = config.module.rule('native-interop-modules');
 		expect(modules.get('enforce')).toBe('post');
@@ -259,6 +259,12 @@ describe('base configuration', () => {
 			phase: 'namespaces',
 		});
 		expect(config.module.rules.has('native-interop-modules')).toBe(false);
+		expect(
+			config.module
+				.rule('native-class')
+				.use('native-class-loader')
+				.get('options'),
+		).toEqual({ platform: 'ios', legacyInterop: false });
 	});
 
 	it('includes inspector_modules on android when @nativescript/core version is >= 8.7.0', () => {
