@@ -221,7 +221,7 @@ export default defineConfig(({ mode }): UserConfig => {
 
 A use with no global equivalent fails the build, for example a dynamic `import('ns:native/...')` or a non-literal `resolve()`.
 
-The old runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) never runs its constructor, even through `new`.
+NativeScript 9.x and the napi runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) never runs its constructor, even through `new`, and can't be defined in a worker, where `JavaProxy` doesn't exist.
 
 ### Runtime `require`
 
