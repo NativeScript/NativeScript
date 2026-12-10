@@ -32,6 +32,7 @@ struct NativeScriptMainWindow: Scene {
                 }
             }).onAppear {
                 // print("NativeScriptAppView onAppear")
+                NativeScriptOpenURLCoordinator.shared.start()
                 if (!hasMainBoot) {
                     hasMainBoot = true
                     DispatchQueue.main.async {
@@ -48,8 +49,8 @@ struct NativeScriptMainWindow: Scene {
                     dismissImmersiveSpace: dismissImmersiveSpace
                 ))
             }
-            .onOpenURL { (url) in
-                NotificationCenter.default.post(name: Notification.Name("NativeScriptOpenURL"), object: nil, userInfo: ["url": url.absoluteString ])
+            .onOpenURL { url in
+                NativeScriptOpenURLCoordinator.shared.open(url)
             }
         }
         .windowStyle(.plain)
@@ -59,10 +60,14 @@ struct NativeScriptMainWindow: Scene {
                 NativeScriptEmbedder.sharedInstance().setWindowScene(windowScene)
             }).onAppear {
                 // print("NativeScriptAppView onAppear")
+                NativeScriptOpenURLCoordinator.shared.start()
                 DispatchQueue.main.async {
                     NativeScriptEmbedder.boot()
                 }
                 
+            }
+            .onOpenURL { url in
+                NativeScriptOpenURLCoordinator.shared.open(url)
             }
         }
         #endif
@@ -77,6 +82,54 @@ struct NativeScriptMainWindow: Scene {
         }
     }
 
+}
+
+extension Notification.Name {
+    static let nativeScriptOpenURL = Notification.Name("NativeScriptOpenURL")
+    static let nativeScriptOpenURLReady = Notification.Name("NativeScriptOpenURLReady")
+}
+
+/// Hands the URLs SwiftUI delivers through `.onOpenURL` (custom schemes and universal links) to the
+/// NativeScript runtime as `NativeScriptOpenURL` notifications. A link that launches the app arrives
+/// before the runtime has booted, when nothing observes the notification yet, so URLs are held until
+/// the runtime posts `NativeScriptOpenURLReady`.
+@MainActor
+final class NativeScriptOpenURLCoordinator {
+    static let shared = NativeScriptOpenURLCoordinator()
+
+    private var pending: [URL] = []
+    private var runtimeReady = false
+    private var token: NSObjectProtocol?
+
+    /// Must run before the runtime boots, so the ready notification cannot be missed.
+    func start() {
+        guard token == nil else { return }
+        token = NotificationCenter.default.addObserver(forName: .nativeScriptOpenURLReady, object: nil, queue: .main) { _ in
+            // Deferred so listeners the app adds right after Application.run() still see a launch link.
+            Task { @MainActor in
+                Self.shared.runtimeDidBecomeReady()
+            }
+        }
+    }
+
+    func open(_ url: URL) {
+        if runtimeReady {
+            post(url)
+        } else {
+            pending.append(url)
+        }
+    }
+
+    private func runtimeDidBecomeReady() {
+        runtimeReady = true
+        let urls = pending
+        pending.removeAll()
+        urls.forEach(post)
+    }
+
+    private func post(_ url: URL) {
+        NotificationCenter.default.post(name: .nativeScriptOpenURL, object: nil, userInfo: ["url": url.absoluteString])
+    }
 }
 
 #if os(visionOS)

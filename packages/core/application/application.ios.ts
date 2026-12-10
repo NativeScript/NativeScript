@@ -7,7 +7,7 @@ import { getWindow } from '../utils/native-helper';
 import { SDK_VERSION } from '../utils/constants';
 import { ios as iosUtils, dataSerialize, dataDeserialize } from '../utils/native-helper';
 import { ApplicationCommon } from './application-common';
-import { ApplicationEventData, SceneContinueUserActivityEventData, SceneEventData, SceneOpenURLContextsEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
+import { ApplicationEventData, OpenURLEventData, SceneContinueUserActivityEventData, SceneEventData, SceneOpenURLContextsEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
 import { deliverShortcutItem, forwardContinueUserActivity, forwardOpenURLContexts, getLaunchUserActivities, oneShotCompletion } from './scene-delegate-bridge';
 import { Observable } from '../data/observable';
 import type { iOSApplication as IiOSApplication } from './application';
@@ -139,6 +139,13 @@ function supportsMultipleScenes(): boolean {
  * NativeScriptRuntime.reloadApplication / restartWithConfig. 0 on first boot.
  * Provided as a global by the iOS runtime (v9+); older runtimes report 0.
  */
+/**
+ * Posted by `NativeScriptMainWindow.swift` for each URL a SwiftUI app receives through `.onOpenURL`.
+ * It holds the URLs that arrive before the runtime is ready until `OPEN_URL_READY_NOTIFICATION` is posted.
+ */
+const OPEN_URL_NOTIFICATION = 'NativeScriptOpenURL';
+const OPEN_URL_READY_NOTIFICATION = 'NativeScriptOpenURLReady';
+
 function getRuntimeReloadCount(): number {
 	const runtime = (globalThis as any).NativeScriptRuntime;
 	return runtime && typeof runtime.reloadCount === 'number' ? runtime.reloadCount : 0;
@@ -668,6 +675,8 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	private _softRebootAppDelegate: UIApplicationDelegate;
 	private _softRebootSceneDelegates = new Map<UIScene, UIWindowSceneDelegate>();
 
+	readonly openURLEvent = 'openURL';
+
 	displayedOnce = false;
 	displayedLinkTarget: CADisplayLinkTarget;
 	displayedLink: CADisplayLink;
@@ -696,6 +705,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		this.addNotificationObserver(UIApplicationWillTerminateNotification, this.willTerminate.bind(this));
 		this.addNotificationObserver(UIApplicationDidReceiveMemoryWarningNotification, this.didReceiveMemoryWarning.bind(this));
 		this.addNotificationObserver(UIApplicationDidChangeStatusBarOrientationNotification, this.didChangeStatusBarOrientation.bind(this));
+		this.addNotificationObserver(OPEN_URL_NOTIFICATION, this.didReceiveOpenURL.bind(this));
 	}
 
 	getRootView(): View {
@@ -726,6 +736,8 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		this.notifyReady();
 
 		this._reattachNativeDelegatesAfterSoftReboot();
+
+		NSNotificationCenter.defaultCenter.postNotificationNameObject(OPEN_URL_READY_NOTIFICATION, null);
 
 		// TODO: this rootView should be held alive until rootController dismissViewController is called.
 		const rootView = this.createRootView(this._rootView, true);
@@ -1289,6 +1301,21 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		} else {
 			// Scene-based app - window creation will happen in scene delegate
 		}
+	}
+
+	private didReceiveOpenURL(notification: NSNotification) {
+		const urlString = notification.userInfo?.objectForKey('url') as string;
+		if (!urlString) {
+			return;
+		}
+
+		this.notify(<OpenURLEventData>{
+			eventName: this.openURLEvent,
+			object: this,
+			ios: UIApplication.sharedApplication,
+			url: NSURL.URLWithString(urlString),
+			urlString,
+		});
 	}
 
 	@profile
