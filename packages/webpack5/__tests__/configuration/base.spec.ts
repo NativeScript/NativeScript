@@ -245,6 +245,20 @@ describe('base configuration', () => {
 		expect(include[0].test('ns:util')).toBe(true);
 		expect(include[0].test('ns:interop')).toBe(false);
 		expect(include[0].test('ns:native/android/android.view')).toBe(false);
+		expect(config.module.rules.has('native-namespace-imports')).toBe(false);
+	});
+
+	it('rewrites ns:native namespace imports without --env.legacyInterop', () => {
+		init({ ios: true });
+		const config = base(new Config());
+
+		const rule = config.module.rule('native-namespace-imports');
+		expect(rule.get('enforce')).toBe('post');
+		expect(rule.use('native-interop-loader').get('options')).toEqual({
+			platform: 'ios',
+			phase: 'namespaces',
+		});
+		expect(config.module.rules.has('native-interop-modules')).toBe(false);
 	});
 
 	it('includes inspector_modules on android when @nativescript/core version is >= 8.7.0', () => {

@@ -6,6 +6,7 @@ import {
 	lowerNativeClasses,
 	NativeInteropPlatform,
 	rewriteNativeModules,
+	rewriteNativeNamespaceImports,
 } from '../../src/helpers/nativeInterop';
 
 const ARGS = 'Symbol.for("nativescript.interop.initializer.args")';
@@ -601,5 +602,96 @@ export { Plain, initializer };
 				'android',
 			),
 		).toEqual({ edits: [], warnings: [], errors: [] });
+	});
+});
+
+describe('rewriteNativeNamespaceImports', () => {
+	function namespaces(code: string) {
+		const result = rewriteNativeNamespaceImports(ts, code, '/app/foo.js');
+		return { ...result, code: applySourceEdits(code, result.edits) };
+	}
+
+	it('reads named imports off the default export where they are used', () => {
+		const { code, errors } =
+			namespaces(`import { something, UIView as View, "odd-name" as odd } from 'ns:native/ios/UIKit';
+if (false) {
+  something();
+}
+const o = { View, odd };
+function f(something) { return something; }
+class X extends View {}
+console.log(\`\${something}\`);
+`);
+		expect(errors).toEqual([]);
+		expect(code).toBe(`import __ns_UIKit from 'ns:native/ios/UIKit';
+if (false) {
+  (0, __ns_UIKit.something)();
+}
+const o = { View: __ns_UIKit.UIView, odd: __ns_UIKit["odd-name"] };
+function f(something) { return something; }
+class X extends __ns_UIKit.UIView {}
+console.log(\`\${__ns_UIKit.something}\`);
+`);
+	});
+
+	it('reuses the default or namespace import of a specifier', () => {
+		const { code } =
+			namespaces(`import * as Foundation from 'ns:native/ios/Foundation';
+import UIKit, { UIView } from 'ns:native/ios/UIKit';
+import { NSObject } from 'ns:native/ios/Foundation';
+new NSObject(Foundation.NSString, UIView, UIKit);
+`);
+		expect(code).toBe(`import Foundation from 'ns:native/ios/Foundation';
+import UIKit from 'ns:native/ios/UIKit';
+
+new Foundation.NSObject(Foundation.NSString, UIKit.UIView, UIKit);
+`);
+	});
+
+	it('picks a local name the module does not use', () => {
+		const { code } =
+			namespaces(`import { View } from 'ns:native/android/android.view';
+const __ns_android_view = 1;
+View;
+`);
+		expect(code).toContain(
+			"import __ns_android_view_1 from 'ns:native/android/android.view';",
+		);
+		expect(code).toContain('__ns_android_view_1.View;');
+	});
+
+	it('exports members as constants', () => {
+		const { code, errors } =
+			namespaces(`import { NSObject } from 'ns:native/ios/Foundation';
+export { NSObject };
+export { CGRectMake, default as CG } from 'ns:native/ios/CoreGraphics';
+export * as QC from 'ns:native/ios/QuartzCore';
+`);
+		expect(errors).toEqual([]);
+		expect(code).toContain(
+			"import __ns_Foundation from 'ns:native/ios/Foundation'; const NSObject = __ns_Foundation.NSObject;",
+		);
+		expect(code).toContain(
+			"import __ns_CoreGraphics from 'ns:native/ios/CoreGraphics'; export const CGRectMake = __ns_CoreGraphics.CGRectMake; export { default as CG } from 'ns:native/ios/CoreGraphics';",
+		);
+		expect(code).toContain(
+			"import __ns_QuartzCore from 'ns:native/ios/QuartzCore'; export const QC = __ns_QuartzCore;",
+		);
+	});
+
+	it('reports export * of a namespace', () => {
+		expect(namespaces("export * from 'ns:native/ios/UIKit';").errors).toEqual([
+			expect.stringContaining('only has a default export'),
+		]);
+	});
+
+	it.each([
+		"import UIKit from 'ns:native/ios/UIKit';\nUIKit.UIView;",
+		"import { resolve } from 'ns:native';\nresolve('ns:native/ios/UIKit/UIView');",
+		"import { initializer } from 'ns:interop';\ninitializer;",
+		"import 'ns:native/ios/UIKit';",
+		"const UIKit = import('ns:native/ios/UIKit');",
+	])('leaves %s alone', (code) => {
+		expect(namespaces(code).edits).toEqual([]);
 	});
 });

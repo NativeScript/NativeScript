@@ -5,7 +5,7 @@ import { build } from 'vite';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { nativescriptBuiltinModules } from './builtin-modules.js';
-import { nativescriptLegacyInterop } from './native-interop-plugin.js';
+import { nativescriptLegacyInterop, nativescriptNativeNamespaceImports } from './native-interop-plugin.js';
 import { createNativeClassTransformerPlugin } from './nativeclass-transformer-plugin.js';
 import type { NativeInteropPlatform } from './native-interop.js';
 
@@ -20,14 +20,14 @@ describe('native interop', () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-legacy-interop-'));
 		afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-		const bundle = async (code: string, platform: NativeInteropPlatform): Promise<string> => {
+		const bundle = async (code: string, platform: NativeInteropPlatform, plugins = [...nativescriptLegacyInterop({ platform }), ...createNativeClassTransformerPlugin()]): Promise<string> => {
 			const entry = path.join(root, `entry-${Math.random().toString(36).slice(2)}.ts`);
 			fs.writeFileSync(entry, code);
 			const result: any = await build({
 				root,
 				configFile: false,
 				logLevel: 'silent',
-				plugins: [...nativescriptLegacyInterop({ platform }), ...createNativeClassTransformerPlugin(), nativescriptBuiltinModules()],
+				plugins: [...plugins, nativescriptBuiltinModules()],
 				build: {
 					write: false,
 					minify: false,
@@ -104,6 +104,24 @@ export { Task };
 			expect(output).toContain('__extends(Task, _super);');
 			expect(output).toContain(statics);
 			expect(output).toContain(base);
+		});
+
+		it('reads ns:native named imports off the default export without legacy interop', async () => {
+			const output = await bundle(
+				`import { something, UIView } from 'ns:native/ios/UIKit';
+globalThis.make = (flag) => {
+	if (flag) something();
+	return new UIView();
+};
+`,
+				'ios',
+				[nativescriptNativeNamespaceImports()],
+			);
+			expect(output).toMatch(/import (\w+) from ['"]ns:native\/ios\/UIKit['"]/);
+			const local = /import (\w+) from ['"]ns:native\/ios\/UIKit['"]/.exec(output)[1];
+			expect(output).toContain(`(0, ${local}.something)()`);
+			expect(output).toContain(`new ${local}.UIView()`);
+			expect(output).not.toMatch(/import \{/);
 		});
 
 		it('fails the build on a use with no global equivalent', async () => {

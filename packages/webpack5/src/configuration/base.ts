@@ -505,6 +505,17 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 			]);
 	});
 
+	// ns:native/<platform>/<namespace> modules only have a default export
+	config.when(!env.legacyInterop, (config) => {
+		config.module
+			.rule('native-namespace-imports')
+			.post()
+			.test(/\.(m?js|tsx?)$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'namespaces' });
+	});
+
 	// Use Fork TS Checker to do type checking in a separate non-blocking process
 	config.when(hasDependency('typescript'), (config) => {
 		config

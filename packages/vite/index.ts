@@ -15,4 +15,4 @@ export { getCliFlags } from './helpers/cli-flags.js';
 export { nativescriptBuiltinModules, type NativeScriptBuiltinModulesOptions } from './helpers/builtin-modules.js';
 
 // Compile ns:interop / ns:native for runtimes without those builtin modules.
-export { nativescriptLegacyInterop, type NativeScriptLegacyInteropOptions } from './helpers/native-interop-plugin.js';
+export { nativescriptLegacyInterop, nativescriptNativeNamespaceImports, type NativeScriptLegacyInteropOptions } from './helpers/native-interop-plugin.js';

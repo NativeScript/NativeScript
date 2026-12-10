@@ -609,6 +609,17 @@ function scopeNames(ts: typeof TS, scope: TS.Node): Set<string> | undefined {
 	return undefined;
 }
 
+function shadowChecker(ts: typeof TS): (node: TS.Node, name: string) => boolean {
+	const scopes = new Map<TS.Node, Set<string> | undefined>();
+	return (node, name) => {
+		for (let current = node.parent; current && !ts.isSourceFile(current); current = current.parent) {
+			if (!scopes.has(current)) scopes.set(current, scopeNames(ts, current));
+			if (scopes.get(current)?.has(name)) return true;
+		}
+		return false;
+	};
+}
+
 function isValueReference(ts: typeof TS, node: TS.Identifier): boolean {
 	const parent = node.parent;
 	if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
@@ -753,14 +764,7 @@ export function rewriteNativeModules(ts: typeof TS, code: string, fileName: stri
 	}
 	result.edits.push(...importEdits);
 
-	const scopes = new Map<TS.Node, Set<string> | undefined>();
-	const isShadowed = (node: TS.Node, name: string) => {
-		for (let current = node.parent; current && !ts.isSourceFile(current); current = current.parent) {
-			if (!scopes.has(current)) scopes.set(current, scopeNames(ts, current));
-			if (scopes.get(current)?.has(name)) return true;
-		}
-		return false;
-	};
+	const isShadowed = shadowChecker(ts);
 	const literal = (node: TS.Expression | undefined) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined);
 
 	const visit = (node: TS.Node) => {
@@ -801,6 +805,119 @@ export function rewriteNativeModules(ts: typeof TS, code: string, fileName: stri
 				} else if (binding.text !== node.text) {
 					result.edits.push({ start: node.getStart(sf), end: node.end, text: wrap(binding.text) });
 				}
+			}
+			return;
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sf);
+	return result;
+}
+
+const NATIVE_NAMESPACE_SPECIFIER = /^ns:native\/[^/]+\/([^/]+)$/;
+
+/**
+ * Rewrites named and namespace imports of `ns:native/<platform>/<namespace>`,
+ * whose modules only have a default export, to that default export: each
+ * reference reads the member off it where it is evaluated, so an unreached
+ * reference never resolves. Re-exports and exported bindings become
+ * `export const` declarations, which resolve when the module evaluates.
+ * @param ts The TypeScript compiler API.
+ * @param code Compiled module source.
+ * @param fileName Module path, for parsing and messages.
+ * @returns The edits, plus errors for `export *` of a namespace.
+ */
+export function rewriteNativeNamespaceImports(ts: typeof TS, code: string, fileName: string): NativeInteropResult {
+	const result = emptyResult();
+	if (!code.includes('ns:native/')) return result;
+	const sf = parse(ts, code, fileName);
+	const bindings = new Map<string, string>();
+	const handled = new Set<TS.Node>();
+	const locals = new Map<string, string>();
+	const used = new Set<string>();
+	const member = (local: string, name: string) => (/^[A-Za-z_$][\w$]*$/.test(name) ? `${local}.${name}` : `${local}[${JSON.stringify(name)}]`);
+	const localFor = (specifier: string, preferred?: string) => {
+		const existing = locals.get(specifier);
+		if (existing) return { local: existing, declare: false };
+		let local = preferred;
+		if (!local) {
+			const base = `__ns_${NATIVE_NAMESPACE_SPECIFIER.exec(specifier)[1].replace(/[^\w$]/g, '_')}`;
+			local = base;
+			for (let i = 1; code.includes(local) || used.has(local); i++) local = `${base}_${i}`;
+		}
+		used.add(local);
+		locals.set(specifier, local);
+		return { local, declare: true };
+	};
+	const importOf = (specifier: TS.StringLiteral, local: string) => `import ${local} from ${code.slice(specifier.getStart(sf), specifier.end)};`;
+
+	const declarations: string[] = [];
+	const importEdits: SourceEdit[] = [];
+	for (const statement of sf.statements) {
+		if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && NATIVE_NAMESPACE_SPECIFIER.test(statement.moduleSpecifier.text)) {
+			const clause = statement.importClause;
+			const bound = clause && !clause.isTypeOnly ? clause.namedBindings : undefined;
+			const named = bound && ts.isNamedImports(bound) ? bound.elements.filter((element) => !element.isTypeOnly) : [];
+			const namespaceImport = bound && ts.isNamespaceImport(bound) ? bound.name.text : undefined;
+			if (!named.length && !namespaceImport) continue;
+			handled.add(statement);
+			const specifier = statement.moduleSpecifier.text;
+			const { local, declare } = localFor(specifier, clause.name?.text ?? namespaceImport);
+			if (clause.name && namespaceImport) bindings.set(namespaceImport, clause.name.text);
+			for (const element of named) bindings.set(element.name.text, member(local, (element.propertyName ?? element.name).text));
+			importEdits.push({ start: statement.getStart(sf), end: statement.end, text: declare ? importOf(statement.moduleSpecifier, local) : '' });
+		} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && NATIVE_NAMESPACE_SPECIFIER.test(statement.moduleSpecifier.text)) {
+			const specifier = statement.moduleSpecifier.text;
+			if (!statement.exportClause) {
+				result.errors.push(`${location(sf, statement)}: "export * from '${specifier}'" cannot be compiled; the module only has a default export. Re-export its members by name.`);
+				continue;
+			}
+			handled.add(statement);
+			const { local, declare } = localFor(specifier);
+			const parts = declare ? [importOf(statement.moduleSpecifier, local)] : [];
+			const kept: string[] = [];
+			if (ts.isNamespaceExport(statement.exportClause)) {
+				parts.push(`export const ${statement.exportClause.name.text} = ${local};`);
+			} else {
+				for (const element of statement.exportClause.elements) {
+					if (element.isTypeOnly) continue;
+					const imported = (element.propertyName ?? element.name).text;
+					if (imported === 'default' || element.name.text === 'default') kept.push(code.slice(element.getStart(sf), element.end));
+					else parts.push(`export const ${element.name.text} = ${member(local, imported)};`);
+				}
+			}
+			if (kept.length) parts.push(`export { ${kept.join(', ')} } from ${code.slice(statement.moduleSpecifier.getStart(sf), statement.moduleSpecifier.end)};`);
+			result.edits.push({ start: statement.getStart(sf), end: statement.end, text: parts.join(' ') });
+		}
+	}
+	if (!bindings.size && !result.edits.length) return result;
+
+	for (const statement of sf.statements) {
+		const names = ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause) ? statement.exportClause.elements.map((element) => (element.propertyName ?? element.name).text) : ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression) ? [statement.expression.text] : [];
+		for (const name of names) {
+			const value = bindings.get(name);
+			if (value === undefined) continue;
+			declarations.push(`const ${name} = ${value};`);
+			bindings.delete(name);
+		}
+	}
+	if (declarations.length) {
+		const last = importEdits[importEdits.length - 1];
+		last.text = [last.text, ...declarations].filter(Boolean).join(' ');
+	}
+	result.edits.push(...importEdits);
+
+	const isShadowed = shadowChecker(ts);
+	const visit = (node: TS.Node) => {
+		if (handled.has(node)) return;
+		if (ts.isIdentifier(node)) {
+			const value = bindings.get(node.text);
+			if (value !== undefined && isValueReference(ts, node) && !isShadowed(node, node.text)) {
+				const parent = node.parent;
+				// A call through a named import has no receiver; `(0, ns.x)()` keeps it that way.
+				const isCallee = (ts.isCallExpression(parent) || ts.isTaggedTemplateExpression(parent)) && (ts.isCallExpression(parent) ? parent.expression : parent.tag) === node;
+				const replacement = ts.isShorthandPropertyAssignment(parent) ? `${node.text}: ${value}` : isCallee ? `(0, ${value})` : value;
+				result.edits.push({ start: node.getStart(sf), end: node.end, text: replacement });
 			}
 			return;
 		}

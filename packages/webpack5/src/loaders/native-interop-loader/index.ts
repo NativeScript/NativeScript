@@ -5,6 +5,7 @@ import {
 	lowerCompiledNativeClasses,
 	lowerNativeClasses,
 	rewriteNativeModules,
+	rewriteNativeNamespaceImports,
 	type NativeInteropPlatform,
 	type NativeInteropResult,
 } from '../../helpers/nativeInterop';
@@ -15,9 +16,10 @@ export interface NativeInteropLoaderOptions {
 	 * `classes` lowers `ns:interop` NativeClass classes and must run before
 	 * TypeScript; `modules` lowers the compiled classes of plugins and
 	 * Angular, then rewrites `ns:interop`/`ns:native` imports to globals, on
-	 * the compiled module.
+	 * the compiled module. `namespaces`, for runtimes that provide `ns:native`,
+	 * turns named imports of its namespaces into reads of their default export.
 	 */
-	phase: 'classes' | 'modules';
+	phase: 'classes' | 'modules' | 'namespaces';
 }
 
 /**
@@ -37,7 +39,9 @@ export default function nativeInteropLoader(
 	const transforms =
 		phase === 'classes'
 			? [lowerNativeClasses]
-			: [lowerCompiledNativeClasses, rewriteNativeModules];
+			: phase === 'namespaces'
+				? [rewriteNativeNamespaceImports]
+				: [lowerCompiledNativeClasses, rewriteNativeModules];
 	let output = content;
 	let outputMap = map;
 	for (const transform of transforms) {

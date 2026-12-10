@@ -114,6 +114,20 @@ webpack.chainWebpack((config) => {
 
 `resolve.alias` doesn't apply here: webpack treats `ns:util` as a URL scheme and skips resolution.
 
+### `ns:native` imports
+
+An `ns:native/<platform>/<namespace>` module only has a default export: the namespace, whose members resolve when they're read. Named and namespace imports of it are rewritten to that default export, with each use reading the member where it is evaluated, so a use that never runs never resolves anything:
+
+```ts
+import { UIView } from 'ns:native/ios/UIKit';
+if (false) new UIView();
+// becomes
+import __ns_UIKit from 'ns:native/ios/UIKit';
+if (false) new __ns_UIKit.UIView();
+```
+
+Re-exports (`export { UIView } from 'ns:native/ios/UIKit'`) and exported imports become `export const` declarations, which resolve when the module evaluates. `export * from` a namespace fails the build.
+
 ### Runtimes without `ns:interop` / `ns:native`
 
 ``--env.legacyInterop`` compiles code written against `ns:interop` and `ns:native` for runtimes that don't provide those modules:

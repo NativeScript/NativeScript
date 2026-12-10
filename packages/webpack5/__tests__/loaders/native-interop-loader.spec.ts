@@ -202,4 +202,16 @@ export { Task };
 		expect(code).toContain('Interfaces([java.lang.Runnable])');
 		expect(code).toContain('}(java.lang.Object));');
 	});
+
+	it('reads ns:native named imports off the default export in the namespaces phase', async () => {
+		const { code, errors } = await runLoader(
+			nativeInteropLoader,
+			"import { UIView } from 'ns:native/ios/UIKit';\nif (false) new UIView();\n",
+			{ platform: 'ios', phase: 'namespaces' },
+		);
+		expect(errors).toEqual([]);
+		expect(code).toBe(
+			"import __ns_UIKit from 'ns:native/ios/UIKit';\nif (false) new __ns_UIKit.UIView();\n",
+		);
+	});
 });

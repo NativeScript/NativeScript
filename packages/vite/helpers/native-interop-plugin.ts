@@ -1,6 +1,6 @@
 import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
-import { lowerCompiledNativeClasses, lowerNativeClasses, rewriteNativeModules, type NativeInteropPlatform, type NativeInteropResult } from './native-interop.js';
+import { lowerCompiledNativeClasses, lowerNativeClasses, rewriteNativeModules, rewriteNativeNamespaceImports, type NativeInteropPlatform, type NativeInteropResult } from './native-interop.js';
 import { loadTypeScript } from './typescript.js';
 
 export interface NativeScriptLegacyInteropOptions {
@@ -36,13 +36,29 @@ function applyResult(this: PhaseContext, code: string, id: string, result: Nativ
 	return { code: s.toString(), map: s.generateMap({ hires: true, source: id }) };
 }
 
-function runPhase(this: PhaseContext, phase: typeof lowerNativeClasses, platform: NativeInteropPlatform, code: string, id: string) {
+function runPhase(this: PhaseContext, phase: (ts: Parameters<typeof lowerNativeClasses>[0], code: string, fileName: string) => NativeInteropResult, code: string, id: string) {
 	if (!code.includes('ns:interop') && !code.includes('ns:native')) return null;
 	const fileName = scriptFileName(id);
 	if (!fileName) return null;
 	const ts = loadTypeScript();
-	if (!ts) this.error(`${fileName} imports ns:interop or ns:native; compiling them for runtimes without those modules needs the 'typescript' package.`);
-	return applyResult.call(this, code, id, phase(ts, code, fileName, platform));
+	if (!ts) this.error(`${fileName} imports ns:interop or ns:native; rewriting those imports needs the 'typescript' package.`);
+	return applyResult.call(this, code, id, phase(ts, code, fileName));
+}
+
+/**
+ * Rewrites named and namespace imports of `ns:native/<platform>/<namespace>`,
+ * which only have a default export, to member reads off that export. Not
+ * needed with `nativescriptLegacyInterop`, which compiles those imports away.
+ * @returns The Vite plugin.
+ */
+export function nativescriptNativeNamespaceImports(): Plugin {
+	return {
+		name: 'ns-native-namespace-imports',
+		enforce: 'post',
+		transform(code, id) {
+			return runPhase.call(this, rewriteNativeNamespaceImports, code, id);
+		},
+	};
 }
 
 /**
@@ -72,21 +88,21 @@ export function nativescriptLegacyInterop(options: NativeScriptLegacyInteropOpti
 			name: 'ns-legacy-interop-classes',
 			enforce: 'pre',
 			transform(code, id) {
-				return runPhase.call(this, lowerNativeClasses, platform, code, id);
+				return runPhase.call(this, (ts, source, fileName) => lowerNativeClasses(ts, source, fileName, platform), code, id);
 			},
 		},
 		{
 			name: 'ns-legacy-interop-compiled-classes',
 			enforce: 'post',
 			transform(code, id) {
-				return runPhase.call(this, lowerCompiledNativeClasses, platform, code, id);
+				return runPhase.call(this, (ts, source, fileName) => lowerCompiledNativeClasses(ts, source, fileName, platform), code, id);
 			},
 		},
 		{
 			name: 'ns-legacy-interop-modules',
 			enforce: 'post',
 			transform(code, id) {
-				return runPhase.call(this, rewriteNativeModules, platform, code, id);
+				return runPhase.call(this, (ts, source, fileName) => rewriteNativeModules(ts, source, fileName, platform), code, id);
 			},
 		},
 	];
