@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer, type ViteDevServer } from 'vite';
-import { excludedSpecifierPattern, getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE, optimizeDepsEsmRequirePlugin } from './optimize-deps.js';
+import { createServer, resolveConfig, type ViteDevServer } from 'vite';
+import { excludedSpecifierPattern, getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE, optimizeDepsEsmRequirePlugin, optimizeDepsRespectExcludePlugin } from './optimize-deps.js';
 
 describe('isExcludedSpecifier / excludedSpecifierPattern', () => {
 	const names = ['@nativescript/core', 'node:module', 'set-value'];
@@ -103,5 +103,20 @@ describe('optimizeDepsEsmRequirePlugin', () => {
 			const appId = (await env.pluginContainer.resolveId(spec, importer))!.id;
 			expect(served!.code).toContain(`from "${appId.slice(root.length)}"`);
 		}
+	});
+});
+
+describe('optimizeDepsRespectExcludePlugin', () => {
+	it('drops what the app excludes from the include list, subpaths too', async () => {
+		const config = await resolveConfig(
+			{
+				configFile: false,
+				logLevel: 'silent',
+				optimizeDeps: { include: ['react', '@triniwiz/nativescript-masonkit', '@triniwiz/nativescript-masonkit/web'], exclude: ['@triniwiz/nativescript-masonkit'] },
+				plugins: [optimizeDepsRespectExcludePlugin()],
+			},
+			'serve',
+		);
+		expect(config.optimizeDeps.include).toEqual(['react']);
 	});
 });
