@@ -9,7 +9,7 @@ import {
 	FIXTURES,
 	reference,
 	run,
-} from './native-class-fixtures';
+} from '../../__fixtures__/native-class';
 
 function downlevel(code: string, fileName = '/app/view.ts') {
 	const result = downlevelNativeClasses(code, fileName, parseModule);
