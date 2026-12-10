@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { sources, type LoaderContext } from 'webpack';
 
 import {
+	lowerCompiledNativeClasses,
 	lowerNativeClasses,
 	rewriteNativeModules,
 	type NativeInteropPlatform,
@@ -12,8 +13,9 @@ export interface NativeInteropLoaderOptions {
 	platform: NativeInteropPlatform;
 	/**
 	 * `classes` lowers `ns:interop` NativeClass classes and must run before
-	 * TypeScript; `modules` rewrites `ns:interop`/`ns:native` imports to
-	 * globals and runs on the compiled module.
+	 * TypeScript; `modules` lowers the compiled classes of plugins and
+	 * Angular, then rewrites `ns:interop`/`ns:native` imports to globals, on
+	 * the compiled module.
 	 */
 	phase: 'classes' | 'modules';
 }
@@ -32,37 +34,41 @@ export default function nativeInteropLoader(
 		return;
 	}
 	const { platform, phase } = this.getOptions();
-	const transform =
-		phase === 'classes' ? lowerNativeClasses : rewriteNativeModules;
-	const result: NativeInteropResult = transform(
-		ts,
-		content,
-		this.resourcePath,
-		platform,
-	);
-	for (const warning of result.warnings) {
-		this.emitWarning(new Error(warning));
-	}
-	for (const error of result.errors) {
-		this.emitError(new Error(error));
-	}
-	if (!result.edits.length) {
-		this.callback(null, content, map);
-		return;
-	}
-
-	const source = new sources.ReplaceSource(
-		map
-			? new sources.SourceMapSource(content, this.resourcePath, map)
-			: new sources.OriginalSource(content, this.resourcePath),
-	);
-	for (const edit of result.edits) {
-		if (edit.start === edit.end) {
-			source.insert(edit.start, edit.text);
-		} else {
-			source.replace(edit.start, edit.end - 1, edit.text);
+	const transforms =
+		phase === 'classes'
+			? [lowerNativeClasses]
+			: [lowerCompiledNativeClasses, rewriteNativeModules];
+	let output = content;
+	let outputMap = map;
+	for (const transform of transforms) {
+		const result: NativeInteropResult = transform(
+			ts,
+			output,
+			this.resourcePath,
+			platform,
+		);
+		for (const warning of result.warnings) {
+			this.emitWarning(new Error(warning));
 		}
+		for (const error of result.errors) {
+			this.emitError(new Error(error));
+		}
+		if (!result.edits.length) continue;
+		const source = new sources.ReplaceSource(
+			outputMap
+				? new sources.SourceMapSource(output, this.resourcePath, outputMap)
+				: new sources.OriginalSource(output, this.resourcePath),
+		);
+		for (const edit of result.edits) {
+			if (edit.start === edit.end) {
+				source.insert(edit.start, edit.text);
+			} else {
+				source.replace(edit.start, edit.end - 1, edit.text);
+			}
+		}
+		const next = source.sourceAndMap();
+		output = next.source as string;
+		outputMap = next.map;
 	}
-	const { source: output, map: outputMap } = source.sourceAndMap();
-	this.callback(null, output as string, outputMap as any);
+	this.callback(null, output, outputMap);
 }

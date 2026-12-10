@@ -179,4 +179,27 @@ export class Foo extends NSObject {}
 		expect(compiled).toContain('let Foo = class Foo extends NSObject {');
 		expect(compiled).toContain('NativeClass()');
 	});
+
+	it('lowers a compiled plugin class in the modules phase', async () => {
+		const plugin = `import { __decorate } from "tslib";
+import { NativeClass } from 'ns:interop';
+import { Object as JavaObject, Runnable } from 'ns:native/android/java.lang';
+let Task = class Task extends JavaObject {
+    run() { }
+};
+Task = __decorate([
+    NativeClass({ android: { interfaces: [Runnable] } })
+], Task);
+export { Task };
+`;
+		const { code, errors } = await runLoader(nativeInteropLoader, plugin, {
+			platform: 'android',
+			phase: 'modules',
+		});
+		expect(errors).toEqual([]);
+		expect(code).not.toMatch(/from ['"]ns:/);
+		expect(code).toContain('let Task = /** @class */ (function (_super) {');
+		expect(code).toContain('Interfaces([java.lang.Runnable])');
+		expect(code).toContain('}(java.lang.Object));');
+	});
 });

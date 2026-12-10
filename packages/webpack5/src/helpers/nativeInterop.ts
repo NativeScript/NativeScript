@@ -322,7 +322,181 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 	return result;
 }
 
-type Binding = { kind: 'expression'; text: string; bare?: boolean } | { kind: 'api'; name: string } | { kind: 'unsupported'; message: string };
+const ES5_OPTIONS = { experimentalDecorators: true, noEmitHelpers: true, importHelpers: false, useDefineForClassFields: false };
+
+/**
+ * Lowers compiled JavaScript classes marked with `ns:interop`'s `NativeClass`,
+ * as published plugins and Angular output contain them, to ES5 classes in the
+ * global form: `let X = class X ... ; X = __decorate([NativeClass(...)], X)`
+ * (`experimentalDecorators`), `@NativeClass` decorator syntax, and the
+ * `NativeClass(...)(class ...)` call. Run it before `rewriteNativeModules`.
+ * @param ts The TypeScript compiler API.
+ * @param code Compiled module source.
+ * @param fileName Module path, for parsing and messages.
+ * @param platform Build platform.
+ * @returns The edits, plus warnings for options the old runtimes cannot honor.
+ */
+export function lowerCompiledNativeClasses(ts: typeof TS, code: string, fileName: string, platform: NativeInteropPlatform): NativeInteropResult {
+	const result = emptyResult();
+	if (!code.includes('ns:interop') || !code.includes('NativeClass')) return result;
+	const sf = parse(ts, code, fileName);
+	const text = (node: TS.Node) => code.slice(node.getStart(sf), node.end);
+
+	const locals = new Map<string, TS.ImportDeclaration>();
+	const namespaces = new Set<string>();
+	for (const statement of sf.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== 'ns:interop') continue;
+		const bindings = statement.importClause?.namedBindings;
+		if (!bindings || statement.importClause.isTypeOnly) continue;
+		if (ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+		else for (const specifier of bindings.elements) if (!specifier.isTypeOnly && (specifier.propertyName ?? specifier.name).text === 'NativeClass') locals.set(specifier.name.text, statement);
+	}
+	if (!locals.size && !namespaces.size) return result;
+
+	const isNativeClass = (expression: TS.Expression) => (ts.isIdentifier(expression) && locals.has(expression.text)) || (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && namespaces.has(expression.expression.text) && expression.name.text === 'NativeClass');
+	const matchDecorator = (expression: TS.Expression): { options?: TS.Expression } | undefined => {
+		if (isNativeClass(expression)) return {};
+		if (ts.isCallExpression(expression) && isNativeClass(expression.expression)) return { options: expression.arguments[0] };
+		return undefined;
+	};
+	let lowered = 0;
+	const consume = (expression: TS.Expression) => {
+		const callee = ts.isCallExpression(expression) ? expression.expression : expression;
+		if (ts.isIdentifier(callee)) lowered++;
+	};
+
+	// Recompiles the class as TypeScript source through lowerNativeClasses and the ES5 downlevel the global form uses.
+	const toES5 = (cls: TS.ClassLikeDeclaration, options: TS.Expression | undefined, name: string): string | undefined => {
+		const heritage = cls.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
+		if (!heritage) {
+			result.errors.push(`${location(sf, cls)}: a NativeClass must extend a native class.`);
+			return undefined;
+		}
+		const source = `import { NativeClass } from 'ns:interop';\n@NativeClass(${options ? text(options) : ''})\nclass ${name} ${text(heritage)} {${code.slice(cls.members.pos, cls.members.end)}}\n`;
+		const inner = lowerNativeClasses(ts, source, 'native-class.ts', platform);
+		const at = location(sf, cls);
+		result.warnings.push(...inner.warnings.map((warning) => warning.replace(/^native-class\.ts:\d+:\d+/, at)));
+		const globalForm = applySourceEdits(source, inner.edits);
+		const classSource = globalForm.slice(globalForm.indexOf('@NativeClass')).replace(/^@NativeClass\s*/, '');
+		const output = ts
+			.transpileModule(classSource, { fileName: 'native-class.ts', compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES5, ...ES5_OPTIONS } })
+			.outputText.replace(/^\s*(['"])use strict\1;?\s*/, '')
+			.replace(/^export \{\};?\s*$/m, '')
+			.replace(/enumerable:\s*false/g, 'enumerable: true')
+			.trim();
+		const statements = parse(ts, output, 'native-class.js').statements;
+		const only = statements.length === 1 && ts.isVariableStatement(statements[0]) ? statements[0].declarationList.declarations[0] : undefined;
+		if (only?.initializer) return output.slice(only.initializer.pos, only.initializer.end).trim();
+		return `(function () {\n${output}\nreturn ${name};\n})()`;
+	};
+
+	const declarationEdit = (cls: TS.ClassDeclaration, expression: string): SourceEdit => {
+		const name = cls.name.text;
+		const modifiers = cls.modifiers?.map((m) => m.kind) ?? [];
+		const exported = modifiers.includes(ts.SyntaxKind.ExportKeyword);
+		const asDefault = modifiers.includes(ts.SyntaxKind.DefaultKeyword);
+		const declaration = `${exported && !asDefault ? 'export ' : ''}let ${name} = ${expression};${asDefault ? ` export default ${name};` : ''}`;
+		return { start: cls.getStart(sf), end: cls.end, text: declaration };
+	};
+
+	const decorateCall = (expression: TS.Expression): TS.CallExpression | undefined => {
+		while (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) expression = expression.right;
+		if (!ts.isCallExpression(expression) || expression.arguments.length !== 2 || !ts.isArrayLiteralExpression(expression.arguments[0]) || !ts.isIdentifier(expression.arguments[1])) return undefined;
+		let callee: TS.Expression = expression.expression;
+		if (ts.isParenthesizedExpression(callee) && ts.isBinaryExpression(callee.expression) && callee.expression.operatorToken.kind === ts.SyntaxKind.CommaToken) callee = callee.expression.right;
+		const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+		return calleeName === '__decorate' ? expression : undefined;
+	};
+	const classOf = (statement: TS.Statement, name: string): TS.ClassLikeDeclaration | undefined => {
+		if (ts.isClassDeclaration(statement)) return statement.name?.text === name ? statement : undefined;
+		if (!ts.isVariableStatement(statement)) return undefined;
+		const declaration = statement.declarationList.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === name);
+		let initializer = declaration?.initializer;
+		while (initializer && ts.isBinaryExpression(initializer) && initializer.operatorToken.kind === ts.SyntaxKind.EqualsToken) initializer = initializer.right;
+		return initializer && ts.isClassExpression(initializer) ? initializer : undefined;
+	};
+
+	const handled = new Set<TS.Node>();
+	const visitStatements = (statements: readonly TS.Statement[]) => {
+		statements.forEach((statement, index) => {
+			const call = ts.isExpressionStatement(statement) ? decorateCall(statement.expression) : undefined;
+			const elements = call ? (call.arguments[0] as TS.ArrayLiteralExpression).elements : undefined;
+			const element = elements?.find((e) => matchDecorator(e));
+			if (!call || !element) return;
+			const name = (call.arguments[1] as TS.Identifier).text;
+			const cls = statements.slice(0, index).reverse().map((s) => classOf(s, name)).find(Boolean);
+			if (!cls) return;
+			const expression = toES5(cls, matchDecorator(element).options, name);
+			if (expression === undefined) return;
+			handled.add(cls);
+			consume(element);
+			result.edits.push(ts.isClassDeclaration(cls) ? declarationEdit(cls, expression) : { start: cls.getStart(sf), end: cls.end, text: expression });
+			if (elements.length === 1) {
+				result.edits.push({ start: statement.getStart(sf), end: statement.end, text: '' });
+			} else {
+				const at = elements.indexOf(element);
+				const start = at === 0 ? element.getStart(sf) : elements[at - 1].end;
+				const end = at === 0 ? elements[1].getStart(sf) : element.end;
+				result.edits.push({ start, end, text: '' });
+			}
+		});
+	};
+
+	const visit = (node: TS.Node) => {
+		if (handled.has(node)) return;
+		if (ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node)) visitStatements(node.statements);
+		if (ts.isClassDeclaration(node) && !handled.has(node)) {
+			const decorators = getDecorators(ts, node);
+			const decorator = decorators.find((d) => matchDecorator(d.expression));
+			if (decorator) {
+				if (decorators.length > 1 || !node.name) {
+					result.errors.push(`${location(sf, decorator)}: a compiled @NativeClass class must be named and have no other decorators to be lowered for runtimes without ns:interop.`);
+				} else {
+					const expression = toES5(node, matchDecorator(decorator.expression).options, node.name.text);
+					if (expression !== undefined) {
+						consume(decorator.expression);
+						result.edits.push(declarationEdit(node, expression));
+					}
+				}
+				return;
+			}
+		}
+		if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isClassExpression(node.arguments[0])) {
+			const cls = node.arguments[0];
+			const options = isNativeClass(node.expression) ? { options: undefined } : ts.isCallExpression(node.expression) && isNativeClass(node.expression.expression) ? { options: node.expression.arguments[0] } : undefined;
+			if (options) {
+				const binding = ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name) ? node.parent.name.text : undefined;
+				const expression = toES5(cls, options.options, cls.name?.text ?? binding ?? 'NativeClassImpl');
+				if (expression !== undefined) {
+					consume(node.expression);
+					result.edits.push({ start: node.getStart(sf), end: node.end, text: expression });
+				}
+				return;
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sf);
+
+	let references = 0;
+	const count = (node: TS.Node) => {
+		if (ts.isIdentifier(node) && locals.has(node.text) && isValueReference(ts, node)) references++;
+		ts.forEachChild(node, count);
+	};
+	count(sf);
+	if (lowered && references === lowered) {
+		for (const declaration of new Set(locals.values())) {
+			const clause = declaration.importClause;
+			const named = clause.namedBindings as TS.NamedImports;
+			const kept = named.elements.filter((element) => !locals.has(element.name.text));
+			if (kept.length || clause.name) result.edits.push({ start: named.getStart(sf), end: named.end, text: `{ ${kept.map(text).join(', ')} }` });
+			else result.edits.push({ start: declaration.getStart(sf), end: declaration.end, text: '' });
+		}
+	}
+	return result;
+}
+
+type Binding ={ kind: 'expression'; text: string; bare?: boolean } | { kind: 'api'; name: string } | { kind: 'unsupported'; message: string };
 
 interface ModuleTarget {
 	namespace: string;
@@ -486,7 +660,7 @@ export function rewriteNativeModules(ts: typeof TS, code: string, fileName: stri
 			return NATIVE_API.has(imported) ? { kind: 'api', name: imported } : { kind: 'unsupported', message: `ns:native has no export "${imported}".` };
 		}
 		if (specifier === 'ns:interop' && imported === 'NativeClass') {
-			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it can be lowered.' };
+			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it (compiled with experimentalDecorators) or wrapped in a NativeClass(...)(class ...) call can be lowered.' };
 		}
 		const text = target.member(imported);
 		return text === undefined ? { kind: 'unsupported', message: `${specifier} has no export "${imported}".` } : { kind: 'expression', text, bare: target.bare };

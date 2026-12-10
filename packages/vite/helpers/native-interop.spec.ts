@@ -77,6 +77,35 @@ export class Delegate extends Base {
 			expect(output).toContain('(globalThis.NSObject)');
 		});
 
+		it.each([
+			['android', 'Interfaces([java.lang.Runnable])', '(java.lang.Object)'],
+			['ios', 'Task.ObjCProtocols = [NSCopying];', '})(NSObject)'],
+		] as const)('lowers a NativeClass a compiled %s plugin ships', async (platform, statics, base) => {
+			const pkg = path.join(root, 'node_modules', `compiled-plugin-${platform}`);
+			fs.mkdirSync(pkg, { recursive: true });
+			fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: `compiled-plugin-${platform}`, type: 'module', main: 'index.js' }));
+			fs.writeFileSync(
+				path.join(pkg, 'index.js'),
+				`import { NativeClass } from 'ns:interop';
+import { Object as JavaObject, Runnable } from 'ns:native/android/java.lang';
+import { NSObject } from 'ns:native/ios/Foundation';
+let Task = class Task extends (${platform === 'android' ? 'JavaObject' : 'NSObject'}) {
+    run() { }
+};
+Task = __decorate([
+    NativeClass({ android: { interfaces: [Runnable] }, ios: { protocols: [NSCopying] } })
+], Task);
+export { Task };
+`,
+			);
+			const output = await bundle(`export { Task } from 'compiled-plugin-${platform}';`, platform);
+			expect(output).not.toMatch(/from ['"]ns:/);
+			expect(output).not.toMatch(/NativeClass\(/);
+			expect(output).toContain('__extends(Task, _super);');
+			expect(output).toContain(statics);
+			expect(output).toContain(base);
+		});
+
 		it('fails the build on a use with no global equivalent', async () => {
 			await expect(bundle(`export const load = () => import('ns:native/ios/UIKit');`, 'ios')).rejects.toThrow(/no global equivalent/);
 		});

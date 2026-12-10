@@ -2,6 +2,7 @@ import ts from 'typescript';
 import {
 	applySourceEdits,
 	bindsInteropNativeClass,
+	lowerCompiledNativeClasses,
 	lowerNativeClasses,
 	NativeInteropPlatform,
 	rewriteNativeModules,
@@ -12,6 +13,40 @@ const ARGS = 'Symbol.for("nativescript.interop.initializer.args")';
 function lower(code: string, platform: NativeInteropPlatform) {
 	const result = lowerNativeClasses(ts, code, '/app/foo.ts', platform);
 	return { ...result, code: applySourceEdits(code, result.edits) };
+}
+
+// Compiled the way plugin workspaces compile, then lowered and rewritten as the bundlers do.
+function compileAndLower(
+	source: string,
+	platform: NativeInteropPlatform,
+	compilerOptions: ts.CompilerOptions = {},
+) {
+	const compiled = ts.transpileModule(source, {
+		fileName: 'plugin.ts',
+		compilerOptions: {
+			target: ts.ScriptTarget.ES2020,
+			module: ts.ModuleKind.ESNext,
+			experimentalDecorators: true,
+			emitDecoratorMetadata: true,
+			importHelpers: true,
+			...compilerOptions,
+		},
+	}).outputText;
+	const classes = lowerCompiledNativeClasses(
+		ts,
+		compiled,
+		'/node_modules/plugin/index.js',
+		platform,
+	);
+	const lowered = applySourceEdits(compiled, classes.edits);
+	const modules = rewrite(lowered, platform);
+	return {
+		compiled,
+		lowered,
+		code: modules.code,
+		warnings: [...classes.warnings, ...modules.warnings],
+		errors: [...classes.errors, ...modules.errors],
+	};
 }
 
 function rewrite(code: string, platform: NativeInteropPlatform) {
@@ -390,5 +425,181 @@ long(1); newJavaArray('int', 2); newArray('int', 2);
 		expect(rewrite(code, 'ios').errors).toEqual([
 			expect.stringContaining(message),
 		]);
+	});
+});
+
+describe('lowerCompiledNativeClasses', () => {
+	it('lowers an experimentalDecorators class to the global ES5 form on Android', () => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass, initializer } from 'ns:interop';
+import { View } from 'ns:native/android/android.view';
+import { Object as JavaObject, Runnable } from 'ns:native/android/java.lang';
+
+@NativeClass({ android: { interfaces: [Runnable, View.OnClickListener] } })
+export class Task extends JavaObject {
+	count = 0;
+	constructor(options: any) {
+		super(options);
+	}
+	run() {}
+	async later() { await null; }
+}
+
+@NativeClass
+class Plain extends android.widget.TextView {
+	static made = new Plain({ [initializer.args]: [] });
+	onDraw() { return Plain.made; }
+}
+export { Plain };
+`,
+			'android',
+		);
+		expect(errors).toEqual([]);
+		expect(code).not.toMatch(/from ['"]ns:/);
+		expect(code).toContain('let Task = /** @class */ (function (_super) {');
+		expect(code).toContain(
+			`var _this = _super.apply(this, ((options && options[${ARGS}]) || [])) || this;`,
+		);
+		expect(code).toContain('_this.count = 0;');
+		expect(code).toContain(
+			'Interfaces([java.lang.Runnable, android.view.View.OnClickListener])',
+		);
+		expect(code).toContain('}(java.lang.Object));');
+		expect(code).toContain('return __awaiter(this,');
+		expect(code).toContain('__metadata("design:paramtypes", [Object])');
+		expect(code).toContain(
+			'let Plain = Plain_1 = /** @class */ (function (_super) {',
+		);
+		expect(code).toContain('}(android.widget.TextView));');
+		expect(code).toContain('Plain.made = new Plain_1(');
+		expect(code).not.toMatch(/__decorate\(\[\s*NativeClass/);
+	});
+
+	it.each([
+		['the tslib import', { importHelpers: true }],
+		['inline helpers', { importHelpers: false }],
+		['global helpers', { noEmitHelpers: true }],
+	])('finds __decorate with %s', (_, options) => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+@NativeClass
+export class Plain extends android.widget.TextView {}
+`,
+			'android',
+			options,
+		);
+		expect(errors).toEqual([]);
+		expect(code).toContain('__extends(Plain, _super);');
+	});
+
+	it('lowers the NativeClass(...)(class ...) call', () => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+export const Called = NativeClass({ name: 'com.example.Called' })(class Called extends java.lang.Object {
+	run() {}
+});
+`,
+			'android',
+		);
+		expect(errors).toEqual([]);
+		expect(code).toContain(
+			'export const Called = /** @class */ (function (_super) {',
+		);
+		expect(code).toContain("JavaProxy('com.example.Called')");
+	});
+
+	it('names an Apple class and sets its ObjC statics', () => {
+		const { code, errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+import { UIView } from 'ns:native/ios/UIKit';
+
+@NativeClass({ name: 'MyView', ios: { protocols: [UITableViewDataSource] } })
+export class MyView extends UIView {
+	#secret = 1;
+	get secret() { return this.#secret; }
+}
+`,
+			'ios',
+			{ target: ts.ScriptTarget.ES2022 },
+		);
+		expect(errors).toEqual([]);
+		expect(code).toContain('MyView.ObjCProtocols = [UITableViewDataSource];');
+		expect(code).toContain(
+			'Object.defineProperty(MyView, "name", { value: \'MyView\' });\nreturn MyView;\n})();',
+		);
+		expect(code).toContain('__classPrivateFieldGet(this, _MyView_secret, "f")');
+		expect(code).toContain('}(UIView));');
+	});
+
+	it('keeps the other ns:interop imports', () => {
+		const { lowered, code } = compileAndLower(
+			`import { NativeClass, initializer } from 'ns:interop';
+@NativeClass
+export class Plain extends android.widget.TextView {}
+export const args = initializer.args;
+`,
+			'android',
+		);
+		expect(lowered).toContain("import { initializer } from 'ns:interop';");
+		expect(code).toContain('const initializer = Object.freeze(');
+	});
+
+	it('reports standard decorators, which it cannot lower', () => {
+		const { errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+@NativeClass
+export class Plain extends android.widget.TextView {}
+`,
+			'android',
+			{ experimentalDecorators: false },
+		);
+		expect(errors).toEqual([
+			expect.stringContaining('compiled with experimentalDecorators'),
+		]);
+	});
+
+	it('reports a CommonJS module', () => {
+		const { errors } = compileAndLower(
+			`import { NativeClass } from 'ns:interop';
+@NativeClass
+export class Plain extends android.widget.TextView {}
+`,
+			'android',
+			{ module: ts.ModuleKind.CommonJS },
+		);
+		expect(errors).toEqual([
+			expect.stringContaining('"ns:interop" has no global equivalent'),
+		]);
+	});
+
+	it.each([
+		[
+			'an ES5 plugin with the global NativeClass',
+			`var Plain = /** @class */ (function (_super) {
+    __extends(Plain, _super);
+    function Plain() { return _super !== null && _super.apply(this, arguments) || this; }
+    Plain = __decorate([NativeClass], Plain);
+    return Plain;
+}(android.widget.TextView));
+export { Plain };
+`,
+		],
+		[
+			'the global NativeClass next to an ns:interop import',
+			`import { initializer } from 'ns:interop';
+let Plain = class Plain extends android.widget.TextView {};
+Plain = __decorate([NativeClass], Plain);
+export { Plain, initializer };
+`,
+		],
+	])('leaves %s alone', (_, code) => {
+		expect(
+			lowerCompiledNativeClasses(
+				ts,
+				code,
+				'/node_modules/p/index.js',
+				'android',
+			),
+		).toEqual({ edits: [], warnings: [], errors: [] });
 	});
 });

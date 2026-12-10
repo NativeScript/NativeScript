@@ -220,7 +220,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
 	}
 	const legacyInterop = cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [];
-	const [legacyInteropResolve, , legacyInteropModules] = legacyInterop;
+	const [legacyInteropResolve, , legacyInteropCompiledClasses, legacyInteropModules] = legacyInterop;
 
 	// Dev (serve) only; builds never read it.
 	const [nativeClassTransform] = createNativeClassTransformerPlugin();
@@ -235,7 +235,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			transform: {
 				define: getOptimizeDepsDefine(targetMode),
 			},
-			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...(legacyInterop.length ? [legacyInteropResolve, { name: legacyInteropModules.name, transform: legacyInteropModules.transform as any }] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
+			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...(legacyInterop.length ? [legacyInteropResolve, ...[legacyInteropCompiledClasses, legacyInteropModules].map((plugin) => ({ name: plugin.name, transform: plugin.transform as any }))] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
 	};
 

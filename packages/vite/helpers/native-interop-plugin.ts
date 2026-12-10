@@ -1,6 +1,6 @@
 import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
-import { lowerNativeClasses, rewriteNativeModules, type NativeInteropPlatform, type NativeInteropResult } from './native-interop.js';
+import { lowerCompiledNativeClasses, lowerNativeClasses, rewriteNativeModules, type NativeInteropPlatform, type NativeInteropResult } from './native-interop.js';
 import { loadTypeScript } from './typescript.js';
 
 export interface NativeScriptLegacyInteropOptions {
@@ -48,7 +48,8 @@ function runPhase(this: PhaseContext, phase: typeof lowerNativeClasses, platform
 /**
  * Compiles `ns:interop` and `ns:native` usage for runtimes that don't provide
  * those builtin modules: classes decorated with `ns:interop`'s `NativeClass`
- * become the global `@NativeClass` form, and the imports read the native
+ * become the global `@NativeClass` form (compiled ones, from plugins or
+ * Angular, become ES5 classes in that form), and the imports read the native
  * globals. List it before `nativescriptBuiltinModules` so a remaining
  * `ns:interop`/`ns:native` import fails the build.
  * @param options The build platform.
@@ -72,6 +73,13 @@ export function nativescriptLegacyInterop(options: NativeScriptLegacyInteropOpti
 			enforce: 'pre',
 			transform(code, id) {
 				return runPhase.call(this, lowerNativeClasses, platform, code, id);
+			},
+		},
+		{
+			name: 'ns-legacy-interop-compiled-classes',
+			enforce: 'post',
+			transform(code, id) {
+				return runPhase.call(this, lowerCompiledNativeClasses, platform, code, id);
 			},
 		},
 		{
