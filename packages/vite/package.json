@@ -74,14 +74,16 @@
 			"visionos",
 			"android",
 			"windows",
-			"linux"
+			"linux",
+			"xbox"
 		],
 		"devServerFile": [
 			"ios",
 			"visionos",
 			"android",
 			"windows",
-			"linux"
+			"linux",
+			"xbox"
 		]
 	},
 	"keywords": [
