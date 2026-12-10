@@ -1,45 +1,15 @@
-import vm from 'node:vm';
 import ts from 'typescript';
-import * as tslib from 'tslib';
 
 import { downlevelNativeClasses } from '../../src/helpers/native-interop';
 import { parseModule } from '../../src/helpers/parse';
-
-const BASE = `
-function Base() { this.args = Array.prototype.slice.call(arguments); }
-Base.prototype.m = function (x) { return 'base:' + x; };
-Base.foo = function () { return 'static base'; };
-`;
-
-function run(js: string) {
-	const module = { exports: {} as any };
-	vm.runInNewContext(`${BASE}\n${js}`, {
-		...tslib,
-		module,
-		exports: module.exports,
-		require: (id: string) => (id === 'tslib' ? tslib : undefined),
-		NativeClass: (target: unknown) => target,
-		WeakMap,
-		WeakSet,
-		Symbol,
-	});
-	const log = module.exports.log as unknown[];
-	expect(log.length).toBeGreaterThan(0);
-	return log;
-}
-
-function compile(code: string, fileName: string, target: ts.ScriptTarget) {
-	return ts.transpileModule(code, {
-		fileName,
-		compilerOptions: {
-			target,
-			module: ts.ModuleKind.CommonJS,
-			experimentalDecorators: true,
-			useDefineForClassFields: false,
-			importHelpers: true,
-		},
-	}).outputText;
-}
+import {
+	compile,
+	evaluate,
+	FEATURES,
+	FIXTURES,
+	reference,
+	run,
+} from './native-class-fixtures';
 
 function downlevel(code: string, fileName = '/app/view.ts') {
 	const result = downlevelNativeClasses(code, fileName, parseModule);
@@ -48,136 +18,17 @@ function downlevel(code: string, fileName = '/app/view.ts') {
 	return result.code!;
 }
 
-// What TypeScript's ES5 emit, once the NativeClass transformer dropped the marker, observably does.
-function expected(source: string) {
-	const unmarked = source.replace(/^\s*@NativeClass\n/gm, '');
-	return run(compile(unmarked, '/app/view.ts', ts.ScriptTarget.ES5));
-}
-
-function actual(source: string, fileName = '/app/view.ts') {
-	const code = downlevel(source, fileName);
-	expect(code).not.toMatch(/\bclass\s+\w*\s*(extends\b[^{]*)?\{/);
-	return run(compile(code, fileName, ts.ScriptTarget.ES2022));
-}
-
-const FEATURES = `
-const log: unknown[] = [];
-function Dec(tag: string) {
-	return (target: any, key?: any) => {
-		log.push(['dec', tag, typeof target === 'function' ? target.name : target.constructor.name, key ?? null]);
-	};
-}
-function P(tag: string) {
-	return (target: any, key: any, index: number) => {
-		log.push(['param', tag, key ?? null, index]);
-	};
-}
-
-@NativeClass
-@Dec('class')
-class View extends Base {
-	private a: number = 1;
-	#p = 2;
-	static s = 10;
-	static t = View.s + 1;
-	onClick = () => this.a + this.#p;
-	constructor(@P('q') private readonly q: string, r?: number) {
-		super(q, r);
-		log.push(['ctor', this.args, this.a, #p in this]);
-	}
-	m(x: string) {
-		return 'view:' + super.m(x) + this.#hidden();
-	}
-	get g() {
-		return this.#p;
-	}
-	set g(v) {
-		this.#p = v;
-	}
-	static {
-		log.push(['static', View.s, View.t]);
-	}
-	['comp' + 'uted']() {
-		return 'c';
-	}
-	@Dec('method') dm(@P('x') x: string) {
-		return () => super.m(x);
-	}
-	#hidden() {
-		return '!';
-	}
-}
-
-@NativeClass
-class Counter extends Base {
-	static #count = 0;
-	static next() {
-		Counter.#count = Counter.#count + 1;
-		return Counter.#count;
-	}
-	static {
-		log.push(['counter', this.next(), super.foo()]);
-	}
-}
-
-const v = new View('q', 2);
-log.push(['inst', v.a, v.q, v.onClick(), v.m('x'), v.g, (v as any).computed(), v.dm('y')(), Counter.next(), Counter.next(), v instanceof Base, Object.keys(v)]);
-v.g = 5;
-log.push(['set', v.g, v.onClick(), View.name]);
-export { log };
-`;
-
 describe('downlevelNativeClasses', () => {
-	it('behaves like TypeScript ES5 emit for fields, accessors, privates, statics and decorators', () => {
-		expect(actual(FEATURES)).toEqual(expected(FEATURES));
-	});
-
-	it('behaves like TypeScript ES5 emit for nested, constructorless and baseless classes', () => {
-		const source = `
-const log: unknown[] = [];
-@NativeClass
-export class Outer extends Base {
-	make(...rest: number[]) {
-		@NativeClass
-		class Inner extends Base {
-			value = 1;
-			constructor(...xs: number[]) {
-				super(...xs);
-			}
-		}
-		return new Inner(...rest);
-	}
-}
-@NativeClass
-class Plain extends Base {
-	field = 'f';
-}
-@NativeClass
-class NoBase {
-	x = 1;
-	constructor(public y = 2) {}
-}
-const inner = new Outer(1).make(1, 2, 3);
-log.push([inner.args, inner.value, new Plain(4, 5).args, new Plain().field, new NoBase().x, new NoBase(3).y, Outer.name]);
-export { log };
-`;
-		expect(actual(source)).toEqual(expected(source));
-	});
-
-	it('behaves like TypeScript ES5 emit for a default-exported class', () => {
-		const source = `
-const log: unknown[] = [];
-@NativeClass
-export default class Named extends Base {
-	m() {
-		return 'named';
-	}
-}
-log.push([new Named().m(), new Named(1).args]);
-export { log };
-`;
-		expect(actual(source)).toEqual(expected(source));
-	});
+	it.each(Object.entries(FIXTURES))(
+		'behaves like TypeScript ES5 emit for %s',
+		(_, { fileName, source }) => {
+			const code = downlevel(source, fileName);
+			expect(code).not.toMatch(/\bclass\s+\w*\s*(extends\b[^{]*)?\{/);
+			const expected = reference(source, fileName);
+			expect(expected.length).toBeGreaterThan(0);
+			expect(evaluate(code, fileName)).toEqual(expected);
+		},
+	);
 
 	it('downlevels a class TypeScript compiled with experimentalDecorators', () => {
 		const compiled = compile(
@@ -189,7 +40,7 @@ export { log };
 
 		expect(code).not.toContain('NativeClass');
 		expect(code).toContain('let View = /** @class */ (function (_super) {');
-		expect(run(code)).toEqual(expected(FEATURES));
+		expect(run(code)).toEqual(reference(FEATURES, '/app/view.ts'));
 	});
 
 	it('keeps the decorate statement of a compiled class and drops only the marker', () => {
