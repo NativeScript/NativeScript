@@ -49,6 +49,16 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		.use('@ngtools/webpack')
 		.loader('@ngtools/webpack');
 
+	// @ngtools/webpack emits from its own program, ignoring what pre-loaders return,
+	// so @NativeClass classes are downleveled again in its output
+	config.module
+		.rule('native-class-compiled')
+		.post()
+		.test(/\.(m?[jt]s|[cm]ts)$/)
+		.use('native-class-loader')
+		.loader('native-class-loader')
+		.options({ platform, compiled: true });
+
 	config.module
 		.rule('@angular/core')
 		.test(/[\/\\]@angular[\/\\]core[\/\\].+\.js$/)
@@ -140,37 +150,12 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 					// just return the original path otherwise
 					return path;
 				},
-				platformTransformers: [require('../transformers/NativeClass').default],
 			},
 		]);
 	}
 
 	const angularWebpackPlugin = getAngularWebpackPlugin();
 	if (angularWebpackPlugin) {
-		// angular no longer supports transformers.
-		// so we patch their method until they do
-		// https://github.com/angular/angular-cli/pull/21046
-		const originalCreateFileEmitter =
-			angularWebpackPlugin.prototype.createFileEmitter;
-		angularWebpackPlugin.prototype.createFileEmitter = function (
-			...args: any[]
-		) {
-			const transformers = args[1] || {};
-			if (!transformers.before) {
-				transformers.before = [];
-			}
-			if (this.pluginOptions.jitMode) {
-				transformers.before.unshift(
-					require('../transformers/NativeClass').default,
-				);
-			} else {
-				transformers.before.push(
-					require('../transformers/NativeClass').default,
-				);
-			}
-			args[1] = transformers;
-			return originalCreateFileEmitter.apply(this, args);
-		};
 		config.plugin('AngularWebpackPlugin').use(angularWebpackPlugin, [
 			{
 				tsconfig: tsConfigPath,

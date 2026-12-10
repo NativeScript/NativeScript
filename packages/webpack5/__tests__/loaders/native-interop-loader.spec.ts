@@ -1,8 +1,6 @@
 import ts from 'typescript';
 import nativeInteropLoader from '../../src/loaders/native-interop-loader';
-import stripLoader from '../../src/loaders/native-class-strip-loader';
-import downlevelLoader from '../../src/loaders/native-class-downlevel-loader';
-import nativeClassTransformer from '../../src/transformers/NativeClass';
+import nativeClassLoader from '../../src/loaders/native-class-loader';
 
 function runLoader(
 	loader: (this: any, content: string, map?: any) => void,
@@ -30,22 +28,17 @@ function runLoader(
 }
 
 async function build(source: string, platform: 'ios' | 'android') {
-	const classes = await runLoader(nativeInteropLoader, source, {
+	const classes = await runLoader(nativeClassLoader, source, {
 		platform,
-		phase: 'classes',
+		legacyInterop: true,
 	});
-	const stripped = await runLoader(stripLoader, classes.code);
-	const downleveled = await runLoader(downlevelLoader, stripped.code);
-	const compiled = ts.transpileModule(downleveled.code, {
+	const compiled = ts.transpileModule(classes.code, {
 		fileName: '/app/src/views.ts',
 		compilerOptions: {
 			module: ts.ModuleKind.ESNext,
 			target: ts.ScriptTarget.ES2017,
 			experimentalDecorators: true,
 			useDefineForClassFields: false,
-		},
-		transformers: {
-			before: [nativeClassTransformer as ts.TransformerFactory<ts.SourceFile>],
 		},
 	}).outputText;
 	const modules = await runLoader(nativeInteropLoader, compiled, {
@@ -160,18 +153,14 @@ export class DataSource extends NSObject {
 @NativeClass()
 export class Foo extends NSObject {}
 `;
-		const stripped = await runLoader(stripLoader, source);
-		const downleveled = await runLoader(downlevelLoader, stripped.code);
-		const compiled = ts.transpileModule(downleveled.code, {
+		const { code } = await runLoader(nativeClassLoader, source, {
+			platform: 'ios',
+		});
+		const compiled = ts.transpileModule(code, {
 			compilerOptions: {
 				module: ts.ModuleKind.ESNext,
 				target: ts.ScriptTarget.ES2017,
 				experimentalDecorators: true,
-			},
-			transformers: {
-				before: [
-					nativeClassTransformer as ts.TransformerFactory<ts.SourceFile>,
-				],
 			},
 		}).outputText;
 		expect(compiled).toContain("import { NativeClass } from 'ns:interop';");

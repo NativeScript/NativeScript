@@ -94,6 +94,17 @@ describe('angular configuration', () => {
 		polyfillsPath = false;
 	});
 
+	it('downlevels native classes in the compiler output', () => {
+		init({ android: true });
+		const rule = angular(new Config()).module.rule('native-class-compiled');
+
+		expect(rule.get('enforce')).toBe('post');
+		expect(rule.use('native-class-loader').get('options')).toEqual({
+			platform: 'android',
+			compiled: true,
+		});
+	});
+
 	describe('@angular-devkit/build-angular backwards compatible', () => {
 		it('sets scriptTarget for version <15', () => {
 			getDependencyVersionSpy.withImplementation(
