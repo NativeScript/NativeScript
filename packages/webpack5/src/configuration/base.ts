@@ -481,6 +481,30 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		.use('native-class-strip-loader')
 		.loader('native-class-strip-loader');
 
+	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them
+	config.when(!!env.legacyInterop, (config) => {
+		config.module
+			.rule('native-interop-classes')
+			.pre()
+			.test(/\.tsx?$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'classes' });
+		config.module
+			.rule('native-interop-modules')
+			.post()
+			.test(/\.(m?js|tsx?)$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'modules' });
+		// A surviving ns:interop/ns:native request must fail to resolve.
+		config
+			.plugin('NativeScriptBuiltinModulesPlugin')
+			.tap(([options = {}]) => [
+				{ include: [/^ns:(?!(interop|native)(\/|$))/], ...options },
+			]);
+	});
+
 	// Use Fork TS Checker to do type checking in a separate non-blocking process
 	config.when(hasDependency('typescript'), (config) => {
 		config

@@ -223,6 +223,30 @@ describe('base configuration', () => {
 		expect(config.get('devtool')).toBe('hidden-source-map');
 	});
 
+	it('compiles ns:interop and ns:native with --env.legacyInterop', () => {
+		init({ android: true, legacyInterop: true });
+		const config = base(new Config());
+
+		const classes = config.module.rule('native-interop-classes');
+		expect(classes.get('enforce')).toBe('pre');
+		expect(classes.use('native-interop-loader').get('options')).toEqual({
+			platform: 'android',
+			phase: 'classes',
+		});
+		const modules = config.module.rule('native-interop-modules');
+		expect(modules.get('enforce')).toBe('post');
+		expect(modules.use('native-interop-loader').get('options')).toEqual({
+			platform: 'android',
+			phase: 'modules',
+		});
+		const [{ include }] = config
+			.plugin('NativeScriptBuiltinModulesPlugin')
+			.get('args');
+		expect(include[0].test('ns:util')).toBe(true);
+		expect(include[0].test('ns:interop')).toBe(false);
+		expect(include[0].test('ns:native/android/android.view')).toBe(false);
+	});
+
 	it('includes inspector_modules on android when @nativescript/core version is >= 8.7.0', () => {
 		const getDependencyVersionSpy = jest.spyOn(
 			dependenciesHelpers,

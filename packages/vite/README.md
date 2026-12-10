@@ -211,6 +211,18 @@ export default defineConfig(({ mode }): UserConfig => {
 });
 ```
 
+### Runtimes without `ns:interop` / `ns:native`
+
+``--env.legacyInterop` (or the `nativescriptLegacyInterop({ platform })` plugins, listed before `nativescriptBuiltinModules`)` compiles code written against `ns:interop` and `ns:native` for runtimes that don't provide those modules:
+
+- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the class's `name`. `super(options)` passes `options[initializer.args]` to the native constructor.
+- Imports of `ns:native/<platform>/<namespace>` and string-literal `namespace`/`resolve`/`tryResolve` calls read the native globals, such as `android.view.View` or `UIView`.
+- `ns:interop` exports read the global `interop`, and `initializer` holds two `Symbol.for` keys shared by every module.
+
+A use with no global equivalent fails the build, for example a dynamic `import('ns:native/...')` or a non-literal `resolve()`.
+
+The old runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) never runs its constructor, even through `new`.
+
 ### Runtime `require`
 
 `__non_webpack_require__` is the runtime's own `require`, created with `createRequire('app:///')` from `node:module`. It is the same in dev and in builds. Specifiers reach the runtime unchanged and resolve from the app root on the device, as under webpack: a relative path is relative to where the bundle lives, not to the source file.

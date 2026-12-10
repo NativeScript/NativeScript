@@ -29,6 +29,8 @@ import { getPlatformExtensions } from '../helpers/platform-extensions.js';
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
 import { createNativeClassTransformerPlugin } from '../helpers/nativeclass-transformer-plugin.js';
+import { isNativeESClassesEnabled } from '../helpers/nativeclass-transform.js';
+import { nativescriptLegacyInterop } from '../helpers/native-interop-plugin.js';
 import { getThemeCoreGenericAliases } from '../helpers/theme-core-plugins.js';
 import { postcssConfigPlugin } from '../helpers/postcss-platform-config.js';
 import { getProjectAppPath, getProjectAppRelativePath } from '../helpers/utils.js';
@@ -213,6 +215,13 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			}
 		: undefined;
 
+	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them.
+	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
+		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
+	}
+	const legacyInterop = cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [];
+	const [legacyInteropResolve, , legacyInteropModules] = legacyInterop;
+
 	// Dev (serve) only; builds never read it.
 	const [nativeClassTransform] = createNativeClassTransformerPlugin();
 	const devOptimizeDeps = isDevMode ? getDevOptimizeDeps({ projectRoot, flavor, platform, verbose, extensions: platformExtensions, packageDirs: { '@nativescript/core': NS_CORE_ROOT } }) : undefined;
@@ -226,7 +235,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			transform: {
 				define: getOptimizeDepsDefine(targetMode),
 			},
-			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
+			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...(legacyInterop.length ? [legacyInteropResolve, { name: legacyInteropModules.name, transform: legacyInteropModules.transform as any }] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
 	};
 
@@ -250,6 +259,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		define: defineConfig,
 		optimizeDeps: optimizeDepsConfig,
 		plugins: [
+			// Ahead of the builtin modules so a leftover ns:interop/ns:native import fails.
+			...legacyInterop,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
 			// Apply any dependency-provided `nativescript.vite.mjs` configs.

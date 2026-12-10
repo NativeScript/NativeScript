@@ -1,0 +1,84 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { build } from 'vite';
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { nativescriptBuiltinModules } from './builtin-modules.js';
+import { nativescriptLegacyInterop } from './native-interop-plugin.js';
+import { createNativeClassTransformerPlugin } from './nativeclass-transformer-plugin.js';
+import type { NativeInteropPlatform } from './native-interop.js';
+
+describe('native interop', () => {
+	it('is the same module as @nativescript/webpack’s copy', () => {
+		const vite = fs.readFileSync(path.join(__dirname, 'native-interop.ts'), 'utf8');
+		const webpack = fs.readFileSync(path.join(__dirname, '../../webpack5/src/helpers/nativeInterop.ts'), 'utf8');
+		expect(vite).toBe(webpack);
+	});
+
+	describe('nativescriptLegacyInterop in a vite build', () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-legacy-interop-'));
+		afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+		const bundle = async (code: string, platform: NativeInteropPlatform): Promise<string> => {
+			const entry = path.join(root, `entry-${Math.random().toString(36).slice(2)}.ts`);
+			fs.writeFileSync(entry, code);
+			const result: any = await build({
+				root,
+				configFile: false,
+				logLevel: 'silent',
+				plugins: [...nativescriptLegacyInterop({ platform }), ...createNativeClassTransformerPlugin(), nativescriptBuiltinModules()],
+				build: {
+					write: false,
+					minify: false,
+					rolldownOptions: { input: entry, output: { format: 'es', codeSplitting: false }, treeshake: false },
+				},
+			});
+			return (Array.isArray(result) ? result[0] : result).output.map((file: any) => file.code ?? '').join('\n');
+		};
+
+		it('compiles an Android NativeClass and its imports to the global form', async () => {
+			const output = await bundle(
+				`import { NativeClass, initializer } from 'ns:interop';
+import { View } from 'ns:native/android/android.view';
+import { Object as JavaObject } from 'ns:native/android/java.lang';
+
+@NativeClass({ name: 'com.example.Listener', android: { interfaces: [View.OnClickListener] } })
+export class Listener extends JavaObject {
+	onClick(view) {}
+}
+
+export const created = new Listener({ [initializer.args]: [] });
+`,
+				'android',
+			);
+			expect(output).not.toMatch(/from ['"]ns:/);
+			expect(output).toContain('__extends(Listener, _super);');
+			expect(output).toMatch(/JavaProxy\(['"]com\.example\.Listener['"]\),\s*Interfaces\(\[android\.view\.View\.OnClickListener\]\)/);
+			expect(output).toContain('(java.lang.Object)');
+		});
+
+		it('compiles an Apple NativeClass with its ObjC statics', async () => {
+			const output = await bundle(
+				`import { NativeClass, types } from 'ns:interop';
+import { NSObject as Base } from 'ns:native/ios/Foundation';
+
+@NativeClass({ ios: { protocols: [UITableViewDelegate], exposedMethods: { tap: { returns: types.void } } } })
+export class Delegate extends Base {
+	tap() {}
+}
+`,
+				'ios',
+			);
+			expect(output).not.toMatch(/from ['"]ns:/);
+			expect(output).toContain('__extends(Delegate, _super);');
+			expect(output).toContain('Delegate.ObjCProtocols = [UITableViewDelegate];');
+			expect(output).toContain('Delegate.ObjCExposedMethods = { tap: { returns: interop.types.void } };');
+			expect(output).toContain('(globalThis.NSObject)');
+		});
+
+		it('fails the build on a use with no global equivalent', async () => {
+			await expect(bundle(`export const load = () => import('ns:native/ios/UIKit');`, 'ios')).rejects.toThrow(/no global equivalent/);
+		});
+	});
+});

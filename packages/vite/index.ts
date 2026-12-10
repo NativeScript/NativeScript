@@ -13,3 +13,6 @@ export { getCliFlags } from './helpers/cli-flags.js';
 
 // Keep `ns:` / `node:` builtin modules for the NativeScript runtime.
 export { nativescriptBuiltinModules, type NativeScriptBuiltinModulesOptions } from './helpers/builtin-modules.js';
+
+// Compile ns:interop / ns:native for runtimes without those builtin modules.
+export { nativescriptLegacyInterop, type NativeScriptLegacyInteropOptions } from './helpers/native-interop-plugin.js';
