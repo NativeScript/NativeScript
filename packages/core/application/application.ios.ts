@@ -89,7 +89,7 @@ class CADisplayLinkTarget extends NSObject {
 		link.invalidate();
 		const owner = this._owner.deref();
 
-		if (!owner) {
+		if (!owner || owner.displayedOnce) {
 			return;
 		}
 
@@ -725,6 +725,10 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	private runAsEmbeddedApp() {
 		this.notifyReady();
 
+		// UIApplicationDidFinishLaunchingNotification has already fired on this path (SwiftUI and
+		// host apps, soft reboots), so the display link behind `displayed` is scheduled here.
+		this.setMaxRefreshRate();
+
 		this._reattachNativeDelegatesAfterSoftReboot();
 
 		// TODO: this rootView should be held alive until rootController dismissViewController is called.
@@ -929,7 +933,8 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 			}
 		};
 
-		if (this.displayedOnce) {
+		// A pending link already reports the first frame; a second one would raise displayed twice.
+		if (this.displayedOnce || this.displayedLink) {
 			adjustRefreshRate();
 			return;
 		}
