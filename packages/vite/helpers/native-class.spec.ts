@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { evaluate, FIXTURES, reference } from '../../webpack5/__tests__/helpers/native-class-fixtures.js';
+import { evaluate, FIXTURES, reference } from '../../webpack5/__fixtures__/native-class.js';
 import { downlevelNativeClasses } from './native-interop/index.js';
 import { parseModule } from './parse.js';
 
