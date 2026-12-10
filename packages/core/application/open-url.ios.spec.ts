@@ -88,6 +88,8 @@ describe('openURL event', () => {
 	it('tells SwiftUI to deliver held URLs once the app runs inside a running app', () => {
 		// No root view: the embedded start stops before touching windows.
 		vi.spyOn(app as any, 'createRootView').mockReturnValue(null);
+		// The embedded start also schedules the `displayed` display link.
+		vi.spyOn(app, 'setMaxRefreshRate').mockImplementation(() => {});
 
 		expect(center.posted).not.toContain('NativeScriptOpenURLReady');
 
