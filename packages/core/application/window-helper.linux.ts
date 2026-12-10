@@ -90,8 +90,14 @@ export function getMonitorSize(): Size {
 	return { width: rect.width, height: rect.height };
 }
 
+/** Device pixels per DIP on the window's monitor, fractional scales too (GTK 4.12+). */
 export function getWindowScale(window: any): number {
-	return window ? gtk_widget_get_scale_factor(window) : 1;
+	if (!window) {
+		return 1;
+	}
+	const surface = gtk_native_get_surface(window);
+	const fractional = surface ? ((globalThis as any).gdk_surface_get_scale?.(surface) ?? 0) : 0;
+	return fractional > 0 ? fractional : gtk_widget_get_scale_factor(window);
 }
 
 export function getWindowOrientation(window: any): 'portrait' | 'landscape' | 'unknown' {
@@ -117,24 +123,69 @@ function stringSetting(name: string): string | null {
 	return text;
 }
 
-/** The appearance `linux.appearance` pins, or null to follow the desktop. */
+// GtkInterfaceColorScheme (GTK 4.20+)
+const COLOR_SCHEME_DARK = 2;
+const COLOR_SCHEME_LIGHT = 3;
+
+let colorSchemeSupported: boolean | undefined;
+
+export function hasInterfaceColorScheme(): boolean {
+	if (colorSchemeSupported === undefined) {
+		const klass = g_type_class_peek(gtk_settings_get_type());
+		if (!klass) {
+			return false;
+		}
+		colorSchemeSupported = !!g_object_class_find_property(klass, 'gtk-interface-color-scheme');
+	}
+	return colorSchemeSupported;
+}
+
+let appearanceOverride: 'dark' | 'light' | null | undefined;
+let schemePinned = false;
+let themeRenamed = false;
+
 function pinnedAppearance(): 'dark' | 'light' | null {
-	const mode = getAppConfig().linux?.appearance;
+	const mode = appearanceOverride !== undefined ? appearanceOverride : getAppConfig().linux?.appearance;
 	return mode === 'light' || mode === 'dark' ? mode : null;
+}
+
+export function setAppearance(mode: 'system' | 'light' | 'dark'): void {
+	appearanceOverride = mode === 'light' || mode === 'dark' ? mode : null;
+	if (initialized) {
+		applyAppearance();
+	}
 }
 
 // Settings an app sets win over the desktop's (XSETTINGS), so the pin holds when those change.
 function applyAppearance(): void {
-	const mode = pinnedAppearance();
 	const settings = gtk_settings_get_default();
-	if (!mode || !settings) {
+	if (!settings) {
 		return;
 	}
-	g_object_set(settings, 'gtk-application-prefer-dark-theme', mode === 'dark' ? 1 : 0, null);
+	const mode = pinnedAppearance();
+	const schemeSetting = hasInterfaceColorScheme() ? 'gtk-interface-color-scheme' : 'gtk-application-prefer-dark-theme';
+	if (themeRenamed && mode !== 'light') {
+		gtk_settings_reset_property(settings, 'gtk-theme-name');
+		themeRenamed = false;
+	}
+	if (!mode) {
+		if (schemePinned) {
+			gtk_settings_reset_property(settings, schemeSetting);
+			schemePinned = false;
+		}
+		return;
+	}
+	if (schemeSetting === 'gtk-interface-color-scheme') {
+		g_object_set(settings, schemeSetting, mode === 'dark' ? COLOR_SCHEME_DARK : COLOR_SCHEME_LIGHT, null);
+	} else {
+		g_object_set(settings, schemeSetting, mode === 'dark' ? 1 : 0, null);
+	}
+	schemePinned = true;
 	// themes such as Pop-dark or Adwaita-dark are dark by name: light uses the base theme
 	const theme = stringSetting('gtk-theme-name') ?? '';
 	if (mode === 'light' && /[-_]dark$/i.test(theme)) {
 		g_object_set(settings, 'gtk-theme-name', theme.replace(/[-_]dark$/i, ''), null);
+		themeRenamed = true;
 	}
 }
 
@@ -145,9 +196,18 @@ export function getWindowSystemAppearance(_window: any): 'dark' | 'light' {
 	}
 	const settings = gtk_settings_get_default();
 	if (settings) {
-		const dark = new interop.Reference(interop.types.int32, 0);
-		g_object_get(settings, 'gtk-application-prefer-dark-theme', dark, null);
-		if (dark.value) {
+		const value = new interop.Reference(interop.types.int32, 0);
+		if (hasInterfaceColorScheme()) {
+			g_object_get(settings, 'gtk-interface-color-scheme', value, null);
+			if (value.value === COLOR_SCHEME_DARK) {
+				return 'dark';
+			}
+			if (value.value === COLOR_SCHEME_LIGHT) {
+				return 'light';
+			}
+		}
+		g_object_get(settings, 'gtk-application-prefer-dark-theme', value, null);
+		if (value.value) {
 			return 'dark';
 		}
 	}
