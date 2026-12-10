@@ -14,12 +14,12 @@ class MainScreen {
 		return this.heightDIPs;
 	}
 
-	// GTK scales logical pixels itself
+	// Layout is in DIPs (GTK scales them itself), so this matches layout.getDisplayDensity().
 	get scale(): number {
 		return 1;
 	}
 
-	/** Device scale of the primary window's monitor. */
+	/** Device pixels per DIP for the primary window, e.g. 1.5 on a fractionally scaled monitor. */
 	get nativeScale(): number {
 		return getWindowScale(getPrimaryWindow());
 	}

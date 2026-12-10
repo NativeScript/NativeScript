@@ -90,8 +90,14 @@ export function getMonitorSize(): Size {
 	return { width: rect.width, height: rect.height };
 }
 
+/** Device pixels per DIP on the window's monitor, fractional scales too (GTK 4.12+). */
 export function getWindowScale(window: any): number {
-	return window ? gtk_widget_get_scale_factor(window) : 1;
+	if (!window) {
+		return 1;
+	}
+	const surface = gtk_native_get_surface(window);
+	const fractional = surface ? ((globalThis as any).gdk_surface_get_scale?.(surface) ?? 0) : 0;
+	return fractional > 0 ? fractional : gtk_widget_get_scale_factor(window);
 }
 
 export function getWindowOrientation(window: any): 'portrait' | 'landscape' | 'unknown' {
