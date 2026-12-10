@@ -36,7 +36,7 @@ import { appComponentsPlugin } from '../helpers/app-components.js';
 import { normalizeModuleId } from '../helpers/normalize-id.js';
 import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr-scope.js';
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
-import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
+import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin, optimizeDepsRespectExcludePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
@@ -256,6 +256,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			nativescriptBuiltinModules(),
 			// Apply any dependency-provided `nativescript.vite.mjs` configs.
 			...externalConfigsPlugin(),
+			optimizeDepsRespectExcludePlugin(),
 			createPlatformCssPlugin(platform),
 			postcssConfigPlugin({ platform, postcssImport }),
 			...createNativeClassTransformerPlugin(),
