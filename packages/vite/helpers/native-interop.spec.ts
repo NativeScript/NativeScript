@@ -7,13 +7,16 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
 import { nativescriptLegacyInterop, nativescriptNativeNamespaceImports } from './native-interop-plugin.js';
 import { createNativeClassTransformerPlugin } from './nativeclass-transformer-plugin.js';
-import type { NativeInteropPlatform } from './native-interop.js';
+import type { NativeInteropPlatform } from './native-interop/index.js';
 
 describe('native interop', () => {
 	it('is the same module as @nativescript/webpack’s copy', () => {
-		const vite = fs.readFileSync(path.join(__dirname, 'native-interop.ts'), 'utf8');
-		const webpack = fs.readFileSync(path.join(__dirname, '../../webpack5/src/helpers/nativeInterop.ts'), 'utf8');
-		expect(vite).toBe(webpack);
+		const vite = path.join(__dirname, 'native-interop');
+		const webpack = path.join(__dirname, '../../webpack5/src/helpers/native-interop');
+		expect(fs.readdirSync(vite).sort()).toEqual(fs.readdirSync(webpack).sort());
+		for (const file of fs.readdirSync(webpack)) {
+			expect(fs.readFileSync(path.join(vite, file), 'utf8')).toBe(fs.readFileSync(path.join(webpack, file), 'utf8'));
+		}
 	});
 
 	describe('nativescriptLegacyInterop in a vite build', () => {
