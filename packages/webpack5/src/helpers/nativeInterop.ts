@@ -187,7 +187,8 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 	};
 
 	const spreadArgs = (argument: string, simple: boolean): string => {
-		const select = (o: string) => (android ? `(${o} && ${o}[${ARGS_SYMBOL}]) || []` : `${o} && ${o}[${ARGS_SYMBOL}] ? [${o}[${ARGS_SYMBOL}]] : []`);
+		// iOS: an empty token object must select `init`, which only zero arguments do.
+		const select = (o: string) => (android ? `(${o} && ${o}[${ARGS_SYMBOL}]) || []` : `${o} && ${o}[${ARGS_SYMBOL}] && Object.keys(${o}[${ARGS_SYMBOL}]).length ? [${o}[${ARGS_SYMBOL}]] : []`);
 		return simple ? `...(${select(argument)})` : `...(function (o) { return ${select('o')}; })(${argument})`;
 	};
 
@@ -241,7 +242,8 @@ export function lowerNativeClasses(ts: typeof TS, code: string, fileName: string
 		if (ctor) {
 			rewriteSuperCalls(ctor);
 		} else {
-			result.edits.push({ start: cls.members.pos, end: cls.members.pos, text: `\n${indent}\tconstructor(options) { super(${spreadArgs('options', true)}); }` + (cls.members.length ? '' : `\n${indent}`) });
+			// `return this` yields `var _this = _super.apply(...)`; Android SBGs before 9.1.2 and napi Android locate no other super call shape.
+			result.edits.push({ start: cls.members.pos, end: cls.members.pos, text: `\n${indent}\tconstructor(options) { super(${spreadArgs('options', true)}); return this; }` + (cls.members.length ? '' : `\n${indent}`) });
 		}
 
 		const statics: string[] = [];
@@ -324,7 +326,7 @@ type Binding = { kind: 'expression'; text: string; bare?: boolean } | { kind: 'a
 
 interface ModuleTarget {
 	namespace: string;
-	member(name: string): string;
+	member(name: string): string | undefined;
 	// Members already resolve to globals of the same name.
 	bare?: boolean;
 }
@@ -350,8 +352,9 @@ function interopTarget(specifier: string, platform: NativeInteropPlatform): Modu
 	const subpath = canonicalPlatform(specifier.slice('ns:interop/'.length));
 	if (subpath !== canonical) return { namespace: '{}', member: () => 'void 0' };
 	if (canonical === 'android') {
-		const member = (name: string) => (name === 'newArray' ? 'Array.create' : ANDROID_INTEROP.includes(name) ? `globalThis.${name}` : 'void 0');
-		return { namespace: `{ ${[...ANDROID_INTEROP, 'newArray'].map((name) => `${name}: ${member(name)}`).join(', ')} }`, member };
+		// `newArray` is the 9.1 runtime's name for the contract's `newJavaArray`.
+		const member = (name: string) => (name === 'newJavaArray' || name === 'newArray' ? 'Array.create' : ANDROID_INTEROP.includes(name) ? `globalThis.${name}` : undefined);
+		return { namespace: `{ ${[...ANDROID_INTEROP, 'newJavaArray', 'newArray'].map((name) => `${name}: ${member(name)}`).join(', ')} }`, member };
 	}
 	return { namespace: 'interop', member: (name) => `interop.${name}` };
 }
@@ -485,7 +488,8 @@ export function rewriteNativeModules(ts: typeof TS, code: string, fileName: stri
 		if (specifier === 'ns:interop' && imported === 'NativeClass') {
 			return { kind: 'unsupported', message: 'runtimes without ns:interop have no NativeClass function; only a class decorated with it can be lowered.' };
 		}
-		return { kind: 'expression', text: target.member(imported), bare: target.bare };
+		const text = target.member(imported);
+		return text === undefined ? { kind: 'unsupported', message: `${specifier} has no export "${imported}".` } : { kind: 'expression', text, bare: target.bare };
 	};
 
 	for (const statement of sf.statements) {

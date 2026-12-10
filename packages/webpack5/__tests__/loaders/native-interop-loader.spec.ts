@@ -140,7 +140,7 @@ export class DataSource extends NSObject {
 		expect(code).not.toMatch(/from ['"]ns:/);
 		expect(code).toContain('__extends(DataSource, _super);');
 		expect(code).toContain(
-			'var _this = _super.apply(this, (options && options[Symbol.for("nativescript.interop.initializer.args")] ? [options[Symbol.for("nativescript.interop.initializer.args")]] : [])) || this;',
+			'var _this = _super.apply(this, (options && options[Symbol.for("nativescript.interop.initializer.args")] && Object.keys(options[Symbol.for("nativescript.interop.initializer.args")]).length ? [options[Symbol.for("nativescript.interop.initializer.args")]] : [])) || this;',
 		);
 		expect(code).toContain('_this.items = [];');
 		expect(code).toContain(

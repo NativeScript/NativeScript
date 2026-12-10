@@ -126,7 +126,7 @@ class View extends UIView {
 			'ios',
 		);
 		expect(code).toContain(
-			`super(...(function (o) { return o && o[${ARGS}] ? [o[${ARGS}]] : []; })({ ...options, [initializer.args]: { frame: options.frame } }));`,
+			`super(...(function (o) { return o && o[${ARGS}] && Object.keys(o[${ARGS}]).length ? [o[${ARGS}]] : []; })({ ...options, [initializer.args]: { frame: options.frame } }));`,
 		);
 	});
 
@@ -141,7 +141,7 @@ class Foo extends NSObject {
 			'ios',
 		);
 		expect(code).toContain(
-			`constructor(options) { super(...(options && options[${ARGS}] ? [options[${ARGS}]] : [])); }`,
+			`constructor(options) { super(...(options && options[${ARGS}] && Object.keys(options[${ARGS}]).length ? [options[${ARGS}]] : [])); return this; }`,
 		);
 	});
 
@@ -348,12 +348,27 @@ adopt(p, sizeof(p));
 
 	it('maps ns:interop/android to the casting globals', () => {
 		const { code } = rewrite(
-			`import { long, newArray } from 'ns:interop/android';
-long(1); newArray('int', 2);
+			`import { long, newJavaArray, newArray } from 'ns:interop/android';
+long(1); newJavaArray('int', 2); newArray('int', 2);
 `,
 			'android',
 		);
-		expect(code).toContain("globalThis.long(1); Array.create('int', 2);");
+		expect(code).toContain(
+			"globalThis.long(1); Array.create('int', 2); Array.create('int', 2);",
+		);
+	});
+
+	it('reports an ns:interop/android export it cannot map', () => {
+		expect(
+			rewrite(
+				"import { unknownHelper } from 'ns:interop/android';\nunknownHelper();",
+				'android',
+			).errors,
+		).toEqual([
+			expect.stringContaining(
+				'ns:interop/android has no export "unknownHelper"',
+			),
+		]);
 	});
 
 	it.each([
