@@ -39,6 +39,15 @@ describe('resolveNativeScriptPlatformFile', () => {
 	it('returns undefined when nothing matches', () => {
 		expect(resolveNativeScriptPlatformFile(path.join(root, 'missing.js'), 'ios')).toBeUndefined();
 	});
+
+	it('on visionOS prefers the .visionos file, then the .ios file, over the plain one', () => {
+		write('v/view.js');
+		const ios = write('v/view.ios.js');
+		expect(resolveNativeScriptPlatformFile(path.join(root, 'v/view.js'), 'visionos')).toBe(ios);
+		const visionos = write('v/view.visionos.js');
+		expect(resolveNativeScriptPlatformFile(path.join(root, 'v/view.js'), 'visionos')).toBe(visionos);
+		expect(resolveNativeScriptPlatformFile(path.join(root, 'v/view.js'), 'ios')).toBe(ios);
+	});
 });
 
 describe('resolveNativeScriptPlatformModule', () => {
@@ -61,6 +70,13 @@ describe('resolveNativeScriptPlatformModule', () => {
 	it('falls back to the directory barrel', () => {
 		const index = write('b/application/index.ios.js');
 		expect(resolveNativeScriptPlatformModule(path.join(root, 'b/application'), ['.ts', '.js'], 'ios')).toBe(index);
+	});
+
+	it('on visionOS falls back to the .visionos barrel, then the .ios one', () => {
+		const ios = write('c/application/index.ios.js');
+		expect(resolveNativeScriptPlatformModule(path.join(root, 'c/application'), ['.ts', '.js'], 'visionos')).toBe(ios);
+		const visionos = write('c/application/index.visionos.js');
+		expect(resolveNativeScriptPlatformModule(path.join(root, 'c/application'), ['.ts', '.js'], 'visionos')).toBe(visionos);
 	});
 });
 

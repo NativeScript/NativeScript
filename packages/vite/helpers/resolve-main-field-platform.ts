@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { normalizeModuleId } from './normalize-id.js';
+import { getPlatformSuffixes } from './platform-extensions.js';
 
 /**
  * Given a resolved package directory and its `package.json` `main` field, return
@@ -8,9 +9,10 @@ import { normalizeModuleId } from './normalize-id.js';
  * absolute id), or `null` when normal resolution should handle it.
  *
  * Only a `main` with an extension whose file is missing is rewritten, to
- * `<base>.<platform><ext>`. Vite's resolver can't reach that file. An
- * extensionless `main` is left to Vite, which tries `resolve.extensions`
- * (platform variants first) and pre-bundles the package in dev.
+ * `<base>.<platform><ext>` (on visionOS `.visionos`, then `.ios`). Vite's
+ * resolver can't reach that file. An extensionless `main` is left to Vite,
+ * which tries `resolve.extensions` (platform variants first) and pre-bundles
+ * the package in dev.
  *
  * When an extension-bearing `main` file exists, this returns `null` (the
  * generic file wins) even if a `<base>.<platform><ext>` sibling exists.
@@ -19,6 +21,9 @@ export function resolveMainFieldPlatformVariant(packagePath: string, mainField: 
 	if (!mainField) return null;
 	const ext = path.extname(mainField);
 	if (!ext || fs.existsSync(path.join(packagePath, mainField))) return null;
-	const platformFile = path.join(packagePath, `${mainField.slice(0, -ext.length)}.${platform}${ext}`);
-	return fs.existsSync(platformFile) ? normalizeModuleId(platformFile) : null;
+	const base = mainField.slice(0, -ext.length);
+	const platformFile = getPlatformSuffixes(platform)
+		.map((suffix) => path.join(packagePath, `${base}.${suffix}${ext}`))
+		.find((file) => fs.existsSync(file));
+	return platformFile ? normalizeModuleId(platformFile) : null;
 }
