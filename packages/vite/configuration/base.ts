@@ -93,6 +93,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
 		platform = 'visionos';
+	} else if (cliFlags.xbox) {
+		platform = 'xbox';
 	} else if (cliFlags.windows) {
 		platform = 'windows';
 	} else if (cliFlags.linux) {
@@ -426,7 +428,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|windows|linux)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|windows|xbox|linux)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

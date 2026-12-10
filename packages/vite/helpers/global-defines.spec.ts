@@ -86,3 +86,22 @@ describe('linux platform defines', () => {
 		}
 	});
 });
+
+describe('xbox platform defines', () => {
+	it('sets __XBOX__ and counts Xbox as Windows', () => {
+		const defines = getGlobalDefines({ platform: 'xbox', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+		expect(defines.__XBOX__).toBe('true');
+		expect(defines.__WINDOWS__).toBe('true');
+		expect(defines['global.isWindows']).toBe('true');
+		expect(defines.__LINUX__).toBe('false');
+		expect(defines.__ANDROID__).toBe('false');
+		expect(defines.__APPLE__).toBe('false');
+	});
+
+	it('keeps __XBOX__ false on the other platforms', () => {
+		for (const platform of ['android', 'ios', 'visionos', 'windows', 'linux']) {
+			const defines = getGlobalDefines({ platform, targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+			expect(defines.__XBOX__).toBe('false');
+		}
+	});
+});

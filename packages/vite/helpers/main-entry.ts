@@ -10,7 +10,7 @@ import { getResolvedAppComponents, getServedAppComponents } from './app-componen
 import { toStaticImportSpecifier } from './import-specifier.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
-import type { Platform } from './platform-types.js';
+import { isWindowsPlatform, type Platform } from './platform-types.js';
 import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID } from './dev-boot-bundle.js';
 import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from '../hmr/server/dev-routes.js';
 interface ProjectEntry {
@@ -194,7 +194,7 @@ function generateBootCode(opts: BootCodeOptions): string {
 	// ---- HMR bootstrap prerequisites ----
 	// The Windows and Linux runtimes provide WebSocket natively; the polyfill has
 	// no implementation for them and would fail to resolve.
-	if (opts.hmrActive && opts.platform !== 'windows' && opts.platform !== 'linux') {
+	if (opts.hmrActive && !isWindowsPlatform(opts.platform) && opts.platform !== 'linux') {
 		// WebSocket polyfill needed for dev hot reload messaging
 		imports += "import '@valor/nativescript-websockets';\n";
 		if (opts.verbose) {

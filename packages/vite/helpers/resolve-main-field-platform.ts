@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { normalizeModuleId } from './normalize-id.js';
+import { platformFallbacks } from './platform-types.js';
 
 /**
  * Given a resolved package directory and its `package.json` `main` field, return
@@ -19,6 +20,9 @@ export function resolveMainFieldPlatformVariant(packagePath: string, mainField: 
 	if (!mainField) return null;
 	const ext = path.extname(mainField);
 	if (!ext || fs.existsSync(path.join(packagePath, mainField))) return null;
-	const platformFile = path.join(packagePath, `${mainField.slice(0, -ext.length)}.${platform}${ext}`);
-	return fs.existsSync(platformFile) ? normalizeModuleId(platformFile) : null;
+	for (const p of platformFallbacks(platform)) {
+		const platformFile = path.join(packagePath, `${mainField.slice(0, -ext.length)}.${p}${ext}`);
+		if (fs.existsSync(platformFile)) return normalizeModuleId(platformFile);
+	}
+	return null;
 }

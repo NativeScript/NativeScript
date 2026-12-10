@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../../winui';
 export * from './wrap-layout-common';
 
 import { WrapLayoutBase, orientationProperty, itemWidthProperty, itemHeightProperty } from './wrap-layout-common';
@@ -8,8 +9,8 @@ import { removeNativeChild } from '../../core/view/native-children.windows';
 // Wrapping is implemented manually (same as FlexboxLayout): a Canvas whose children are
 // measured and placed via Canvas.SetLeft/SetTop, re-running on every size change.
 export class WrapLayout extends WrapLayoutBase {
-	nativeViewProtected!: Microsoft.UI.Xaml.Controls.Canvas;
-	private _canvas!: Microsoft.UI.Xaml.Controls.Canvas;
+	nativeViewProtected!: Xaml.Controls.Canvas;
+	private _canvas!: Xaml.Controls.Canvas;
 	private _layoutBusy = false;
 	// The cross-axis size we set on the Canvas ourselves, so we can tell it apart from a user value.
 	private _ownCross = NaN;
@@ -19,22 +20,22 @@ export class WrapLayout extends WrapLayoutBase {
 		// WinRT deferred to createNativeView(): keeps constructor pure-JS.
 	}
 
-	createNativeView(): Microsoft.UI.Xaml.Controls.Canvas {
-		this._canvas = new Microsoft.UI.Xaml.Controls.Canvas();
+	createNativeView(): Xaml.Controls.Canvas {
+		this._canvas = new Xaml.Controls.Canvas();
 		return this._canvas;
 	}
 
 	initNativeView(): void {
 		super.initNativeView(); // preserves LayoutUpdated = _onSizeChanged (background, clip, etc.)
-		const canvas = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const canvas = this.nativeViewProtected as Xaml.Controls.Canvas;
 		const ref = new WeakRef(this);
-		canvas.SizeChanged = NSWinRT.asDelegate('Microsoft.UI.Xaml.SizeChangedEventHandler', () => {
+		canvas.SizeChanged = NSWinRT.asDelegate(`${XAML_NS}.SizeChangedEventHandler`, () => {
 			ref.deref()?._runWrapLayout();
 		});
 	}
 
 	disposeNativeView(): void {
-		const native = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const native = this.nativeViewProtected as Xaml.Controls.Canvas;
 		if (native) {
 			native.SizeChanged = null;
 			native.LayoutUpdated = null;
@@ -44,7 +45,7 @@ export class WrapLayout extends WrapLayoutBase {
 
 	public _addViewToNativeVisualTree(child: View, atIndex: number = Number.MAX_SAFE_INTEGER): boolean {
 		super._addViewToNativeVisualTree(child, atIndex);
-		const nativeChild = (child as any).nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+		const nativeChild = (child as any).nativeViewProtected as Xaml.UIElement;
 		const children = this._canvas?.Children;
 		if (!nativeChild || !children) return false;
 		try {
@@ -62,7 +63,7 @@ export class WrapLayout extends WrapLayoutBase {
 	}
 
 	public _removeViewFromNativeVisualTree(child: View): void {
-		const nativeChild = (child as any).nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+		const nativeChild = (child as any).nativeViewProtected as Xaml.UIElement;
 		const children = this._canvas?.Children;
 		if (nativeChild && children) {
 			removeNativeChild(children, nativeChild);
@@ -85,7 +86,7 @@ export class WrapLayout extends WrapLayoutBase {
 
 	private _runWrapLayout(): void {
 		if (this._layoutBusy) return;
-		const canvas = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const canvas = this.nativeViewProtected as Xaml.Controls.Canvas;
 		if (!canvas) return;
 
 		const children = canvas.Children;
@@ -118,14 +119,14 @@ export class WrapLayout extends WrapLayoutBase {
 			let maxMain = 0; // furthest main extent reached (for self-sizing on vertical)
 
 			for (let i = 0; i < count; i++) {
-				const nc = children.GetAt(i) as Microsoft.UI.Xaml.FrameworkElement;
-				if (nc.Visibility === Microsoft.UI.Xaml.Visibility.Collapsed) continue;
+				const nc = children.GetAt(i) as Xaml.FrameworkElement;
+				if (nc.Visibility === Xaml.Visibility.Collapsed) continue;
 
 				let w = fixedW;
 				let h = fixedH;
 				if (isNaN(w) || isNaN(h)) {
 					try {
-						nc.Measure(Microsoft.UI.Xaml.SizeHelper.FromDimensions(Infinity, Infinity));
+						nc.Measure(Xaml.SizeHelper.FromDimensions(Infinity, Infinity));
 						const d = nc.DesiredSize;
 						if (isNaN(w)) w = d.Width;
 						if (isNaN(h)) h = d.Height;
@@ -146,8 +147,8 @@ export class WrapLayout extends WrapLayoutBase {
 					lineCross = 0;
 				}
 
-				Microsoft.UI.Xaml.Controls.Canvas.SetLeft(nc, isVertical ? crossPos : mainPos);
-				Microsoft.UI.Xaml.Controls.Canvas.SetTop(nc, isVertical ? mainPos : crossPos);
+				Xaml.Controls.Canvas.SetLeft(nc, isVertical ? crossPos : mainPos);
+				Xaml.Controls.Canvas.SetTop(nc, isVertical ? mainPos : crossPos);
 				// Only force size when a uniform itemWidth/itemHeight was requested;
 				// otherwise let the child render at its natural (measured) size.
 				if (!isNaN(fixedW)) nc.Width = fixedW;
@@ -168,7 +169,7 @@ export class WrapLayout extends WrapLayoutBase {
 		}
 	}
 
-	private _selfSizeCanvas(canvas: Microsoft.UI.Xaml.Controls.Canvas, crossContent: number, isVertical: boolean): void {
+	private _selfSizeCanvas(canvas: Xaml.Controls.Canvas, crossContent: number, isVertical: boolean): void {
 		const current = (isVertical ? canvas.Width : canvas.Height) as number;
 		const actual = (isVertical ? canvas.ActualWidth : canvas.ActualHeight) as number;
 		const inAutoMode = isNaN(current) || (!isNaN(this._ownCross) && Math.abs(current - this._ownCross) < 0.5);

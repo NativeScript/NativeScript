@@ -9,8 +9,8 @@ namespace winrt::NativeScript::Widgets::implementation
     {
         TextShadowHelper() = default;
 
-        static void Apply(winrt::Microsoft::UI::Xaml::UIElement const& element, uint32_t argb, float blurRadius, float offsetX, float offsetY);
-        static void Clear(winrt::Microsoft::UI::Xaml::UIElement const& element);
+        static void Apply(winrt::xaml::UIElement const& element, uint32_t argb, float blurRadius, float offsetX, float offsetY);
+        static void Clear(winrt::xaml::UIElement const& element);
     };
 }
 

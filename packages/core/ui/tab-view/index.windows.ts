@@ -1,3 +1,4 @@
+import { Xaml, UIText, XAML_NS } from '../winui';
 export * from './tab-view-common';
 
 import { TabViewBase, TabViewItemBase } from './tab-view-common';
@@ -35,38 +36,38 @@ export class TabViewItem extends TabViewItemBase {
 }
 
 export class TabView extends TabViewBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.Grid;
+	declare nativeViewProtected: Xaml.Controls.Grid;
 
-	private _outerGrid: Microsoft.UI.Xaml.Controls.Grid;
-	private _tabStrip: Microsoft.UI.Xaml.Controls.StackPanel;
-	private _contentArea: Microsoft.UI.Xaml.Controls.Grid;
-	private _tabButtons: Microsoft.UI.Xaml.Controls.Button[] = [];
+	private _outerGrid: Xaml.Controls.Grid;
+	private _tabStrip: Xaml.Controls.StackPanel;
+	private _contentArea: Xaml.Controls.Grid;
+	private _tabButtons: Xaml.Controls.Button[] = [];
 	// Held to prevent V8 from GC'ing the JS wrappers (a collected delegate goes dead on click).
 	private _tabButtonDelegates: any[] = [];
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.Grid {
-		this._outerGrid = new Microsoft.UI.Xaml.Controls.Grid();
+	public createNativeView(): Xaml.Controls.Grid {
+		this._outerGrid = new Xaml.Controls.Grid();
 
-		const r0 = new Microsoft.UI.Xaml.Controls.RowDefinition();
-		r0.Height = { Value: 1, GridUnitType: Microsoft.UI.Xaml.GridUnitType.Auto } as never;
-		const r1 = new Microsoft.UI.Xaml.Controls.RowDefinition();
-		r1.Height = { Value: 1, GridUnitType: Microsoft.UI.Xaml.GridUnitType.Star } as never;
+		const r0 = new Xaml.Controls.RowDefinition();
+		r0.Height = { Value: 1, GridUnitType: Xaml.GridUnitType.Auto } as never;
+		const r1 = new Xaml.Controls.RowDefinition();
+		r1.Height = { Value: 1, GridUnitType: Xaml.GridUnitType.Star } as never;
 		this._outerGrid.RowDefinitions.Append(r0);
 		this._outerGrid.RowDefinitions.Append(r1);
 
-		this._tabStrip = new Microsoft.UI.Xaml.Controls.StackPanel();
-		this._tabStrip.Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal;
-		Microsoft.UI.Xaml.Controls.Grid.SetRow(this._tabStrip, 0);
+		this._tabStrip = new Xaml.Controls.StackPanel();
+		this._tabStrip.Orientation = Xaml.Controls.Orientation.Horizontal;
+		Xaml.Controls.Grid.SetRow(this._tabStrip, 0);
 		this._outerGrid.Children.Append(this._tabStrip);
 
-		this._contentArea = new Microsoft.UI.Xaml.Controls.Grid();
-		Microsoft.UI.Xaml.Controls.Grid.SetRow(this._contentArea, 1);
+		this._contentArea = new Xaml.Controls.Grid();
+		Xaml.Controls.Grid.SetRow(this._contentArea, 1);
 		this._outerGrid.Children.Append(this._contentArea);
 
 		return this._outerGrid;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.Grid {
+	get windows(): Xaml.Controls.Grid {
 		return this._outerGrid;
 	}
 
@@ -143,7 +144,7 @@ export class TabView extends TabViewBase {
 		if (!iconSrc) {
 			return title;
 		}
-		const img = new Microsoft.UI.Xaml.Controls.Image();
+		const img = new Xaml.Controls.Image();
 		img.Width = 24;
 		img.Height = 24;
 		img.Stretch = 2 as never; // Uniform
@@ -151,10 +152,10 @@ export class TabView extends TabViewBase {
 		if (!title) {
 			return img;
 		}
-		const stack = new Microsoft.UI.Xaml.Controls.StackPanel();
-		stack.Orientation = Microsoft.UI.Xaml.Controls.Orientation.Vertical;
+		const stack = new Xaml.Controls.StackPanel();
+		stack.Orientation = Xaml.Controls.Orientation.Vertical;
 		stack.HorizontalAlignment = 1 as never; // Center
-		const tb = new Microsoft.UI.Xaml.Controls.TextBlock();
+		const tb = new Xaml.Controls.TextBlock();
 		tb.Text = title;
 		tb.FontSize = 12;
 		tb.HorizontalAlignment = 1 as never; // Center
@@ -176,7 +177,7 @@ export class TabView extends TabViewBase {
 	}
 
 	private _createTabButton(item: any, index: number): void {
-		const btn = new Microsoft.UI.Xaml.Controls.Button();
+		const btn = new Xaml.Controls.Button();
 		btn.Content = this._buildButtonContent(item);
 		btn.MinWidth = 80;
 		btn.Height = TAB_HEIGHT;
@@ -186,7 +187,7 @@ export class TabView extends TabViewBase {
 			const owner = that.deref();
 			if (owner) owner.selectedIndex = index;
 		};
-		const del = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', fn);
+		const del = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, fn);
 		btn.Click = del as never;
 		this._tabButtonDelegates[index] = del;
 
@@ -216,7 +217,7 @@ export class TabView extends TabViewBase {
 		if (!items || index < 0 || index >= items.length) return;
 		const item = items[index] as any;
 		const view = item?.view;
-		const native = view?.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+		const native = view?.nativeViewProtected as Xaml.FrameworkElement;
 		if (native) {
 			try {
 				native.HorizontalAlignment = 3 as never; // Stretch
@@ -236,7 +237,7 @@ export class TabView extends TabViewBase {
 			setTimeout(() => {
 				if (!this._contentArea) return;
 				const deferred = (this.items?.[index] as any)?.view;
-				const n = deferred?.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+				const n = deferred?.nativeViewProtected as Xaml.FrameworkElement;
 				if (n) {
 					try {
 						n.HorizontalAlignment = 3 as never;
@@ -257,8 +258,8 @@ export class TabView extends TabViewBase {
 			const btn = this._tabButtons[i];
 			if (!btn) continue;
 			(btn as any).FontWeight = i === selectedIndex
-				? Microsoft.UI.Text.FontWeights.Bold
-				: Microsoft.UI.Text.FontWeights.Normal;
+				? UIText.FontWeights.Bold
+				: UIText.FontWeights.Normal;
 		}
 	}
 }

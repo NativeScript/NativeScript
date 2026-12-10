@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 export * from './scroll-view-common';
 
 import { ScrollViewBase, isScrollEnabledProperty, scrollBarIndicatorVisibleProperty } from './scroll-view-common';
@@ -8,10 +9,10 @@ import type { ViewCommon } from '../core/view/view-common';
 // Stretch/height:100% ScrollView to the bounded extent in MeasureOverride, giving the ScrollViewer
 // a proper scrollable viewport without any JS clamping.
 export class ScrollView extends ScrollViewBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.ScrollViewer;
+	declare nativeViewProtected: Xaml.Controls.ScrollViewer;
 
 	private _scrollToken: any = null;
-	private _windows: Microsoft.UI.Xaml.Controls.ScrollViewer;
+	private _windows: Xaml.Controls.ScrollViewer;
 
 	constructor() {
 		super();
@@ -19,11 +20,11 @@ export class ScrollView extends ScrollViewBase {
 	}
 
 	public createNativeView() {
-		this._windows = new Microsoft.UI.Xaml.Controls.ScrollViewer();
+		this._windows = new Xaml.Controls.ScrollViewer();
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.ScrollViewer {
+	get windows(): Xaml.Controls.ScrollViewer {
 		return this._windows;
 	}
 
@@ -43,10 +44,10 @@ export class ScrollView extends ScrollViewBase {
 			return;
 		}
 
-		const HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment;
-		const VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment;
-		const ScrollBarVisibility = Microsoft.UI.Xaml.Controls.ScrollBarVisibility;
-		const ScrollMode = Microsoft.UI.Xaml.Controls.ScrollMode;
+		const HorizontalAlignment = Xaml.HorizontalAlignment;
+		const VerticalAlignment = Xaml.VerticalAlignment;
+		const ScrollBarVisibility = Xaml.Controls.ScrollBarVisibility;
+		const ScrollMode = Xaml.Controls.ScrollMode;
 
 		if (this.orientation === 'horizontal') {
 			viewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -67,15 +68,15 @@ export class ScrollView extends ScrollViewBase {
 
 	public _onOrientationChanged(): void {
 		this._applyOrientation();
-		const nativeChild = this.layoutView?.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+		const nativeChild = this.layoutView?.nativeViewProtected as Xaml.FrameworkElement;
 		if (nativeChild) {
 			this._alignContent(nativeChild);
 		}
 	}
 
-	private _alignContent(nativeChild: Microsoft.UI.Xaml.FrameworkElement): void {
-		const HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment;
-		const VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment;
+	private _alignContent(nativeChild: Xaml.FrameworkElement): void {
+		const HorizontalAlignment = Xaml.HorizontalAlignment;
+		const VerticalAlignment = Xaml.VerticalAlignment;
 		// Critically, the content must be aligned to the scroll-axis start (not Stretch on
 		// that axis) so the ScrollViewer measures it with infinite extent and lets it overflow.
 		if (this.orientation === 'horizontal') {
@@ -91,7 +92,7 @@ export class ScrollView extends ScrollViewBase {
 		super._addViewToNativeVisualTree(child);
 
 		const nativeParent = this.nativeViewProtected;
-		const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+		const nativeChild = child.nativeViewProtected as Xaml.FrameworkElement;
 
 		if (nativeParent && nativeChild) {
 			this._alignContent(nativeChild);
@@ -109,7 +110,7 @@ export class ScrollView extends ScrollViewBase {
 		super._removeViewFromNativeVisualTree(child);
 	}
 
-	private _changeViewSafe(viewer: Microsoft.UI.Xaml.Controls.ScrollViewer, horizontal?: number | null, vertical?: number | null, disableAnimation: boolean = true): void {
+	private _changeViewSafe(viewer: Xaml.Controls.ScrollViewer, horizontal?: number | null, vertical?: number | null, disableAnimation: boolean = true): void {
 		if (!viewer || typeof viewer.ChangeView !== 'function') {
 			return;
 		}
@@ -207,7 +208,7 @@ export class ScrollView extends ScrollViewBase {
 			return;
 		}
 
-		const ScrollMode = Microsoft.UI.Xaml.Controls.ScrollMode;
+		const ScrollMode = Xaml.Controls.ScrollMode;
 
 		if (this.orientation === 'horizontal') {
 			viewer.HorizontalScrollMode = value ? ScrollMode.Enabled : ScrollMode.Disabled;
@@ -222,7 +223,7 @@ export class ScrollView extends ScrollViewBase {
 			return;
 		}
 
-		const ScrollBarVisibility = Microsoft.UI.Xaml.Controls.ScrollBarVisibility;
+		const ScrollBarVisibility = Xaml.Controls.ScrollBarVisibility;
 
 		if (this.orientation === 'horizontal') {
 			viewer.HorizontalScrollBarVisibility = value ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;

@@ -1,3 +1,4 @@
+import { Xaml } from '../../ui/winui';
 import * as layoutCommon from './layout-helper-common';
 import { getCurrentWindowScale } from '../../application/window-helper.windows';
 
@@ -59,14 +60,14 @@ export namespace layout {
 
 	export function measureNativeView(nativeView: any, width: number, widthMode: number, height: number, heightMode: number): { width: number; height: number } {
 		if (nativeView && nativeView.Measure) {
-			const size = Microsoft.UI.Xaml.SizeHelper.FromDimensions(
+			const size = Xaml.SizeHelper.FromDimensions(
 				toXamlMeasureConstraint(width, widthMode),
 				toXamlMeasureConstraint(height, heightMode),
 			);
 
-			(nativeView as Microsoft.UI.Xaml.FrameworkElement).Measure(size);
+			(nativeView as Xaml.FrameworkElement).Measure(size);
 
-			const ret = (nativeView as Microsoft.UI.Xaml.FrameworkElement).DesiredSize;
+			const ret = (nativeView as Xaml.FrameworkElement).DesiredSize;
 
 			return {
 				width: round(toDevicePixels(ret.Width)),

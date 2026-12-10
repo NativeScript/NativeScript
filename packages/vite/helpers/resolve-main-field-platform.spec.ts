@@ -41,6 +41,15 @@ describe('resolveMainFieldPlatformVariant', () => {
 		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'android') || '')).toBe(norm(path.join(dir, 'entry.android.js')));
 	});
 
+	it('main with extension that is missing on Xbox: prefers <base>.xbox<ext>, then <base>.windows<ext>', () => {
+		const dir = path.join(pkg, 'p-xbox');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(path.join(dir, 'entry.windows.js'), '// windows');
+		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'xbox') || '')).toBe(norm(path.join(dir, 'entry.windows.js')));
+		writeFileSync(path.join(dir, 'entry.xbox.js'), '// xbox');
+		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'xbox') || '')).toBe(norm(path.join(dir, 'entry.xbox.js')));
+	});
+
 	it('main with extension that exists: returns null (generic wins — current behavior)', () => {
 		const dir = path.join(pkg, 'p5');
 		mkdirSync(dir, { recursive: true });

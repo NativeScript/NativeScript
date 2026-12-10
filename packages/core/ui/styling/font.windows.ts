@@ -1,10 +1,11 @@
+import { Xaml } from '../winui';
 import { Font as FontBase, parseFontFamily, genericFontFamilies, FontWeight, FontVariationSettings } from './font-common';
 import type { FontStyleType, FontWeightType, FontVariationSettingsType } from './font-interfaces';
 
 export * from './font-common';
 
 
-export const fontFamilyCache = new Map<string, Microsoft.UI.Xaml.Media.FontFamily | null>();
+export const fontFamilyCache = new Map<string, Xaml.Media.FontFamily | null>();
 
 // Maps lowercase font family name / filename stem → ms-appx:///app/fonts/<file>#<face> URI.
 // `score` resolves conflicts when several files share a family (e.g. Muli-*.ttf all expose
@@ -133,14 +134,14 @@ function _resolveFamilySource(fontFamilyValue: string): string {
     return resolved.join(', ');
 }
 
-function createFontFamilyCandidate(candidate: string): Microsoft.UI.Xaml.Media.FontFamily | null {
+function createFontFamilyCandidate(candidate: string): Xaml.Media.FontFamily | null {
     if (!candidate) return null;
     try {
         if (fontFamilyCache.has(candidate)) {
             return fontFamilyCache.get(candidate) ?? null;
         }
 
-        const ff = new Microsoft.UI.Xaml.Media.FontFamily(candidate);
+        const ff = new Xaml.Media.FontFamily(candidate);
         fontFamilyCache.set(candidate, ff);
         return ff;
     } catch (err) {
@@ -149,7 +150,7 @@ function createFontFamilyCandidate(candidate: string): Microsoft.UI.Xaml.Media.F
     }
 }
 
-export function getFontFamilyCached(family: string): Microsoft.UI.Xaml.Media.FontFamily | null {
+export function getFontFamilyCached(family: string): Xaml.Media.FontFamily | null {
     windows.triggerFontScan();
     const source = _resolveFamilySource(family);
     if (!source) return null;

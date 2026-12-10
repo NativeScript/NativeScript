@@ -2,7 +2,7 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { preserveCssUrls } from './css-url-preserve.js';
-import { platformCssExt } from './platform-types.js';
+import { findPlatformCss } from './platform-types.js';
 import { loadPostCssConfig, POSTCSS_CONFIG_FILES, type LoadedPostCssConfig } from './postcss-load-config.js';
 
 interface PostCssConfigOptions {
@@ -22,15 +22,14 @@ function postcssPluginNames(entry: any): string[] {
 }
 
 function platformPostcssImport(postcssImport: any, platform: string) {
-	const platformExt = platformCssExt(platform);
 	return postcssImport({
 		resolve(id: string, basedir: string) {
 			if (id.startsWith('.') || id.startsWith('/')) {
 				const cleanBasedir = basedir ? basedir.split('?')[0] : basedir;
 				const abs = path.resolve(cleanBasedir || '', id);
 				if (!existsSync(abs) && /\.css$/.test(abs)) {
-					const alt = abs.replace(/\.css$/, platformExt);
-					if (existsSync(alt)) return alt;
+					const alt = findPlatformCss(abs, platform, existsSync);
+					if (alt) return alt;
 				}
 				return abs;
 			}
@@ -43,8 +42,8 @@ function platformPostcssImport(postcssImport: any, platform: string) {
 					return readFileSync(clean, 'utf-8');
 				}
 				if (/\.css$/.test(clean)) {
-					const alt = clean.replace(/\.css$/, platformExt);
-					if (existsSync(alt)) {
+					const alt = findPlatformCss(clean, platform, existsSync);
+					if (alt) {
 						return readFileSync(alt, 'utf-8');
 					}
 				}

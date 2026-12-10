@@ -8,7 +8,7 @@
 
 using namespace winrt;
 using namespace winrt::Windows::Foundation;
-using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::xaml;
 
 namespace
 {

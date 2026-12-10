@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './list-picker-common';
 
 import { ListPickerBase, selectedIndexProperty, itemsProperty, ItemsSource } from './list-picker-common';
@@ -5,23 +6,23 @@ import { colorProperty } from '../styling/style-properties';
 import { Color } from '../../color';
 
 export class ListPicker extends ListPickerBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.ComboBox;
-	private _windows: Microsoft.UI.Xaml.Controls.ComboBox;
+	nativeViewProtected: Xaml.Controls.ComboBox;
+	private _windows: Xaml.Controls.ComboBox;
 	private _selectionHandler: any = null;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.ComboBox {
-		this._windows = new Microsoft.UI.Xaml.Controls.ComboBox();
+	public createNativeView(): Xaml.Controls.ComboBox {
+		this._windows = new Xaml.Controls.ComboBox();
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.ComboBox {
+	get windows(): Xaml.Controls.ComboBox {
 		return this._windows;
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
 		const that = new WeakRef(this);
-		this._selectionHandler = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.SelectionChangedEventHandler', () => {
+		this._selectionHandler = NSWinRT.asDelegate(`${XAML_NS}.Controls.SelectionChangedEventHandler`, () => {
 			const owner = that.deref();
 			if (!owner) return;
 			const idx = owner.nativeViewProtected.SelectedIndex;
@@ -68,7 +69,7 @@ export class ListPicker extends ListPickerBase {
 	}
 	[colorProperty.setNative](value: Color | number) {
 		if (value instanceof Color) {
-			this.nativeViewProtected.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows) as never;
+			this.nativeViewProtected.Foreground = new Xaml.Media.SolidColorBrush(value.windows) as never;
 		}
 	}
 }

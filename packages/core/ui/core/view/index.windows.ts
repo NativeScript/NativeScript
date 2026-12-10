@@ -1,3 +1,4 @@
+import { Xaml, Composition, XAML_NS } from '../../winui';
 export * from './view-common';
 export * from './view-helper';
 export * from '../properties';
@@ -94,12 +95,12 @@ function _resolveToWinColor(color: any): Windows.UI.Color | null {
 
 
 const hidden = Symbol('[[hidden]]');
-function setVisibility(nativeView: Microsoft.UI.Xaml.UIElement & { [hidden]?: boolean }, value: CoreTypes.VisibilityType) {
+function setVisibility(nativeView: Xaml.UIElement & { [hidden]?: boolean }, value: CoreTypes.VisibilityType) {
 	switch (value) {
 		case "collapse":
 		case "collapsed":
 			nativeView[hidden] = true;
-			nativeView.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+			nativeView.Visibility = Xaml.Visibility.Collapsed;
 			try { (nativeView as any).IsHitTestVisible = true; } catch (_e) { } // moot while collapsed; correct once shown
 			break;
 		case "hidden":
@@ -108,26 +109,26 @@ function setVisibility(nativeView: Microsoft.UI.Xaml.UIElement & { [hidden]?: bo
 			// it overlaps, so also disable hit-testing.
 			nativeView[hidden] = true;
 			nativeView.Opacity = 0;
-			nativeView.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+			nativeView.Visibility = Xaml.Visibility.Visible;
 			try { (nativeView as any).IsHitTestVisible = false; } catch (_e) { }
 			break;
 		case "visible":
 			if (!nativeView[hidden]) return; // symbol unset = native default (Visible/Opacity=1/HitTest=true). Skip 4 WinRT calls
 			nativeView[hidden] = false;
 			nativeView.Opacity = 1;
-			nativeView.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+			nativeView.Visibility = Xaml.Visibility.Visible;
 			try { (nativeView as any).IsHitTestVisible = true; } catch (_e) { } // restore (in case it was 'hidden' before)
 			break;
 		default:
 	}
 }
 
-function getVisibility(nativeView: Microsoft.UI.Xaml.UIElement & { [hidden]?: boolean }): CoreTypes.VisibilityType {
+function getVisibility(nativeView: Xaml.UIElement & { [hidden]?: boolean }): CoreTypes.VisibilityType {
 	if (nativeView[hidden]) {
 		if (nativeView.Opacity === 0) {
 			return "hidden";
 		} else {
-			if (nativeView.Visibility === Microsoft.UI.Xaml.Visibility.Collapsed) {
+			if (nativeView.Visibility === Xaml.Visibility.Collapsed) {
 				return "collapse";
 			}
 		}
@@ -140,25 +141,25 @@ function getVisibility(nativeView: Microsoft.UI.Xaml.UIElement & { [hidden]?: bo
 // handles the CPU blur fallback path on a thread-pool thread (never touches JS/UI thread).
 
 class CompositionBorderHandler {
-	private _element: Microsoft.UI.Xaml.UIElement;
-	private _rootVisual: Microsoft.UI.Composition.Visual;
-	private _container: Microsoft.UI.Composition.ContainerVisual;
+	private _element: Xaml.UIElement;
+	private _rootVisual: Composition.Visual;
+	private _container: Composition.ContainerVisual;
 	// Border SpriteVisuals are created lazily in _ensureBorderSprites(). Only when UpdateBorder()
 	// is first called with a non-zero width. Shadow-only handlers never allocate these.
-	private _top: Microsoft.UI.Composition.SpriteVisual | null = null;
-	private _bottom: Microsoft.UI.Composition.SpriteVisual | null = null;
-	private _left: Microsoft.UI.Composition.SpriteVisual | null = null;
-	private _right: Microsoft.UI.Composition.SpriteVisual | null = null;
-	private _topBrush: Microsoft.UI.Composition.CompositionColorBrush | null = null;
-	private _bottomBrush: Microsoft.UI.Composition.CompositionColorBrush | null = null;
-	private _leftBrush: Microsoft.UI.Composition.CompositionColorBrush | null = null;
-	private _rightBrush: Microsoft.UI.Composition.CompositionColorBrush | null = null;
-	private _clipGeometry: Microsoft.UI.Composition.CompositionRoundedRectangleGeometry | null = null;
+	private _top: Composition.SpriteVisual | null = null;
+	private _bottom: Composition.SpriteVisual | null = null;
+	private _left: Composition.SpriteVisual | null = null;
+	private _right: Composition.SpriteVisual | null = null;
+	private _topBrush: Composition.CompositionColorBrush | null = null;
+	private _bottomBrush: Composition.CompositionColorBrush | null = null;
+	private _leftBrush: Composition.CompositionColorBrush | null = null;
+	private _rightBrush: Composition.CompositionColorBrush | null = null;
+	private _clipGeometry: Composition.CompositionRoundedRectangleGeometry | null = null;
 	// Sig of last applied border geometry (w×h + all widths/colors/radius); guards the WinRT property
 	// sets in UpdateBorder, which runs on every SizeChanged.
 	private _lastBorderUpdateSig: string | null = null;
 	// One host per CSS shadow, stacked behind element (first-listed shadow nearest/highest z).
-	private _shadowImages: Microsoft.UI.Xaml.FrameworkElement[] = [];
+	private _shadowImages: Xaml.FrameworkElement[] = [];
 	// Compositor objects kept alive alongside each host for fast-path size-only updates.
 	// Parallel array to _shadowImages (same length, same index correspondence).
 	private _shadowEntries: Array<{ layer: any; shapeVisual: any; geo: any }> = [];
@@ -177,7 +178,7 @@ class CompositionBorderHandler {
 	private _borderKids: unknown = null;
 	private _lastBorderSig: string | null = null;
 
-	constructor(element: Microsoft.UI.Xaml.UIElement, rootVisual: Microsoft.UI.Composition.Visual) {
+	constructor(element: Xaml.UIElement, rootVisual: Composition.Visual) {
 		this._element = element;
 		this._rootVisual = rootVisual;
 		const c = rootVisual.Compositor;
@@ -188,7 +189,7 @@ class CompositionBorderHandler {
 		this._container.RelativeSizeAdjustment = new Windows.Foundation.Numerics.Vector2(1, 1);
 
 		// Border SpriteVisuals NOT created here. See _ensureBorderSprites().
-		Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(element, this._container);
+		Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(element, this._container);
 	}
 
 	// Lazily allocate the 4 border SpriteVisuals. Only called by UpdateBorder when a real border
@@ -217,14 +218,14 @@ class CompositionBorderHandler {
 
 	static Create(element: any): CompositionBorderHandler | null {
 		try {
-			const rootVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+			const rootVisual = Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
 			return new CompositionBorderHandler(element, rootVisual);
 		} catch (_e) {
 			return null;
 		}
 	}
 
-	private _animate(target: Microsoft.UI.Composition.Visual, prop: string, expr: string): void {
+	private _animate(target: Composition.Visual, prop: string, expr: string): void {
 		// Expression animations throw E_INVALIDARG in this V8/UWP composition projection; guard so a
 		// failure can't abort background setup (which would blank the page).
 		try {
@@ -300,7 +301,7 @@ class CompositionBorderHandler {
 	UpdateBoxShadow(shadows: BoxShadow[] | BoxShadow | null, cornerRadius = 0): void {
 		// One element-sized DropShadow host per CSS shadow, inserted as a sibling behind the target.
 		// Overlap-capable parents only: StackPanel would stack the host as a new row (skipped below).
-		const el = this._element as Microsoft.UI.Xaml.FrameworkElement;
+		const el = this._element as Xaml.FrameworkElement;
 		if (!el) {
 			return;
 		}
@@ -370,16 +371,16 @@ class CompositionBorderHandler {
 			// Now safe to record the new configSig. Hosts have been removed, rebuild is starting.
 			this._lastShadowConfigSig = configSig;
 
-			const parent = el.Parent as unknown as Microsoft.UI.Xaml.Controls.Panel;
+			const parent = el.Parent as unknown as Xaml.Controls.Panel;
 			const kids = parent?.Children;
 			if (!kids || typeof kids.Size !== 'number') {
 				return;
 			}
-			if (typeof (parent as unknown as Microsoft.UI.Xaml.Controls.StackPanel).Orientation !== 'undefined') {
+			if (typeof (parent as unknown as Xaml.Controls.StackPanel).Orientation !== 'undefined') {
 				return; // StackPanel: sibling overlap not possible
 			}
 
-			const G = Microsoft.UI.Xaml.Controls.Grid;
+			const G = Xaml.Controls.Grid;
 
 			// style-properties stores shadows in reverse CSS order; restore so built[0] is first-listed
 			// (nearest the element after insertion).
@@ -388,7 +389,7 @@ class CompositionBorderHandler {
 			// CRITICAL: ActualWidth/Height and cornerRadius are in DIPs, but blurRadius/spreadRadius/
 			// offsetX/offsetY are in device pixels (style system converts via Length.toDevicePixels).
 			// Convert back to DIPs. Mixing units over-blurs and swamps the offset (flat halo artifact).
-			const built: Array<{ host: Microsoft.UI.Xaml.FrameworkElement; layer: any; shapeVisual: any; geo: any }> = [];
+			const built: Array<{ host: Xaml.FrameworkElement; layer: any; shapeVisual: any; geo: any }> = [];
 			for (const s of cssOrder) {
 				const entry = this._buildShadowHost(s, w, h, cornerRadius);
 				if (!entry) {
@@ -431,7 +432,7 @@ class CompositionBorderHandler {
 	// Element-sized host carrying one DropShadow per CSS box-shadow entry. The opaque shadow caster is
 	// covered by the (opaque) element, so only the blurred shadow shows. Spread inflates the caster and
 	// its corner radius. Uses LayerVisual + ShapeVisual (a GeometricClip would clip the shadow away).
-	private _buildShadowHost(s: BoxShadow, w: number, h: number, cornerRadius: number): { host: Microsoft.UI.Xaml.FrameworkElement; layer: any; shapeVisual: any; geo: any } | null {
+	private _buildShadowHost(s: BoxShadow, w: number, h: number, cornerRadius: number): { host: Xaml.FrameworkElement; layer: any; shapeVisual: any; geo: any } | null {
 		try {
 			const winColor = (s.color as Color & { windows?: Windows.UI.Color })?.windows;
 			if (!winColor) {
@@ -451,12 +452,12 @@ class CompositionBorderHandler {
 			const shadowColor = CH.FromArgb(winColor.A ?? 255, winColor.R ?? 0, winColor.G ?? 0, winColor.B ?? 0);
 			const casterColor = CH.FromArgb(255, winColor.R ?? 0, winColor.G ?? 0, winColor.B ?? 0);
 
-			const host = new Microsoft.UI.Xaml.Controls.Border();
+			const host = new Xaml.Controls.Border();
 			host.Width = w;
 			host.Height = h;
-			try { (host as Microsoft.UI.Xaml.UIElement).IsHitTestVisible = false; } catch (_e) { }
+			try { (host as Xaml.UIElement).IsHitTestVisible = false; } catch (_e) { }
 
-			const ECP = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview;
+			const ECP = Xaml.Hosting.ElementCompositionPreview;
 			const c = ECP.GetElementVisual(host).Compositor;
 
 			const drop = c.CreateDropShadow();
@@ -519,7 +520,7 @@ class CompositionBorderHandler {
 
 	// Per-side ("colorful") border drawn as a bitmap overlay on top of the element. Pass null to clear.
 	UpdateColorfulBorder(b: { w: number; h: number; tW: number; rW: number; bW: number; lW: number; tC: number; rC: number; bC: number; lC: number; radius: number } | null): void {
-		const el = this._element as Microsoft.UI.Xaml.FrameworkElement;
+		const el = this._element as Xaml.FrameworkElement;
 		if (!el) {
 			return;
 		}
@@ -543,12 +544,12 @@ class CompositionBorderHandler {
 			}
 			this._lastBorderSig = sig;
 			this._removeBorderOverlay();
-			const parent = el.Parent as unknown as Microsoft.UI.Xaml.Controls.Panel;
+			const parent = el.Parent as unknown as Xaml.Controls.Panel;
 			const kids = parent?.Children;
 			if (!kids || typeof kids.Size !== 'number') {
 				return;
 			}
-			if (typeof (parent as unknown as Microsoft.UI.Xaml.Controls.StackPanel).Orientation !== 'undefined') {
+			if (typeof (parent as unknown as Xaml.Controls.StackPanel).Orientation !== 'undefined') {
 				return; // StackPanel: overlay positioning not supported
 			}
 			const result = NativeScript.Widgets.ShadowHelper.CreateBorder(b.w, b.h, b.tW, b.rW, b.bW, b.lW, b.tC as never, b.rC as never, b.bC as never, b.lC as never, b.radius);
@@ -559,7 +560,7 @@ class CompositionBorderHandler {
 			try {
 				img.HorizontalAlignment = el.HorizontalAlignment;
 				img.VerticalAlignment = el.VerticalAlignment;
-				const G = Microsoft.UI.Xaml.Controls.Grid;
+				const G = Xaml.Controls.Grid;
 				G.SetRow(img, G.GetRow(el));
 				G.SetColumn(img, G.GetColumn(el));
 				G.SetRowSpan(img, G.GetRowSpan(el));
@@ -603,7 +604,7 @@ class CompositionBorderHandler {
 		this._removeShadowImages();
 		this._removeBorderOverlay();
 		if (this._element) {
-			try { Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(this._element, null as never); } catch (_e) { }
+			try { Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(this._element, null as never); } catch (_e) { }
 		}
 		this._element = null;
 		this._rootVisual = null;
@@ -615,11 +616,11 @@ class CompositionBorderHandler {
 
 let _zeroPoint: Windows.Foundation.Point | undefined;
 function zeroPoint(): Windows.Foundation.Point {
-	return (_zeroPoint ??= Microsoft.UI.Xaml.PointHelper.FromCoordinates(0, 0));
+	return (_zeroPoint ??= Xaml.PointHelper.FromCoordinates(0, 0));
 }
 
 export class View extends ViewCommon {
-	nativeViewProtected: Microsoft.UI.Xaml.FrameworkElement;
+	nativeViewProtected: Xaml.FrameworkElement;
 
 	_nativeBackgroundState: 'invalid' | 'drawn' = 'invalid';
 
@@ -699,8 +700,8 @@ export class View extends ViewCommon {
 
 		try {
 			if (native.Parent) {
-				Microsoft.UI.Xaml.Controls.Canvas.SetLeft(native, l);
-				Microsoft.UI.Xaml.Controls.Canvas.SetTop(native, t);
+				Xaml.Controls.Canvas.SetLeft(native, l);
+				Xaml.Controls.Canvas.SetTop(native, t);
 			}
 		} catch (_e) { }
 
@@ -770,11 +771,11 @@ export class View extends ViewCommon {
 					const cs = lg.colorStops || [];
 					// Create brush first to access its built-in GradientStops collection
 					// (GradientStopCollection is not directly constructable in WinRT JS projection).
-					const brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush();
+					const brush = new Xaml.Media.LinearGradientBrush();
 					const stopsCol = brush.GradientStops;
 					for (let i = 0; i < cs.length; i++) {
 						const entry = cs[i];
-						const stop = new Microsoft.UI.Xaml.Media.GradientStop();
+						const stop = new Xaml.Media.GradientStop();
 						const resolvedColor = _resolveToWinColor(entry.color);
 						stop.Color = resolvedColor ?? Windows.UI.Colors.Transparent;
 						if (entry.offset && typeof (entry.offset as any).value === 'number') {
@@ -788,9 +789,9 @@ export class View extends ViewCommon {
 					const angleRad = typeof lg.angle === 'number' ? lg.angle : 0;
 					const dx = Math.sin(angleRad);
 					const dy = -Math.cos(angleRad);
-					brush.StartPoint = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0.5 - dx / 2, 0.5 - dy / 2);
-					brush.EndPoint = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0.5 + dx / 2, 0.5 + dy / 2);
-					brush.MappingMode = Microsoft.UI.Xaml.Media.BrushMappingMode.RelativeToBoundingBox;
+					brush.StartPoint = Xaml.PointHelper.FromCoordinates(0.5 - dx / 2, 0.5 - dy / 2);
+					brush.EndPoint = Xaml.PointHelper.FromCoordinates(0.5 + dx / 2, 0.5 + dy / 2);
+					brush.MappingMode = Xaml.Media.BrushMappingMode.RelativeToBoundingBox;
 					native.Background = brush;
 					this._colorAnimBrush = null; // background is now a gradient. No reusable solid brush
 				} catch (_e) { /* fallback to solid color below */ }
@@ -813,7 +814,7 @@ export class View extends ViewCommon {
 							// brush instance, so they update automatically. No re-Insert needed.
 							this._colorAnimBrush.Color = winColor;
 						} else {
-							const brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(winColor);
+							const brush = new Xaml.Media.SolidColorBrush(winColor);
 							native.Background = brush;
 							// Cache the brush so later colour changes (and animations) reuse it.
 							this._colorAnimBrush = brush;
@@ -923,9 +924,9 @@ export class View extends ViewCommon {
 				if ('CornerRadius' in native) {
 					if (radius > 0) {
 						const radiusDp = layout.toDeviceIndependentPixels(radius);
-						native.CornerRadius = Microsoft.UI.Xaml.CornerRadiusHelper.FromUniformRadius(radiusDp);
+						native.CornerRadius = Xaml.CornerRadiusHelper.FromUniformRadius(radiusDp);
 					} else {
-						native.CornerRadius = Microsoft.UI.Xaml.CornerRadiusHelper.FromRadii(
+						native.CornerRadius = Xaml.CornerRadiusHelper.FromRadii(
 							layout.toDeviceIndependentPixels(tlr),
 							layout.toDeviceIndependentPixels(trr),
 							layout.toDeviceIndependentPixels(brr),
@@ -962,7 +963,7 @@ export class View extends ViewCommon {
 								native.BorderThickness = { Left: lW, Top: tW, Right: rW, Bottom: bW } as any;
 								// All 4 colors are equal (enforced by needsComposition → use top as canonical).
 								const borderBrush = tCArgb
-									? new Microsoft.UI.Xaml.Media.SolidColorBrush(_argbToWinColor(tCArgb))
+									? new Xaml.Media.SolidColorBrush(_argbToWinColor(tCArgb))
 									: null;
 								native.BorderBrush = borderBrush;
 								// Button VSM overrides BorderBrush via {ThemeResource ButtonBorderBrush}.
@@ -1082,7 +1083,7 @@ export class View extends ViewCommon {
 					// Guard against a later size/image change that superseded this async result.
 					const repeatNow = String((this.style.backgroundInternal as any)?.repeat ?? '').toLowerCase();
 					if (!_isTilingRepeat(repeatNow)) return;
-					const Media: any = Microsoft.UI.Xaml.Media;
+					const Media: any = Xaml.Media;
 					const brush = new Media.ImageBrush();
 					brush.ImageSource = bmp;
 					// The tiled bitmap is exactly the element's pixel size, so Fill maps it 1:1.
@@ -1166,7 +1167,7 @@ export class View extends ViewCommon {
 		}
 	}
 
-	private _originIn(target: Microsoft.UI.Xaml.UIElement | null): Point {
+	private _originIn(target: Xaml.UIElement | null): Point {
 		try {
 			const p = (this.nativeViewProtected as any).TransformToVisual(target).TransformPoint(zeroPoint());
 			return { x: p.X, y: p.Y };
@@ -1283,7 +1284,7 @@ export class View extends ViewCommon {
 	// http(s) async, ms-appx). background-size → Stretch, background-position → alignment. CSS tiling
 	// (repeat) isn't expressible with ImageBrush; only single no-repeat is supported.
 	private _applyBackgroundImage(native: any, src: string, background: Background): void {
-		const Media: any = Microsoft.UI.Xaml.Media;
+		const Media: any = Xaml.Media;
 		const apply = (bmp: any) => {
 			if (!bmp || !native) {
 				// Image missing / failed to decode → fall back to the element's background-color so it
@@ -1354,14 +1355,14 @@ export class View extends ViewCommon {
 	// raw-fn LayoutUpdated does not). Idempotent. Only called for views that need it.
 	private _ensureSizeWatch(): void {
 		if (this._sizeWatchWired) return;
-		const nv = this.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+		const nv = this.nativeViewProtected as Xaml.FrameworkElement;
 		if (!nv) return;
 		this._sizeWatchWired = true;
 		const ref = new WeakRef(this);
 		const onSize = () => {
 			const owner = ref.deref();
 			if (!owner) return;
-			const n = owner.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+			const n = owner.nativeViewProtected as Xaml.FrameworkElement;
 			if (!n) return;
 			// NOTE: _applyPercentSizing() is intentionally NOT called here synchronously.
 			// Setting Width/Height from within a SizeChanged handler mutates the layout tree
@@ -1387,7 +1388,7 @@ export class View extends ViewCommon {
 			}, 0);
 		};
 		try {
-			this._sizeChangedDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.SizeChangedEventHandler', onSize);
+			this._sizeChangedDelegate = NSWinRT.asDelegate(`${XAML_NS}.SizeChangedEventHandler`, onSize);
 			nv.SizeChanged = this._sizeChangedDelegate;
 		} catch (_e) { }
 		// Apply immediately + once on load (covers percent before SizeChanged fires).
@@ -1476,14 +1477,14 @@ export class View extends ViewCommon {
 		}
 
 		try {
-			if (nativeView.Clip && nativeView.Clip instanceof Microsoft.UI.Xaml.Media.RectangleGeometry) {
-				const rectGeom = nativeView.Clip as Microsoft.UI.Xaml.Media.RectangleGeometry;
+			if (nativeView.Clip && nativeView.Clip instanceof Xaml.Media.RectangleGeometry) {
+				const rectGeom = nativeView.Clip as Xaml.Media.RectangleGeometry;
 				const w = nativeView.ActualWidth || nativeView.Width || 0;
 				const h = nativeView.ActualHeight || nativeView.Height || 0;
 
-				const location = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0, 0);
-				const size = Microsoft.UI.Xaml.SizeHelper.FromDimensions(w, h);
-				rectGeom.Rect = Microsoft.UI.Xaml.RectHelper.FromLocationAndSize(location, size);
+				const location = Xaml.PointHelper.FromCoordinates(0, 0);
+				const size = Xaml.SizeHelper.FromDimensions(w, h);
+				rectGeom.Rect = Xaml.RectHelper.FromLocationAndSize(location, size);
 
 			}
 
@@ -1763,8 +1764,8 @@ export class View extends ViewCommon {
 		try {
 			const native = this.nativeViewProtected as any;
 			const y = this.originY ?? 0.5;
-			if (native && typeof Windows !== 'undefined' && Windows.UI && Microsoft.UI.Xaml && Microsoft.UI.Xaml.PointHelper) {
-				native.RenderTransformOrigin = Microsoft.UI.Xaml.PointHelper.FromCoordinates(value, y);
+			if (native && typeof Windows !== 'undefined' && Windows.UI && Xaml && Xaml.PointHelper) {
+				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(value, y);
 			}
 		} catch (_e) { }
 	}
@@ -1783,8 +1784,8 @@ export class View extends ViewCommon {
 		try {
 			const native = this.nativeViewProtected as any;
 			const x = this.originX ?? 0.5;
-			if (native && typeof Windows !== 'undefined' && Windows.UI && Microsoft.UI.Xaml && Microsoft.UI.Xaml.PointHelper) {
-				native.RenderTransformOrigin = Microsoft.UI.Xaml.PointHelper.FromCoordinates(x, value);
+			if (native && typeof Windows !== 'undefined' && Windows.UI && Xaml && Xaml.PointHelper) {
+				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(x, value);
 			}
 		} catch (_e) { }
 	}
@@ -1866,7 +1867,7 @@ export class View extends ViewCommon {
 			try {
 				const ox = this.originX ?? 0.5;
 				const oy = this.originY ?? 0.5;
-				native.RenderTransformOrigin = Microsoft.UI.Xaml.PointHelper.FromCoordinates(ox, oy);
+				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(ox, oy);
 			} catch (_e) { }
 		} catch (_e) { }
 	}
@@ -1898,11 +1899,11 @@ export class View extends ViewCommon {
 		const getHostBounds = () => (hostWindow ? getWindowBounds(hostWindow, this.nativeViewProtected) : getCurrentWindowBounds(this.nativeViewProtected));
 
 		try {
-			const popup = new Microsoft.UI.Xaml.Controls.Primitives.Popup();
-			const overlay = new Microsoft.UI.Xaml.Controls.Grid();
+			const popup = new Xaml.Controls.Primitives.Popup();
+			const overlay = new Xaml.Controls.Grid();
 			overlay.HorizontalAlignment = 3; // Stretch
 			overlay.VerticalAlignment = 3; // Stretch
-			overlay.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Transparent);
+			overlay.Background = new Xaml.Media.SolidColorBrush(Windows.UI.Colors.Transparent);
 
 			try {
 				const bounds = getHostBounds();
@@ -2122,7 +2123,7 @@ export class CustomLayoutView extends ContainerView {
 		// extent along its orientation, so a scrollable child (ListView/ScrollView) never gets a bounded
 		// height and realizes every row (no virtualization). A Grid stretches its child to the bounded
 		// available size: the correct fill semantics here. Children API is shared.
-		return new Microsoft.UI.Xaml.Controls.Grid();
+		return new Xaml.Controls.Grid();
 	}
 
 	public _addViewToNativeVisualTree(child: ViewCommon, _atIndex: number = Number.MAX_SAFE_INTEGER): boolean {

@@ -7,6 +7,7 @@ class DeviceRef {
 	private _model: string;
 	private _osVersion: string;
 	private _uuid: string;
+	private _isXbox: boolean;
 
 	get manufacturer(): string {
 		if (!this._manufacturer) {
@@ -58,7 +59,18 @@ class DeviceRef {
 		return this.osVersion;
 	}
 
-	get deviceType(): 'Phone' | 'Tablet' {
+	get deviceType(): 'Phone' | 'Tablet' | 'TV' {
+		// An Xbox UI is 960x540 effective pixels, which the size rule below would call a phone.
+		if (this._isXbox === undefined) {
+			try {
+				this._isXbox = Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily === 'Windows.Xbox';
+			} catch {
+				this._isXbox = false;
+			}
+		}
+		if (this._isXbox) {
+			return 'TV';
+		}
 		const dips = Math.min(Screen.mainScreen.widthPixels, Screen.mainScreen.heightPixels) / Screen.mainScreen.scale;
 		return dips >= MIN_TABLET_PIXELS ? 'Tablet' : 'Phone';
 	}

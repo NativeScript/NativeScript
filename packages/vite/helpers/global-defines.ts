@@ -1,3 +1,5 @@
+import { isWindowsPlatform } from './platform-types.js';
+
 /**
  * Opt-out flag for the HMR-applying progress overlay.
  *
@@ -17,7 +19,8 @@ export function isHmrProgressOverlayEnabled(env: NodeJS.ProcessEnv = process.env
 export function getGlobalDefines(opts: { platform: string; targetMode: string; verbose: boolean; flavor: string; isCI?: boolean }) {
 	const isAndroid = opts.platform === 'android';
 	const isApple = opts.platform === 'ios' || opts.platform === 'visionos';
-	const isWindows = opts.platform === 'windows';
+	// Xbox runs the Windows runtime, so it is also Windows.
+	const isWindows = isWindowsPlatform(opts.platform);
 	const isLinux = opts.platform === 'linux';
 	return {
 		// Define platform flags for runtime checks
@@ -26,6 +29,7 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__VISIONOS__: JSON.stringify(opts.platform === 'visionos'),
 		__APPLE__: JSON.stringify(isApple),
 		__WINDOWS__: JSON.stringify(isWindows),
+		__XBOX__: JSON.stringify(opts.platform === 'xbox'),
 		__LINUX__: JSON.stringify(isLinux),
 		'global.isAndroid': JSON.stringify(isAndroid),
 		'global.isIOS': JSON.stringify(isApple),
