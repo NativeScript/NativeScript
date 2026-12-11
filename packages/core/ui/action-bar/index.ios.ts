@@ -43,6 +43,27 @@ function loadActionIcon(item: ActionItemDefinition): any /* UIImage */ {
 	return img;
 }
 
+function applyBarPlacement(barButtonItem: UIBarButtonItem, settings: IOSActionItemSettings): void {
+	if (!barButtonItem || !settings || !barButtonItem.respondsToSelector('setVisibilityPriority:')) {
+		return;
+	}
+
+	const priority = settings.visibilityPriority;
+	if (priority === 'high') {
+		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityHigh;
+	} else if (priority === 'low') {
+		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
+	} else if (priority !== undefined && priority !== 'standard' && !isNaN(+priority)) {
+		barButtonItem.visibilityPriority = +priority;
+	}
+
+	if (settings.axisBehavior === 'horizontalOnly') {
+		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.HorizontalOnly;
+	} else if (settings.axisBehavior === 'verticalPreferred') {
+		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.VerticalPreferred;
+	}
+}
+
 @NativeClass
 class TapBarItemHandlerImpl extends NSObject {
 	private _owner: WeakRef<ActionItemDefinition>;
@@ -350,6 +371,9 @@ export class ActionBar extends ActionBarBase {
 			if (img) {
 				const image = img.imageWithRenderingMode(this._getIconRenderingMode());
 				barButtonItem = UIBarButtonItem.alloc().initWithImageStyleTargetAction(image, UIBarButtonItemStyle.Plain, tapHandler, 'tap');
+				if (item.text) {
+					barButtonItem.title = item.text;
+				}
 			}
 		} else {
 			barButtonItem = UIBarButtonItem.alloc().initWithTitleStyleTargetAction(item.text + '', UIBarButtonItemStyle.Plain, tapHandler, 'tap');
@@ -360,6 +384,8 @@ export class ActionBar extends ActionBarBase {
 			barButtonItem.accessibilityLabel = item.text;
 			barButtonItem.accessibilityTraits = UIAccessibilityTraitButton;
 		}
+
+		applyBarPlacement(barButtonItem, item.ios);
 
 		return barButtonItem;
 	}

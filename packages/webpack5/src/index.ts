@@ -56,6 +56,9 @@ export interface IWebpackEnv {
 	// misc
 	replace?: string[] | string;
 	watchNodeModules?: boolean;
+
+	// compile ns:interop and ns:native for runtimes that don't provide them
+	legacyInterop?: boolean;
 }
 
 interface IChainEntry {
@@ -64,8 +67,8 @@ interface IChainEntry {
 	plugin?: string;
 }
 
-let webpackChains: IChainEntry[] = [];
-let webpackMerges: any[] = [];
+const webpackChains: IChainEntry[] = [];
+const webpackMerges: any[] = [];
 let explicitUseConfig = false;
 let hasInitialized = false;
 let currentPlugin: string | undefined;

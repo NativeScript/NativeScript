@@ -135,6 +135,21 @@ exports[`svelte configuration for android 1`] = `
           }
         ]
       },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'android',
+              phase: 'namespaces'
+            }
+          }
+        ]
+      },
       /* config.module.rule('js') */
       {
         test: /\\.js$/,
@@ -283,6 +298,8 @@ exports[`svelte configuration for android 1`] = `
     ]
   },
   plugins: [
+    /* config.plugin('NativeScriptBuiltinModulesPlugin') */
+    new NativeScriptBuiltinModulesPlugin(),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {
@@ -515,6 +532,21 @@ exports[`svelte configuration for ios 1`] = `
           }
         ]
       },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'ios',
+              phase: 'namespaces'
+            }
+          }
+        ]
+      },
       /* config.module.rule('js') */
       {
         test: /\\.js$/,
@@ -663,6 +695,8 @@ exports[`svelte configuration for ios 1`] = `
     ]
   },
   plugins: [
+    /* config.plugin('NativeScriptBuiltinModulesPlugin') */
+    new NativeScriptBuiltinModulesPlugin(),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {

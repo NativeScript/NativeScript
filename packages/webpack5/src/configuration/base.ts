@@ -19,6 +19,7 @@ import { PlatformSuffixPlugin } from '../plugins/PlatformSuffixPlugin';
 import { applyFileReplacements } from '../helpers/fileReplacements';
 import { addCopyRule, applyCopyRules } from '../helpers/copyRules';
 import { WatchStatePlugin } from '../plugins/WatchStatePlugin';
+import { NativeScriptBuiltinModulesPlugin } from '../plugins/NativeScriptBuiltinModulesPlugin';
 import { CompatDefinePlugin } from '../plugins/CompatDefinePlugin';
 import { applyDotEnvPlugin } from '../helpers/dotEnv';
 import { env as _env, IWebpackEnv } from '../index';
@@ -134,6 +135,11 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	// resolved at runtime
 	config.externals(['package.json', '~/package.json']);
 
+	// `ns:` builtins are resolved by the runtime itself
+	config
+		.plugin('NativeScriptBuiltinModulesPlugin')
+		.use(NativeScriptBuiltinModulesPlugin);
+
 	// disable marking built-in node modules as external
 	// since they are not available at runtime and
 	// should be bundled (requires polyfills)
@@ -151,15 +157,12 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		},
 		alias: {
 			// Mock mdn-data modules that css-tree tries to load
-			'mdn-data/css/properties.json': require.resolve(
-				'../polyfills/mdn-data-properties',
-			),
-			'mdn-data/css/syntaxes.json': require.resolve(
-				'../polyfills/mdn-data-syntaxes',
-			),
-			'mdn-data/css/at-rules.json': require.resolve(
-				'../polyfills/mdn-data-at-rules',
-			),
+			'mdn-data/css/properties.json':
+				require.resolve('../polyfills/mdn-data-properties'),
+			'mdn-data/css/syntaxes.json':
+				require.resolve('../polyfills/mdn-data-syntaxes'),
+			'mdn-data/css/at-rules.json':
+				require.resolve('../polyfills/mdn-data-at-rules'),
 			// Ensure imports of the Node 'module' builtin resolve to our polyfill
 			module: require.resolve('../polyfills/module'),
 		},
@@ -489,6 +492,41 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		.end()
 		.use('native-class-strip-loader')
 		.loader('native-class-strip-loader');
+
+	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them
+	config.when(!!env.legacyInterop, (config) => {
+		config.module
+			.rule('native-interop-classes')
+			.pre()
+			.test(/\.tsx?$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'classes' });
+		config.module
+			.rule('native-interop-modules')
+			.post()
+			.test(/\.(m?js|tsx?)$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'modules' });
+		// A surviving ns:interop/ns:native request must fail to resolve.
+		config
+			.plugin('NativeScriptBuiltinModulesPlugin')
+			.tap(([options = {}]) => [
+				{ include: [/^ns:(?!(interop|native)(\/|$))/], ...options },
+			]);
+	});
+
+	// ns:native/<platform>/<namespace> modules only have a default export
+	config.when(!env.legacyInterop, (config) => {
+		config.module
+			.rule('native-namespace-imports')
+			.post()
+			.test(/\.(m?js|tsx?)$/)
+			.use('native-interop-loader')
+			.loader('native-interop-loader')
+			.options({ platform, phase: 'namespaces' });
+	});
 
 	// Use Fork TS Checker to do type checking in a separate non-blocking process
 	config.when(hasDependency('typescript'), (config) => {

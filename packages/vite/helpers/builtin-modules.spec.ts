@@ -1,0 +1,98 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { build, type Plugin, type UserConfig } from 'vite';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+
+import { isBuiltinModuleId, nativescriptBuiltinModules, resetBuiltinModules } from './builtin-modules.js';
+
+describe('builtin modules', () => {
+	afterEach(() => resetBuiltinModules());
+
+	describe('matching', () => {
+		it('matches every ns: specifier and node:module by default', () => {
+			expect(isBuiltinModuleId('ns:util')).toBe(true);
+			expect(isBuiltinModuleId('ns:some_future_module')).toBe(true);
+			expect(isBuiltinModuleId('node:module')).toBe(true);
+			expect(isBuiltinModuleId('module')).toBe(false);
+			expect(isBuiltinModuleId('node:worker_threads')).toBe(false);
+			expect(isBuiltinModuleId('worker_threads')).toBe(false);
+		});
+
+		it('adds the specifiers another plugin instance includes', () => {
+			nativescriptBuiltinModules({ include: ['node:worker_threads', /^node:(url|util)$/g] });
+
+			expect(isBuiltinModuleId('node:worker_threads')).toBe(true);
+			expect(isBuiltinModuleId('node:url')).toBe(true);
+			// a global RegExp must not carry lastIndex between calls
+			expect(isBuiltinModuleId('node:url')).toBe(true);
+			expect(isBuiltinModuleId('node:fs')).toBe(false);
+		});
+	});
+
+	describe('vite build', () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-builtin-modules-'));
+		afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+		const write = (file: string, code: string) => {
+			fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+			fs.writeFileSync(path.join(root, file), code);
+		};
+
+		const bundle = async (entry: string, plugins: Plugin[] = [nativescriptBuiltinModules()], resolve?: UserConfig['resolve']): Promise<string> => {
+			const result: any = await build({
+				root,
+				configFile: false,
+				logLevel: 'silent',
+				plugins,
+				resolve,
+				build: {
+					write: false,
+					minify: false,
+					rolldownOptions: { input: path.join(root, entry), output: { format: 'es', codeSplitting: false } },
+				},
+			});
+			return (Array.isArray(result) ? result[0] : result).output.map((file: any) => file.code ?? '').join('\n');
+		};
+
+		it('emits runtime builtin imports verbatim', async () => {
+			write('esm.js', [`import { inspect } from 'ns:util';`, `import { Worker } from 'worker_threads';`, `console.log(inspect, Worker, import('ns:runtime'));`].join('\n'));
+
+			const output = await bundle('esm.js', [nativescriptBuiltinModules(), nativescriptBuiltinModules({ include: ['node:worker_threads'] })], { alias: { worker_threads: 'node:worker_threads' } });
+
+			expect(output).toMatch(/from "ns:util"/);
+			expect(output).toMatch(/from "node:worker_threads"/);
+			expect(output).toContain('import("ns:runtime")');
+		});
+
+		it('emits node:module imports verbatim with the default instance', async () => {
+			write('node-module.js', `import { createRequire } from 'node:module';\nconsole.log(createRequire(import.meta.url));`);
+
+			expect(await bundle('node-module.js')).toMatch(/from "node:module"/);
+		});
+
+		it('keeps require() of builtins in CommonJS dependencies', async () => {
+			write('node_modules/cjs-dep/package.json', JSON.stringify({ name: 'cjs-dep', main: 'index.js' }));
+			write('node_modules/cjs-dep/index.js', `module.exports = require('ns:util').inspect;`);
+			write('cjs.js', `import inspect from 'cjs-dep';\nconsole.log(inspect);`);
+
+			expect(await bundle('cjs.js')).toMatch(/require\("ns:util"\)/);
+		});
+
+		it('lets resolve.alias polyfill a builtin', async () => {
+			write('url-polyfill.js', `export const URL = 'url-polyfill';`);
+			write('polyfill.js', `import { URL } from 'ns:url';\nconsole.log(URL);`);
+
+			const output = await bundle('polyfill.js', undefined, { alias: { 'ns:url': path.join(root, 'url-polyfill.js') } });
+
+			expect(output).not.toContain('"ns:url"');
+			expect(output).toContain('url-polyfill');
+		});
+
+		it('fails to resolve ns: specifiers without the plugin', async () => {
+			write('plain.js', `import { inspect } from 'ns:util';\nconsole.log(inspect);`);
+
+			await expect(bundle('plain.js', [])).rejects.toThrow(/ns:util/);
+		});
+	});
+});

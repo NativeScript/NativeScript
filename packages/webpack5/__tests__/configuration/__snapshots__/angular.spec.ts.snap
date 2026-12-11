@@ -121,6 +121,21 @@ exports[`angular configuration for android 1`] = `
           }
         ]
       },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'android',
+              phase: 'namespaces'
+            }
+          }
+        ]
+      },
       /* config.module.rule('js') */
       {
         test: /\\.js$/,
@@ -355,6 +370,8 @@ exports[`angular configuration for android 1`] = `
     ]
   },
   plugins: [
+    /* config.plugin('NativeScriptBuiltinModulesPlugin') */
+    new NativeScriptBuiltinModulesPlugin(),
     /* config.plugin('PlatformSuffixPlugin') */
     new PlatformSuffixPlugin(
       {
@@ -574,6 +591,21 @@ exports[`angular configuration for ios 1`] = `
           /* config.module.rule('workers').use('nativescript-worker-loader') */
           {
             loader: 'nativescript-worker-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'ios',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -811,6 +843,8 @@ exports[`angular configuration for ios 1`] = `
     ]
   },
   plugins: [
+    /* config.plugin('NativeScriptBuiltinModulesPlugin') */
+    new NativeScriptBuiltinModulesPlugin(),
     /* config.plugin('PlatformSuffixPlugin') */
     new PlatformSuffixPlugin(
       {

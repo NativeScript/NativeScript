@@ -7,7 +7,7 @@ export function Fragment(props: any) {
 	return props?.children ?? null;
 }
 
-export function jsx(type: any, props: any) {
+export function jsx(type: any, props: any): unknown {
 	if (typeof type === 'function') {
 		return createComponent(type, props || {});
 	}

@@ -11,7 +11,7 @@ import type { Frame } from '../ui/frame';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import type { StyleScope } from '../ui/styling/style-scope';
 import type { AndroidApplication as AndroidApplicationType, iOSApplication as iOSApplicationType } from '.';
-import type { ApplicationEventData, CssChangedEventData, DiscardedErrorEventData, FontScaleChangedEventData, InitRootViewEventData, LaunchEventData, LoadAppCSSEventData, NativeScriptError, OrientationChangedEventData, SystemAppearanceChangedEventData, LayoutDirectionChangedEventData, UnhandledErrorEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
+import type { ApplicationEventData, CssChangedEventData, DiscardedErrorEventData, FontScaleChangedEventData, InitRootViewEventData, LaunchEventData, LoadAppCSSEventData, NativeScriptError, OrientationChangedEventData, SystemAppearanceChangedEventData, LayoutDirectionChangedEventData, UnhandledErrorEventData, OpenURLEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
 import { applyAccessibilityCssToRoot, readyInitAccessibilityCssHelper, readyInitFontScale } from '../accessibility/accessibility-common';
 import { getActiveWindow, getAppMainEntry, getAutoSystemAppearanceChanged, isAppInBackground, setActiveWindow, setAppInBackground, setAppMainEntry, setAutoSystemAppearanceChanged } from './helpers-common';
 import { getNativeScriptGlobals } from '../globals/global-utils';
@@ -140,6 +140,11 @@ interface ApplicationEvents {
 	on(event: 'primaryWindowChanged', callback: (args: PrimaryWindowChangedEventData) => void, thisArg?: any): void;
 
 	on(event: 'sceneOpenURLContexts', callback: (args: SceneOpenURLContextsEventData) => void, thisArg?: any): void;
+	/**
+	 * iOS and visionOS apps that start through SwiftUI (`NativeScriptMainWindow`) only: raised for each
+	 * URL the app is asked to open, including universal links and the link that launched the app.
+	 */
+	on(event: 'openURL', callback: (args: OpenURLEventData) => void, thisArg?: any): void;
 	on(event: 'sceneContinueUserActivity', callback: (args: SceneContinueUserActivityEventData) => void, thisArg?: any): void;
 	on(event: 'scenePerformActionForShortcutItem', callback: (args: ScenePerformActionForShortcutItemEventData) => void, thisArg?: any): void;
 }
@@ -154,7 +159,8 @@ export class ApplicationCommon {
 	 * so it also fires on a background launch where no window is created.
 	 *
 	 * Guaranteed ordering: `ready` -> `windowOpen` -> raw connect/create events -> content
-	 * resolution (the legacy `launch` bridge runs here, for the first window only) ->
+	 * resolution (the legacy `launch` bridge runs here, for the first window and the first
+	 * one after `exit`) ->
 	 * `contentLoaded` -> `activate`/`displayed`.
 	 */
 	readonly readyEvent = 'ready';
@@ -733,11 +739,25 @@ export class ApplicationCommon {
 	}
 
 	/**
+	 * @internal - raises `exit` and re-arms the legacy `launch` bridge, since the process
+	 * can outlive the exit and open a new first window.
+	 */
+	notifyExit(data?: Partial<ApplicationEventData>): void {
+		this._launchBridgeConsumed = false;
+
+		this.notify(<ApplicationEventData>{
+			eventName: this.exitEvent,
+			object: this,
+			...data,
+		});
+	}
+
+	/**
 	 * @internal - produces the content for a window that has none.
 	 *
 	 * Resolution order: the window content resolver, then the legacy `launch` event
-	 * (offered to the first window that asks for content and to no other), then the
-	 * application main entry. A resolver or a `launch` handler returning `null` takes
+	 * (offered to the first window that asks for content, and again to the first one after
+	 * `exit`), then the application main entry. A resolver or a `launch` handler returning `null` takes
 	 * ownership of the content, so nothing else is tried. A missing main entry leaves
 	 * the window empty instead of throwing, because content can still arrive later
 	 * through `run()`/`resetRootView()`.
@@ -1030,7 +1050,9 @@ export class ApplicationCommon {
 			return;
 		}
 		this._systemAppearance = value;
-		this.systemAppearanceChanged(this.getRootView(), value);
+		if (this.autoSystemAppearanceChanged) {
+			this.systemAppearanceChanged(this.getRootView(), value);
+		}
 		this.notify(<SystemAppearanceChangedEventData>{
 			eventName: this.systemAppearanceChangedEvent,
 			android: this.android,
@@ -1060,7 +1082,7 @@ export class ApplicationCommon {
 	 * @param newSystemAppearance the new appearance change
 	 */
 	systemAppearanceChanged(rootView: View, newSystemAppearance: 'dark' | 'light'): void {
-		if (!rootView || !this.autoSystemAppearanceChanged) {
+		if (!rootView) {
 			return;
 		}
 

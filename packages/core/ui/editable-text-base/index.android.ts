@@ -55,8 +55,6 @@ function initializeEditTextListeners(): void {
 	class EditTextListenersImpl extends java.lang.Object implements android.text.TextWatcher, android.view.View.OnFocusChangeListener, android.widget.TextView.OnEditorActionListener {
 		constructor(private owner: WeakRef<EditableTextBase>) {
 			super();
-
-			return global.__native(this);
 		}
 
 		public beforeTextChanged(text: string, start: number, count: number, after: number): void {
@@ -237,7 +235,8 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 				break;
 
 			default: {
-				const inputType = +value;
+				// +null is 0, which is InputType.TYPE_NULL and hides the soft keyboard.
+				const inputType = value == null ? NaN : +value;
 				if (!isNaN(inputType)) {
 					newInputType = inputType;
 				} else {

@@ -182,6 +182,13 @@ export class iOSApplication extends ApplicationCommon {
 	on: IOSApplicationOn;
 
 	/**
+	 * Raised for each URL an app that starts through SwiftUI (`NativeScriptMainWindow`, as every
+	 * visionOS app does) is asked to open, with {@link OpenURLEventData}. UIKit scene-based apps
+	 * receive URLs through `sceneOpenURLContexts`.
+	 */
+	readonly openURLEvent = 'openURL';
+
+	/**
 	 * The root view controller for the application.
 	 */
 	get rootController(): UIViewController;

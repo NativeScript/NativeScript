@@ -34,7 +34,7 @@ Help us keep a healthy and open community. We expect all participants in this pr
 ## <a name="pr"></a> Submitting a PR
 
 Before you begin:
-* Read and sign the [NativeScript Contribution License Agreement](http://www.nativescript.org/cla).
+* Read the [NativeScript Contributor License Agreement (CLA)](https://github.com/NativeScript/.github/blob/master/CLA.md). First-time contributors can sign directly on their pull request by commenting `I have read the CLA and I hereby sign the CLA`.
 * Make sure there is an issue for the bug or feature you will be working on.
 
 Following these steps is the best way to get you code included in the project:
@@ -69,7 +69,7 @@ git checkout -b <my-fix-branch> main
 
 5. Before you submit your PR:
     - Rebase your changes to the latest main: `git pull --rebase upstream main`.
-    - Ensure all unit test are green for Android and iOS. Check [running unit tests](DevelopmentWorkflow.md#running-unit-tests).
+    - Ensure all unit test are green for Android and iOS. Check [running unit tests](DevelopmentWorkflow.md#unit-testing).
 
 6. Push your fork. If you have rebased you might have to use force-push your branch:
 ```

@@ -3,6 +3,8 @@ import fs from 'fs';
 import { transformSync } from 'esbuild';
 import { createRequire } from 'node:module';
 import { getPackageJson, getProjectFilePath, getProjectRootPath } from './project.js';
+import type { Platform } from './platform-types.js';
+import { getPlatformSuffixes } from './platform-extensions.js';
 
 const require = createRequire(import.meta.url);
 // get the name from the package for the output
@@ -39,21 +41,39 @@ export function nsConfigToJson() {
  */
 export function resolveNativeScriptPlatformFile(id: string, platform: string): string | undefined {
 	const ext = path.extname(id);
-	const base = id.slice(0, -ext.length);
+	return resolveNativeScriptPlatformModule(id.slice(0, -ext.length), [ext], platform);
+}
 
-	let platformFile = `${base}.${platform}${ext}`;
-	if (fs.existsSync(platformFile)) {
-		return platformFile;
+/**
+ * Resolves an extensionless module path the way Node and webpack do: every
+ * file candidate (`base.<platform>.ext`, then `base.ext`, per extension)
+ * before any directory barrel (`base/index.<platform>.ext`), so a package
+ * shipping both `platform.js` and a `platform/` directory gets the file.
+ */
+export function resolveNativeScriptPlatformModule(base: string, extensions: readonly string[], platform: string): string | undefined {
+	const suffixes = getPlatformSuffixes(platform);
+	for (const ext of extensions) {
+		const file = [...suffixes.map((suffix) => `${base}.${suffix}${ext}`), base + ext].find(isFile);
+		if (file) {
+			return file;
+		}
 	}
-
 	// core uses indices for many barrels
-	platformFile = `${base}/index.${platform}${ext}`;
-	if (fs.existsSync(platformFile)) {
-		return platformFile;
+	for (const ext of extensions) {
+		const platformIndex = suffixes.map((suffix) => `${base}/index.${suffix}${ext}`).find(isFile);
+		if (platformIndex) {
+			return platformIndex;
+		}
 	}
+	return undefined;
+}
 
-	// fallback to non-platform file
-	return fs.existsSync(id) ? id : undefined;
+function isFile(file: string): boolean {
+	try {
+		return fs.statSync(file).isFile();
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -64,13 +84,6 @@ export function resolveNativeScriptPlatformFile(id: string, platform: string): s
  */
 export function getAllDependencies(): string[] {
 	return [...Object.keys(packageJson.dependencies ?? {}), ...Object.keys(packageJson.devDependencies ?? {})];
-}
-
-/**
- * Check if a dependency is present in package.json
- */
-export function hasDependency(packageName: string): boolean {
-	return getAllDependencies().includes(packageName);
 }
 
 /**
@@ -88,13 +101,6 @@ export function getDependencyPath(dependencyName: string): string | null {
 	} catch (err) {
 		return null;
 	}
-}
-
-/**
- * Get the version of a dependency from package.json
- */
-export function getDependencyVersion(packageName: string): string | undefined {
-	return packageJson.dependencies?.[packageName] ?? packageJson.devDependencies?.[packageName] ?? (packageJson as any).peerDependencies?.[packageName];
 }
 
 let cachedAppPath: string | undefined;
@@ -145,31 +151,25 @@ export function getProjectAppRelativePath(subPath = ''): string {
 	return `${base}/${cleanSub}`.replace(/\/+/g, '/');
 }
 
-export function getProjectAppAbsolutePath(subPath = ''): string {
-	const rel = getProjectAppRelativePath(subPath);
-	return path.resolve(getProjectRootPath(), rel);
-}
-
 export function getProjectAppVirtualPath(subPath = ''): string {
 	const rel = getProjectAppRelativePath(subPath).replace(/^\/+/, '');
 	return `/${rel.replace(/\/+/g, '/')}`;
 }
 
-// Global stylesheet candidates under the app directory, in priority order.
-// `app.css` is the NativeScript convention; `styles.css` is common in web
-// projects that share a codebase with NativeScript (e.g. Vite / TanStack
-// Start), so it is used as a fallback when `app.css` is absent.
-export const GLOBAL_APP_CSS_CANDIDATES = ['app.css', 'styles.css'];
-
 /**
- * Resolve the project's global stylesheet, preferring `app.css` and falling
- * back to `styles.css`. Returns the absolute filesystem path of the first
- * candidate that exists under the app directory, or `null` when none are
- * present. All call sites share this single resolver so the entry generator,
- * the virtual-module loader, and the HMR watcher always agree on the same file.
+ * Resolve the project's global stylesheet: webpack's app-css-loader lookup of
+ * `app.<platform>.scss`, `app.<platform>.css`, `app.scss`, `app.css`, then
+ * `styles.css`, common in web projects that share a codebase with NativeScript
+ * (e.g. Vite / TanStack Start). All call sites share this single resolver so
+ * the entry generator, the virtual-module loader, and the HMR watcher always
+ * agree on the same file.
+ * @param platform The build platform; platform-suffixed files are skipped when undefined.
+ * @param projectRoot The project root.
+ * @returns The absolute path of the first candidate that exists, or `null` when none are present.
  */
-export function resolveProjectGlobalCssPath(projectRoot: string = getProjectRootPath()): string | null {
-	for (const name of GLOBAL_APP_CSS_CANDIDATES) {
+export function resolveProjectGlobalCssPath(platform: Platform | undefined, projectRoot: string = getProjectRootPath()): string | null {
+	const candidates = [...(platform ? [`app.${platform}.scss`, `app.${platform}.css`] : []), 'app.scss', 'app.css', 'styles.css'];
+	for (const name of candidates) {
 		const abs = path.resolve(projectRoot, getProjectAppRelativePath(name));
 		if (fs.existsSync(abs)) {
 			return abs;

@@ -17,7 +17,8 @@ import ts from 'typescript';
 export default function (context: ts.TransformationContext, ...args) {
 	const factory = context.factory ?? ts.factory;
 	return (sourceFile: ts.SourceFile) => {
-		if (sourceFile.isDeclarationFile) return sourceFile;
+		if (sourceFile.isDeclarationFile || importsInteropNativeClass(sourceFile))
+			return sourceFile;
 		let mutated = false;
 
 		// Minimal mutable shape
@@ -46,7 +47,7 @@ export default function (context: ts.TransformationContext, ...args) {
 					? ts.getDecorators(node)
 					: (node as any).decorators
 			) as ts.NodeArray<ts.Decorator> | undefined;
-			if (decorators?.some((d) => getIdentifierText(d) === 'NativeClass'))
+			if (decorators?.some((d) => isGlobalNativeClass(d.expression)))
 				return true;
 			// Fallback: text-level check in leading trivia (handles parser quirks / differing TS versions)
 			const sf = node.getSourceFile?.() ?? sourceFile;
@@ -71,6 +72,7 @@ export default function (context: ts.TransformationContext, ...args) {
 				.replace(/^\s*\/\*__NativeClass__\*\/\s*/m, '');
 
 			// Perform localized ES5 transpile ONLY for this class block.
+			// TS 6+ emits a "use strict" prologue for snippets without imports/exports; it must not be spliced into the host file.
 			const downleveled = ts
 				.transpileModule(stripped, {
 					compilerOptions: {
@@ -82,7 +84,8 @@ export default function (context: ts.TransformationContext, ...args) {
 						useDefineForClassFields: false,
 					},
 				})
-				.outputText.replace(
+				.outputText.replace(/^\s*(['"])use strict\1;?\s*/, '')
+				.replace(
 					/(Object\.defineProperty\(.*?{.*?)(enumerable:\s*false)(.*?}\))/gs,
 					'$1enumerable: true$3',
 				);
@@ -160,9 +163,7 @@ export default function (context: ts.TransformationContext, ...args) {
 				return statement;
 			const arr = right.arguments[0];
 			if (!ts.isArrayLiteralExpression(arr)) return statement;
-			const retained = arr.elements.filter(
-				(el) => getIdentifierText(el) !== 'NativeClass',
-			);
+			const retained = arr.elements.filter((el) => !isGlobalNativeClass(el));
 			if (retained.length === arr.elements.length) return statement;
 			if (retained.length === 0) return undefined; // remove whole statement
 			const newArr = factory.updateArrayLiteralExpression(arr, retained);
@@ -301,6 +302,26 @@ export default function (context: ts.TransformationContext, ...args) {
 		if (!mutated) return sourceFile;
 		return updated;
 	};
+}
+
+// The runtime implements ns:interop's NativeClass itself.
+function importsInteropNativeClass(sourceFile: ts.SourceFile): boolean {
+	return sourceFile.statements.some(
+		(statement) =>
+			ts.isImportDeclaration(statement) &&
+			ts.isStringLiteral(statement.moduleSpecifier) &&
+			statement.moduleSpecifier.text === 'ns:interop' &&
+			!!statement.importClause?.namedBindings &&
+			ts.isNamedImports(statement.importClause.namedBindings) &&
+			statement.importClause.namedBindings.elements.some(
+				(element) => element.name.text === 'NativeClass',
+			),
+	);
+}
+
+function isGlobalNativeClass(node: ts.Expression): boolean {
+	const callee = ts.isCallExpression(node) ? node.expression : node;
+	return ts.isIdentifier(callee) && callee.text === 'NativeClass';
 }
 
 // Clone and mark helper nodes as synthesized; attach original for diagnostics

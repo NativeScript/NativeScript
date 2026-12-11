@@ -18,6 +18,144 @@ global.__COMMONJS__ = false;
 global.__CSS_PARSER__ = 'css-tree';
 global.WeakRef.prototype.get = global.WeakRef.prototype.deref;
 global.NativeClass = function () {};
+global.android = {
+	content: {
+		Context: {
+			ACCESSIBILITY_SERVICE: 'accessibility',
+		},
+		Intent: class {
+			static FLAG_ACTIVITY_NEW_TASK = 0x10000000;
+			static FLAG_ACTIVITY_MULTIPLE_TASK = 0x08000000;
+			static FLAG_ACTIVITY_NEW_DOCUMENT = 0x00080000;
+			static FLAG_ACTIVITY_LAUNCH_ADJACENT = 0x00001000;
+			component: any;
+			flags = 0;
+			extras = new Map<string, any>();
+			setClass(context: any, activityClass: any) {
+				this.component = activityClass;
+			}
+			setClassName(context: any, name: string) {
+				this.component = name;
+			}
+			setComponent(component: any) {
+				this.component = component;
+			}
+			setFlags(flags: number) {
+				this.flags = flags;
+			}
+			putExtra(key: string, value: any) {
+				this.extras.set(key, value);
+			}
+		},
+	},
+	view: {
+		View: {
+			AccessibilityDelegate: class {
+				onInitializeAccessibilityNodeInfo(_host: any, _info: any) {}
+				sendAccessibilityEvent(_host: any, _eventType: number) {}
+			},
+		},
+		accessibility: {
+			AccessibilityManager: {
+				AccessibilityStateChangeListener: class {
+					onAccessibilityStateChanged: (enabled: boolean) => void;
+					constructor(impl: { onAccessibilityStateChanged: (enabled: boolean) => void }) {
+						this.onAccessibilityStateChanged = impl.onAccessibilityStateChanged;
+					}
+				},
+				TouchExplorationStateChangeListener: class {
+					onTouchExplorationStateChanged: (enabled: boolean) => void;
+					constructor(impl: { onTouchExplorationStateChanged: (enabled: boolean) => void }) {
+						this.onTouchExplorationStateChanged = impl.onTouchExplorationStateChanged;
+					}
+				},
+			},
+			AccessibilityEvent: {
+				INVALID_POSITION: -1,
+				MAX_TEXT_LENGTH: 500,
+				TYPE_VIEW_CLICKED: 1,
+				TYPE_VIEW_LONG_CLICKED: 2,
+				TYPE_VIEW_SELECTED: 4,
+				TYPE_VIEW_FOCUSED: 8,
+				TYPE_VIEW_TEXT_CHANGED: 16,
+				TYPE_WINDOW_STATE_CHANGED: 32,
+				TYPE_NOTIFICATION_STATE_CHANGED: 64,
+				TYPE_VIEW_HOVER_ENTER: 128,
+				TYPE_VIEW_HOVER_EXIT: 256,
+				TYPE_TOUCH_EXPLORATION_GESTURE_START: 512,
+				TYPE_TOUCH_EXPLORATION_GESTURE_END: 1024,
+				TYPE_WINDOW_CONTENT_CHANGED: 2048,
+				TYPE_VIEW_SCROLLED: 4096,
+				TYPE_VIEW_TEXT_SELECTION_CHANGED: 8192,
+				TYPE_ANNOUNCEMENT: 16384,
+				TYPE_VIEW_ACCESSIBILITY_FOCUSED: 32768,
+				TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED: 65536,
+				TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY: 131072,
+				TYPE_GESTURE_DETECTION_START: 262144,
+				TYPE_GESTURE_DETECTION_END: 524288,
+				TYPE_TOUCH_INTERACTION_START: 1048576,
+				TYPE_TOUCH_INTERACTION_END: 2097152,
+				TYPES_ALL_MASK: -1,
+			},
+		},
+	},
+	widget: {
+		TextView: class TextView {
+			static class = { getName: () => 'android.widget.TextView' };
+		},
+		Button: class Button {
+			static class = { getName: () => 'android.widget.Button' };
+		},
+		EditText: class EditText {
+			static class = { getName: () => 'android.widget.EditText' };
+		},
+		ImageView: class ImageView {
+			static class = { getName: () => 'android.widget.ImageView' };
+		},
+		ImageButton: class ImageButton {
+			static class = { getName: () => 'android.widget.ImageButton' };
+		},
+		SeekBar: class SeekBar {
+			static class = { getName: () => 'android.widget.SeekBar' };
+		},
+		CheckBox: class CheckBox {
+			static class = { getName: () => 'android.widget.CheckBox' };
+		},
+		RadioButton: class RadioButton {
+			static class = { getName: () => 'android.widget.RadioButton' };
+		},
+		Spinner: class Spinner {
+			static class = { getName: () => 'android.widget.Spinner' };
+		},
+		Switch: class Switch {
+			static class = { getName: () => 'android.widget.Switch' };
+			getTextOn() {
+				return 'ON';
+			}
+			getTextOff() {
+				return 'OFF';
+			}
+		},
+		ProgressBar: class ProgressBar {
+			static class = { getName: () => 'android.widget.ProgressBar' };
+		},
+	},
+	inputmethodservice: {
+		Keyboard: {
+			Key: class Key {
+				static class = { getName: () => 'android.inputmethodservice.Keyboard$Key' };
+			},
+		},
+	},
+};
+global.androidx = {
+	appcompat: {
+		widget: {
+			Toolbar: class Toolbar {},
+			AppCompatTextView: class AppCompatTextView {},
+		},
+	},
+};
 global.NSBundle = {
 	mainBundle: {
 		bundleIdentifier: 'test',
@@ -29,7 +167,7 @@ global.NSBundle = {
 global.NSTimer = class NSTimer {};
 global.NSObject = class NSObject {
 	static new() {
-		return new NSObject();
+		return new this();
 	}
 };
 global.NSNumber = {};
@@ -221,10 +359,21 @@ global.UIApplicationDidReceiveMemoryWarningNotification = 'UIApplicationDidRecei
 global.UIApplicationDidChangeStatusBarOrientationNotification = 'UIApplicationDidChangeStatusBarOrientationNotification';
 global.UIResponder = function () {};
 global.UIResponder.extend = function () {};
-global.UIViewController = function () {};
+global.UIViewController = class UIViewController {
+	_view = null;
+	get view() {
+		return (this._view ??= { setNeedsLayout() {} });
+	}
+	get viewIfLoaded() {
+		return this._view;
+	}
+};
 global.UIViewControllerTransitioningDelegate = function () {};
 global.UINavigationControllerDelegate = function () {};
 global.UINavigationController = function () {};
+global.UINavigationControllerOperation = { Push: 1, Pop: 2 };
+global.UIBarButtonItemStyle = { Plain: 0 };
+global.UIBarButtonItem = { alloc: () => ({ initWithTitleStyleTargetAction: () => ({}) }) };
 global.UIUserInterfaceIdiom = {
 	Phone: 0,
 	Pad: 1,
@@ -233,10 +382,30 @@ global.UIUserInterfaceIdiom = {
 	Mac: 4,
 };
 global.UIGestureRecognizer = function () {};
+global.UIPanGestureRecognizer = function () {};
 global.UIGestureRecognizerDelegate = function () {};
 global.UIAdaptivePresentationControllerDelegate = function () {};
 global.UIPopoverPresentationControllerDelegate = function () {};
 global.UIAccessibilityIsVoiceOverRunning = () => false;
+global.UIAccessibilityElementFocusedNotification = 'UIAccessibilityElementFocusedNotification';
+global.UIAccessibilityFocusedElementKey = 'UIAccessibilityFocusedElementKey';
+global.UIAccessibilityTraitNone = 0;
+global.UIAccessibilityTraitButton = 1 << 0;
+global.UIAccessibilityTraitLink = 1 << 1;
+global.UIAccessibilityTraitImage = 1 << 2;
+global.UIAccessibilityTraitSelected = 1 << 3;
+global.UIAccessibilityTraitPlaysSound = 1 << 4;
+global.UIAccessibilityTraitKeyboardKey = 1 << 5;
+global.UIAccessibilityTraitStaticText = 1 << 6;
+global.UIAccessibilityTraitSummaryElement = 1 << 7;
+global.UIAccessibilityTraitNotEnabled = 1 << 8;
+global.UIAccessibilityTraitUpdatesFrequently = 1 << 9;
+global.UIAccessibilityTraitSearchField = 1 << 10;
+global.UIAccessibilityTraitStartsMediaSession = 1 << 11;
+global.UIAccessibilityTraitAdjustable = 1 << 12;
+global.UIAccessibilityTraitAllowsDirectInteraction = 1 << 13;
+global.UIAccessibilityTraitCausesPageTurn = 1 << 14;
+global.UIAccessibilityTraitHeader = 1 << 15;
 global.UIContentSizeCategoryDidChangeNotification = 'UIContentSizeCategoryDidChangeNotification';
 global.UIContentSizeCategoryNewValueKey = 'UIContentSizeCategoryNewValueKey';
 global.UIContentSizeCategoryExtraSmall = 0.5;

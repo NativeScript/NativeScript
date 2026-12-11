@@ -194,7 +194,9 @@ export function dismissSoftInput(nativeView?: android.view.View): void {
 		}
 		windowToken = nativeView.getWindowToken();
 	} else if (getCurrentActivity() instanceof androidx.appcompat.app.AppCompatActivity) {
-		const modalDialog = (topmost()?._modalParent ?? (topmost()?.modal as any))?._dialogFragment?.getDialog();
+		const frame = topmost();
+		const modalOwner: any = frame?._modalParent ?? frame?.modal;
+		const modalDialog = modalOwner?._dialogFragment?.getDialog();
 		const window = (modalDialog ?? getCurrentActivity()).getWindow();
 		const decorView = window.getDecorView();
 		if (decorView) {
@@ -291,9 +293,14 @@ export namespace resources {
 }
 
 export function isRealDevice(): boolean {
-	const fingerprint = android.os.Build.FINGERPRINT;
+	const { FINGERPRINT, HARDWARE } = android.os.Build;
+	const fingerprint = FINGERPRINT || '';
+	const hardware = HARDWARE || '';
 
-	return fingerprint != null && (fingerprint.indexOf('vbox') > -1 || fingerprint.indexOf('generic') > -1);
+	// goldfish/ranchu are the Android Emulator's virtual boards; vbox is Genymotion.
+	const isEmulator = hardware === 'goldfish' || hardware === 'ranchu' || fingerprint.startsWith('generic') || fingerprint.includes('vbox');
+
+	return !isEmulator;
 }
 
 const DefaultLightScrim = new Color(0xe6, 0xff, 0xff, 0xff);
@@ -309,6 +316,18 @@ interface ISystemColor {
 	handler?: (bar: 'status' | 'navigation', resources: android.content.res.Resources) => boolean;
 }
 const systemColors = new WeakMap<androidx.appcompat.app.AppCompatActivity, ISystemColor>();
+
+export function refreshEdgeToEdge(activity: androidx.appcompat.app.AppCompatActivity): void {
+	if (!activity) {
+		return;
+	}
+	const existingColors = systemColors.get(activity);
+	if (existingColors) {
+		setEnableEdgeToEdge(activity, existingColors);
+	} else {
+		enableEdgeToEdge(activity);
+	}
+}
 
 function setEnableEdgeToEdge(activity: androidx.appcompat.app.AppCompatActivity, existingColors: ISystemColor) {
 	enableEdgeToEdge(activity, {
@@ -332,9 +351,9 @@ export function setStatusBarColor(options?: { activity?: androidx.appcompat.app.
 			statusBarLight: DefaultStatusBarLight,
 			statusBarDark: DefaultStatusBarDark,
 		};
-		existingColors.statusBarLight ??= statusBarLightColor;
-		existingColors.statusBarDark ??= statusBarDarkColor;
-		systemColors.set(getCurrentActivity(), existingColors);
+		existingColors.statusBarLight = statusBarLightColor ?? existingColors.statusBarLight;
+		existingColors.statusBarDark = statusBarDarkColor ?? existingColors.statusBarDark;
+		systemColors.set(activity, existingColors);
 
 		setEnableEdgeToEdge(activity, existingColors);
 	}
@@ -351,9 +370,9 @@ export function setNavigationBarColor(options?: { activity?: androidx.appcompat.
 			statusBarLight: DefaultStatusBarLight,
 			statusBarDark: DefaultStatusBarDark,
 		};
-		existingColors.navigationBarLight ??= navigationBarLightColor;
-		existingColors.navigationBarDark ??= navigationBarDarkColor;
-		systemColors.set(getCurrentActivity(), existingColors);
+		existingColors.navigationBarLight = navigationBarLightColor ?? existingColors.navigationBarLight;
+		existingColors.navigationBarDark = navigationBarDarkColor ?? existingColors.navigationBarDark;
+		systemColors.set(activity, existingColors);
 
 		setEnableEdgeToEdge(activity, existingColors);
 	}
@@ -370,9 +389,9 @@ export function setDarkModeHandler(options?: { activity?: androidx.appcompat.app
 			statusBarDark: DefaultStatusBarDark,
 		};
 
-		existingColors.handler ??= darkModeHandler;
+		existingColors.handler = darkModeHandler;
 
-		systemColors.set(getCurrentActivity(), existingColors);
+		systemColors.set(activity, existingColors);
 
 		setEnableEdgeToEdge(activity, existingColors);
 	}

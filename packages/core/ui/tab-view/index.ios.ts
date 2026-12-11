@@ -115,17 +115,7 @@ class UITabBarControllerDelegateImpl extends NSObject implements UITabBarControl
 			Trace.write('TabView.delegate.SHOULD_select(' + tabBarController + ', ' + viewController + ');', Trace.categories.Debug);
 		}
 
-		const owner = this._owner?.deref();
-		if (owner) {
-			// "< More" cannot be visible after clicking on the main tab bar buttons.
-			owner._handleTwoNavigationBars(false);
-		}
-
-		if (tabBarController.selectedViewController === viewController) {
-			return false;
-		}
-
-		return true;
+		return this._shouldSelect(tabBarController, tabBarController.selectedViewController === viewController);
 	}
 
 	public tabBarControllerDidSelectViewController(tabBarController: UITabBarController, viewController: UIViewController): void {
@@ -133,6 +123,37 @@ class UITabBarControllerDelegateImpl extends NSObject implements UITabBarControl
 			Trace.write('TabView.delegate.DID_select(' + tabBarController + ', ' + viewController + ');', Trace.categories.Debug);
 		}
 
+		this._didSelect(tabBarController, viewController);
+	}
+
+	// Tabs-configured controllers (iOS 27+) report selection only through the UITab callbacks.
+	public tabBarControllerShouldSelectTab(tabBarController: UITabBarController, tab: UITab): boolean {
+		if (tabBarController.viewControllers) {
+			return true;
+		}
+
+		return this._shouldSelect(tabBarController, tabBarController.selectedTab === tab);
+	}
+
+	public tabBarControllerDidSelectTabPreviousTab(tabBarController: UITabBarController, selectedTab: UITab, previousTab: UITab): void {
+		if (tabBarController.viewControllers) {
+			return;
+		}
+
+		this._didSelect(tabBarController, selectedTab.viewController);
+	}
+
+	private _shouldSelect(tabBarController: UITabBarController, isAlreadySelected: boolean): boolean {
+		const owner = this._owner?.deref();
+		if (owner) {
+			// "< More" cannot be visible after clicking on the main tab bar buttons.
+			owner._handleTwoNavigationBars(false);
+		}
+
+		return !isAlreadySelected;
+	}
+
+	private _didSelect(tabBarController: UITabBarController, viewController: UIViewController): void {
 		const owner = this._owner?.deref();
 		if (owner) {
 			// iOS lazily initializes moreNavigationController (e.g. on first access of
@@ -170,7 +191,7 @@ class UINavigationControllerDelegateImpl extends NSObject implements UINavigatio
 		if (owner) {
 			// If viewController is one of our tab item controllers, then "< More" will be visible shortly.
 			// Otherwise viewController is the UIMoreListController which shows the list of all tabs beyond the 4th tab.
-			const backToMoreWillBeVisible = navigationController.tabBarController?.viewControllers?.containsObject(viewController);
+			const backToMoreWillBeVisible = owner._indexOfViewController(navigationController.tabBarController, viewController) > -1;
 			owner._handleTwoNavigationBars(backToMoreWillBeVisible);
 		}
 	}
@@ -234,8 +255,34 @@ function updateTitleAndIconPositions(tabItem: TabViewItem, tabBarItem: UITabBarI
 	}
 }
 
+let nextTabIdentifier = 0;
+
 export class TabViewItem extends TabViewItemBase {
 	private __controller: UIViewController;
+	private __tab: UITab;
+	private __tabController: UIViewController;
+	private __tabIsSearch: boolean;
+
+	/**
+	 * The item's UITab (iOS 18+). UIKit throws when a view controller that another UITab provides is
+	 * given to a new one, so the item keeps its UITab for as long as its view controller is the same:
+	 * across `tabs` assignments, and when it moves to another TabView.
+	 */
+	public _getTab(controller: UIViewController, title: string, icon: UIImage): UITab {
+		const isSearch = this.role === 'search';
+		if (this.__tab && this.__tabController === controller && this.__tabIsSearch === isSearch) {
+			this.__tab.title = title;
+			this.__tab.image = icon;
+			return this.__tab;
+		}
+		// Identifiers stay with the item, not its index, so a reused UITab is still found after items move.
+		const identifier = `${nextTabIdentifier++}`;
+		const provider = () => controller;
+		this.__tab = isSearch ? UISearchTab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, provider) : UITab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, provider);
+		this.__tabController = controller;
+		this.__tabIsSearch = isSearch;
+		return this.__tab;
+	}
 
 	public setViewController(controller: UIViewController, nativeView: UIView) {
 		this.__controller = controller;
@@ -268,20 +315,10 @@ export class TabViewItem extends TabViewItemBase {
 			const title = getTransformedText(this.title, this.style.textTransform);
 
 			if (SDK_VERSION >= 18) {
-				// iOS 18+: use UITab instead of UITabBarItem.
-				// The UITab instances are created and managed at the TabView level,
-				// so here we just update the corresponding tab for this controller.
-				const identifier = `${index}`;
-				const tabController = parent.viewController as UITabBarController;
-				try {
-					const tab = tabController.tabForIdentifier(identifier);
-					if (tab) {
-						tab.title = title;
-						tab.image = icon;
-					}
-				} catch (e) {
-					// Fallback: if tabForIdentifier is not available for some reason,
-					// do not crash – rely on existing tab configuration.
+				// iOS 18+: the item's UITab is created by the TabView in setViewControllers.
+				if (this.__tab) {
+					this.__tab.title = title;
+					this.__tab.image = icon;
 				}
 			} else {
 				// iOS < 18: keep using UITabBarItem-based configuration.
@@ -345,6 +382,10 @@ export class TabView extends TabViewBase {
 	}
 
 	disposeNativeView() {
+		if (SDK_VERSION >= 18 && this._ios) {
+			// Releases the items' UITabs, which they keep when they move to another TabView.
+			this._ios.tabs = NSArray.arrayWithArray([]);
+		}
 		this._delegate = null;
 		this.moreNavigationControllerDelegate = null;
 		this.viewController = null;
@@ -390,12 +431,15 @@ export class TabView extends TabViewBase {
 		return this._ios;
 	}
 
-	public layoutNativeView(left: number, top: number, right: number, bottom: number): void {
-		//
+	public _setNativeViewFrame(nativeView: UIView, frame: CGRect) {
+		// UIKit lays out the controller's view inside a container controller, but not inside a NativeScript view.
+		if (IOSHelper.isHostedInView(this)) {
+			super._setNativeViewFrame(nativeView, frame);
+		}
 	}
 
-	public _setNativeViewFrame(nativeView: UIView, frame: CGRect) {
-		//
+	protected applySafeAreaInsets(frame: CGRect): CGRect {
+		return IOSHelper.extendUnderContainerSafeArea(this.nativeViewProtected, frame);
 	}
 
 	public onSelectedIndexChanged(oldIndex: number, newIndex: number): void {
@@ -440,13 +484,35 @@ export class TabView extends TabViewBase {
 		if (Trace.isEnabled()) {
 			Trace.write('TabView._onViewControllerShown(' + viewController + ');', Trace.categories.Debug);
 		}
-		if (tabBarController?.viewControllers && tabBarController.viewControllers.containsObject(viewController)) {
-			this.selectedIndex = tabBarController.viewControllers.indexOfObject(viewController);
+		const index = this._indexOfViewController(tabBarController, viewController);
+		if (index > -1) {
+			this.selectedIndex = index;
 		} else {
 			if (Trace.isEnabled()) {
 				Trace.write('TabView._onViewControllerShown: viewController is not one of our viewControllers', Trace.categories.Debug);
 			}
 		}
+	}
+
+	public _indexOfViewController(tabBarController: UITabBarController, viewController: UIViewController): number {
+		if (!tabBarController || !viewController) {
+			return -1;
+		}
+
+		if (tabBarController.viewControllers) {
+			return tabBarController.viewControllers.containsObject(viewController) ? tabBarController.viewControllers.indexOfObject(viewController) : -1;
+		}
+
+		// Controllers configured through tabs are not reported by viewControllers.
+		const tabs = SDK_VERSION >= 18 ? tabBarController.tabs : null;
+		for (let i = 0; i < (tabs?.count ?? 0); i++) {
+			const tab = tabs.objectAtIndex(i);
+			if (tab.viewController === viewController) {
+				return i;
+			}
+		}
+
+		return -1;
 	}
 
 	public _handleTwoNavigationBars(backToMoreWillBeVisible: boolean) {
@@ -548,21 +614,17 @@ export class TabView extends TabViewBase {
 			// iOS 18+: build UITab instances and assign them to the controller.
 			const tabs = [];
 			const controllers = [];
-			items.forEach((item, i) => {
+			let prominentIdentifier: string = null;
+			let searchIdentifier: string = null;
+			items.forEach((item) => {
 				const controller = this.getViewController(item);
 				controllers.push(controller);
-				const icon = this._getIcon(item);
-				const title = item.title || '';
-				const identifier = `${i}`;
-				let tab: UITab;
+				const tab = item._getTab(controller, item.title || '', this._getIcon(item));
+				if (item.role === 'prominent') {
+					prominentIdentifier ??= tab.identifier;
+				}
 				if (item.role === 'search') {
-					tab = UISearchTab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, (t) => {
-						return controller;
-					});
-				} else {
-					tab = UITab.alloc().initWithTitleImageIdentifierViewControllerProvider(title, icon, identifier, (t) => {
-						return controller;
-					});
+					searchIdentifier ??= tab.identifier;
 				}
 
 				tabs.push(tab);
@@ -570,10 +632,17 @@ export class TabView extends TabViewBase {
 			});
 
 			try {
-				// Prefer animated setter when available.
 				this._ios.tabs = NSArray.arrayWithArray(tabs);
-			} catch (e) {}
-			this._ios.viewControllers = NSArray.arrayWithArray(controllers);
+			} catch (e) {
+				Trace.write(`TabView could not set its tabs: ${e}`, Trace.categories.Error, Trace.messageType.error);
+			}
+			if (SDK_VERSION >= 27) {
+				// Assigning viewControllers replaces the tabs configuration on iOS 27+, dropping UISearchTab placement.
+				// Search tabs are only separated by default when they automatically activate search.
+				this._ios.prominentTabIdentifier = prominentIdentifier ?? searchIdentifier;
+			} else {
+				this._ios.viewControllers = NSArray.arrayWithArray(controllers);
+			}
 			this._ios.customizableViewControllers = null;
 		} else {
 			// iOS < 18: keep using UITabBarItem-based configuration.
@@ -715,6 +784,12 @@ export class TabView extends TabViewBase {
 	[itemsProperty.setNative](value: TabViewItem[]) {
 		this.setViewControllers(value);
 		selectedIndexProperty.coerce(this);
+
+		// Items added to a loaded TabView were loaded before their controllers existed.
+		const selectedItem = value?.[this.selectedIndex];
+		if (selectedItem) {
+			selectedItem.loadView(selectedItem.view);
+		}
 	}
 
 	[tabTextFontSizeProperty.getDefault](): number {
@@ -986,11 +1061,11 @@ function getTitleAttributesForStates(tabView: TabView): TabStates {
 
 	const titleColor = tabView.style.tabTextColor;
 	if (titleColor instanceof Color) {
-		result.normalState.setValueForKey(titleColor.ios, UITextAttributeTextColor);
+		result.normalState.setValueForKey(titleColor.ios, NSForegroundColorAttributeName);
 	}
 	const selectedTitleColor = tabView.style.selectedTabTextColor;
 	if (selectedTitleColor instanceof Color) {
-		result.selectedState.setValueForKey(selectedTitleColor.ios, UITextAttributeTextColor);
+		result.selectedState.setValueForKey(selectedTitleColor.ios, NSForegroundColorAttributeName);
 	}
 
 	return result;
