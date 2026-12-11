@@ -18,6 +18,7 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 	const isAndroid = opts.platform === 'android';
 	const isApple = opts.platform === 'ios' || opts.platform === 'visionos';
 	const isWindows = opts.platform === 'windows';
+	const isLinux = opts.platform === 'linux';
 	return {
 		// Define platform flags for runtime checks
 		__ANDROID__: JSON.stringify(isAndroid),
@@ -25,9 +26,11 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__VISIONOS__: JSON.stringify(opts.platform === 'visionos'),
 		__APPLE__: JSON.stringify(isApple),
 		__WINDOWS__: JSON.stringify(isWindows),
+		__LINUX__: JSON.stringify(isLinux),
 		'global.isAndroid': JSON.stringify(isAndroid),
 		'global.isIOS': JSON.stringify(isApple),
 		'global.isWindows': JSON.stringify(isWindows),
+		'global.isLinux': JSON.stringify(isLinux),
 		__DEV__: JSON.stringify(opts.targetMode === 'development'),
 		__COMMONJS__: false,
 		__NS_WEBPACK__: false,

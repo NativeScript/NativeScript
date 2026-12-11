@@ -63,7 +63,9 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		hasDependency('@nativescript/ios') ||
 		hasDependency('@nativescript/visionos') ||
 		hasDependency('@nativescript/android') ||
-		hasDependency('@nativescript/windows')
+		hasDependency('@nativescript/windows') ||
+		hasDependency('@nativescript/linux') ||
+		hasDependency('@nativescript/linux-quickjs')
 	) {
 		const iosVersion = getDependencyVersion('@nativescript/ios');
 		const visionosVersion = getDependencyVersion('@nativescript/visionos');
@@ -106,6 +108,9 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 			} else {
 				env.commonjs = true;
 			}
+		} else if (platform === 'linux') {
+			// both Linux engines load CommonJS bundles
+			env.commonjs = true;
 		} else if (platform === 'windows') {
 			const windowsResolved =
 				getResolvedDependencyVersionForCheck(
@@ -678,11 +683,13 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				__VISIONOS__: platform === 'visionos',
 				__APPLE__: platform === 'ios' || platform === 'visionos',
 				__WINDOWS__: platform === 'windows',
+				__LINUX__: platform === 'linux',
 				/* for compat only */ 'global.isAndroid': platform === 'android',
 				/* for compat only */ 'global.isIOS':
 					platform === 'ios' || platform === 'visionos',
 				/* for compat only */ 'global.isVisionOS': platform === 'visionos',
 				/* for compat only */ 'global.isWindows': platform === 'windows',
+				/* for compat only */ 'global.isLinux': platform === 'linux',
 				process: 'global.process',
 			},
 		] as any,
@@ -728,7 +735,10 @@ function shouldIncludeInspectorModules(): boolean {
 
 	if (coreVersion && satisfies(coreVersion, '>=8.7.0')) {
 		return (
-			platform === 'ios' || platform === 'android' || platform === 'windows'
+			platform === 'ios' ||
+			platform === 'android' ||
+			platform === 'windows' ||
+			platform === 'linux'
 		);
 	}
 

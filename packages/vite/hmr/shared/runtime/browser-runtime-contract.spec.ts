@@ -21,8 +21,8 @@ describe('browser runtime contract', () => {
 		expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, wsPort: '24678' })).toThrow('Invalid dev session wsPort');
 	});
 
-	it('accepts every NativeScript dev platform, including windows', () => {
-		for (const platform of ['ios', 'android', 'visionos', 'windows']) {
+	it('accepts every NativeScript dev platform, including windows and linux', () => {
+		for (const platform of ['ios', 'android', 'visionos', 'windows', 'linux']) {
 			expect(isNsDevPlatform(platform)).toBe(true);
 		}
 		expect(isNsDevPlatform('web')).toBe(false);

@@ -5,7 +5,7 @@
  */
 export function getPlatformExtensions(platform: string): string[] {
 	const base = ['.tsx', '.jsx', '.ts', '.js'];
-	const suffix = platform === 'android' || platform === 'windows' ? platform : platform === 'ios' || platform === 'visionos' ? 'ios' : undefined;
+	const suffix = platform === 'android' || platform === 'windows' || platform === 'linux' ? platform : platform === 'ios' || platform === 'visionos' ? 'ios' : undefined;
 	const platformExts = suffix ? base.map((ext) => `.${suffix}${ext}`) : [];
 	return [...platformExts, ...base, '.mjs', '.json'];
 }

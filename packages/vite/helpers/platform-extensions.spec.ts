@@ -6,6 +6,7 @@ describe('getPlatformExtensions', () => {
 		expect(getPlatformExtensions('ios')).toEqual(['.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 		expect(getPlatformExtensions('android')).toEqual(['.android.tsx', '.android.jsx', '.android.ts', '.android.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 		expect(getPlatformExtensions('windows')).toEqual(['.windows.tsx', '.windows.jsx', '.windows.ts', '.windows.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+		expect(getPlatformExtensions('linux')).toEqual(['.linux.tsx', '.linux.jsx', '.linux.ts', '.linux.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 	});
 
 	it('resolves .ios files on visionOS', () => {

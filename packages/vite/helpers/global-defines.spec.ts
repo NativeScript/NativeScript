@@ -67,3 +67,22 @@ describe('windows platform defines', () => {
 		}
 	});
 });
+
+describe('linux platform defines', () => {
+	it('sets __LINUX__ and global.isLinux, and no other platform', () => {
+		const defines = getGlobalDefines({ platform: 'linux', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+		expect(defines.__LINUX__).toBe('true');
+		expect(defines['global.isLinux']).toBe('true');
+		expect(defines.__WINDOWS__).toBe('false');
+		expect(defines.__ANDROID__).toBe('false');
+		expect(defines.__APPLE__).toBe('false');
+	});
+
+	it('keeps __LINUX__ false on the other platforms', () => {
+		for (const platform of ['android', 'ios', 'visionos', 'windows']) {
+			const defines = getGlobalDefines({ platform, targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+			expect(defines.__LINUX__).toBe('false');
+			expect(defines['global.isLinux']).toBe('false');
+		}
+	});
+});
