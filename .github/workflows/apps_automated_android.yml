@@ -19,7 +19,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect affected tests
+    runs-on: ubuntu-latest
+    outputs:
+      unit: ${{ steps.affected.outputs.unit }}
+      e2e: ${{ steps.affected.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/scripts
+
+      - name: Classify changed files
+        id: affected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            printf 'unit=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
+          # The pull request files API stops listing at 3000 files.
+          if [ "$(wc -l < changed-files.txt)" -ge 3000 ]; then
+            printf 'unit=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node tools/scripts/ci-affected-tests.js android < changed-files.txt | tee -a "$GITHUB_OUTPUT"
+
   test-android:
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -36,16 +70,19 @@ jobs:
           main-branch-name: 'main'
           
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        if: needs.changes.outputs.e2e == 'true'
         with:
           distribution: 'temurin'
           java-version: '21'
 
       - name: Install Python
+        if: needs.changes.outputs.e2e == 'true'
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3'
 
       - name: Install NativeScript
+        if: needs.changes.outputs.e2e == 'true'
         run: |
           python3 -m pip install --upgrade pip six
           npm i -g nativescript --ignore-scripts
@@ -59,12 +96,14 @@ jobs:
         run: npx nx run-many --target=test --configuration=ci --projects=core
 
       - name: Enable KVM group perms
+        if: needs.changes.outputs.e2e == 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Run tests on Android Emulator
+        if: needs.changes.outputs.e2e == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
