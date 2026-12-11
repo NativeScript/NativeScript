@@ -1,6 +1,6 @@
 /**
- * File-variant suffixes for `platform`, most specific first: visionOS tries
- * `.visionos` files, then `.ios` files.
+ * File-variant suffixes for `platform`, most specific first: visionOS and tvOS
+ * try their own files (`.visionos` / `.tvos`), then `.ios` files.
  */
 export function getPlatformSuffixes(platform: string | undefined): string[] {
 	switch (platform) {
@@ -10,6 +10,8 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 			return ['ios'];
 		case 'visionos':
 			return ['visionos', 'ios'];
+		case 'tvos':
+			return ['tvos', 'ios'];
 		default:
 			return [];
 	}
@@ -18,7 +20,7 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 /**
  * `resolve.extensions` for `platform`: every platform variant ahead of every
  * generic file, so `index.ios.js` wins over a sibling `index.ts`. On visionOS
- * every `.visionos` variant precedes every `.ios` one.
+ * and tvOS every `.visionos` / `.tvos` variant precedes every `.ios` one.
  */
 export function getPlatformExtensions(platform: string): string[] {
 	const base = ['.tsx', '.jsx', '.ts', '.js'];

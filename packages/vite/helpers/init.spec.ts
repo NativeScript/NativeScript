@@ -79,6 +79,38 @@ describe('init helper', () => {
 		}
 	});
 
+	describe('platform runtimes', () => {
+		async function initWithRuntimes(runtimes: string[]) {
+			const root = createTempProject();
+			tempRoot = root;
+			const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+			pkg.devDependencies = Object.fromEntries(runtimes.map((name) => [name, '~9.1.0']));
+			fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2));
+			process.chdir(root);
+			const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+			try {
+				await runInitHelper();
+				return { dependencies: JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).dependencies, log: log.mock.calls.map((call) => String(call[0])) };
+			} finally {
+				log.mockRestore();
+				process.chdir(cwd);
+				fs.rmSync(root, { recursive: true, force: true });
+			}
+		}
+
+		it('leaves @valor/nativescript-websockets out of a tvOS-only app, and says so', async () => {
+			const { dependencies, log } = await initWithRuntimes(['@nativescript/tvos']);
+			expect(dependencies).not.toHaveProperty('@valor/nativescript-websockets');
+			expect(log).toContainEqual(expect.stringContaining('tvOS-only app: @valor/nativescript-websockets not added'));
+		});
+
+		it.each([[['@nativescript/ios', '@nativescript/tvos']], [['@nativescript/visionos', '@nativescript/tvos']], [['@nativescript/android', '@nativescript/tvos']], [['@nativescript/ios']]])('adds it when the app declares %j', async (runtimes) => {
+			const { dependencies, log } = await initWithRuntimes(runtimes);
+			expect(dependencies).toHaveProperty('@valor/nativescript-websockets');
+			expect(log.some((line) => line.includes('tvOS-only'))).toBe(false);
+		});
+	});
+
 	describe('angular apps', () => {
 		function angularProject(withFlavorPackage: boolean) {
 			const root = createTempProject();

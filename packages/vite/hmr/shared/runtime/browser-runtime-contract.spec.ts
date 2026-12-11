@@ -16,6 +16,11 @@ describe('browser runtime contract', () => {
 		expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, wsPort: 24678 })).not.toThrow();
 	});
 
+	it('accepts every NativeScript platform and rejects others', () => {
+		for (const platform of ['ios', 'android', 'visionos', 'tvos']) expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, platform })).not.toThrow();
+		expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, platform: 'web' })).toThrow();
+	});
+
 	it('rejects a descriptor without a WebSocket path or with an invalid port', () => {
 		expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, wsPath: '' })).toThrow('Missing dev session field: wsPath');
 		expect(() => assertNsDevSessionDescriptor({ ...DESCRIPTOR, wsPort: '24678' })).toThrow('Invalid dev session wsPort');

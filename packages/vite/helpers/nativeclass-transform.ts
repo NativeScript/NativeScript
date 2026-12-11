@@ -46,7 +46,7 @@ export function transformNativeClassSource(code: string, fileName: string) {
 		const flags = getCliFlags();
 		platform = flags.android ? 'android' : 'ios';
 		if (fileName.includes('.android.') && platform !== 'android') return null;
-		if ((fileName.includes('.ios.') || fileName.includes('.visionos.')) && platform === 'android') return null;
+		if ((fileName.includes('.ios.') || fileName.includes('.visionos.') || fileName.includes('.tvos.')) && platform === 'android') return null;
 	} catch (e) {
 		// If cli flags cannot be read for any reason, fall back to original behavior.
 	}

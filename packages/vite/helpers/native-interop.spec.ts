@@ -59,7 +59,7 @@ export const created = new Listener({ [initializer.args]: [] });
 			expect(output).toContain('(java.lang.Object)');
 		});
 
-		it('compiles an Apple NativeClass with its ObjC statics', async () => {
+		it.each(['ios', 'visionos', 'tvos'] as const)('compiles an Apple NativeClass with its ObjC statics on %s', async (platform) => {
 			const output = await bundle(
 				`import { NativeClass, types } from 'ns:interop';
 import { NSObject as Base } from 'ns:native/ios/Foundation';
@@ -69,7 +69,7 @@ export class Delegate extends Base {
 	tap() {}
 }
 `,
-				'ios',
+				platform,
 			);
 			expect(output).not.toMatch(/from ['"]ns:/);
 			expect(output).toContain('__extends(Delegate, _super);');

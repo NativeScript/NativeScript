@@ -11,6 +11,7 @@ import { toStaticImportSpecifier } from './import-specifier.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
 import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID } from './dev-boot-bundle.js';
+import type { Platform } from './platform-types.js';
 import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from '../hmr/server/dev-routes.js';
 interface ProjectEntry {
 	projectRoot: string;
@@ -97,7 +98,7 @@ export function isStrictGlobalRequireEnabled(env: NodeJS.ProcessEnv = process.en
 	return !['0', 'false', 'off', 'no'].includes(raw);
 }
 
-type BootCodeOptions = { platform: 'ios' | 'android' | 'visionos'; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string };
+type BootCodeOptions = { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string };
 
 // appComponentsPlugin emits these as separate .mjs entry points; the Android
 // runtime needs their classes registered before it instantiates them.
@@ -191,7 +192,9 @@ function generateBootCode(opts: BootCodeOptions): string {
 	}
 
 	// ---- HMR bootstrap prerequisites ----
-	if (opts.hmrActive) {
+	// The plugin has no tvOS framework slice, so tvOS can neither resolve nor
+	// link it; the HMR client opens its socket through Foundation there.
+	if (opts.hmrActive && opts.platform !== 'tvos') {
 		// WebSocket polyfill needed for dev hot reload messaging
 		imports += "import '@valor/nativescript-websockets';\n";
 		if (opts.verbose) {
@@ -283,7 +286,7 @@ export function mainEntrySideEffectsPlugin() {
 	};
 }
 
-export function mainEntryPlugin(opts: { platform: 'ios' | 'android' | 'visionos'; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
+export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
 	let resolvedConfig: ResolvedConfig;
 	// Prefer the flavor the active config DECLARES (threaded from baseConfig)
 	// over deps-based detection: in workspaces whose app package.json doesn't

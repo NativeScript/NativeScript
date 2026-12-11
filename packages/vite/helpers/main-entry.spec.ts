@@ -23,7 +23,7 @@ describe('strict global require flag', () => {
 		for (const value of ['0', 'false', 'OFF', ' no ']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(false);
 	});
 
-	it.each(['ios', 'android', 'visionos'] as const)('makes the shadow the first import of the %s dev boot module by default', (platform) => {
+	it.each(['ios', 'android', 'visionos', 'tvos'] as const)('makes the shadow the first import of the %s dev boot module by default', (platform) => {
 		const opts = { platform, verbose: false, flavor: 'typescript' };
 		const code = generateDevBootCode(opts);
 		expect(code.split('\n').find((line) => line.startsWith('import '))).toBe(STRICT_IMPORT);
@@ -62,6 +62,27 @@ describe('flavor boot imports', () => {
 			{ platform: 'ios', isDevMode: true, hmrActive: true },
 			{ platform: 'android', isDevMode: false, hmrActive: false },
 		]);
+	});
+});
+
+const WEBSOCKETS_IMPORT = "import '@valor/nativescript-websockets';";
+
+describe('dev boot WebSocket plugin', () => {
+	it.each(['ios', 'visionos', 'android'] as const)('imports @valor/nativescript-websockets in the %s dev boot module', (platform) => {
+		expect(generateDevBootCode({ platform, verbose: false, flavor: 'typescript' }).split('\n')).toContain(WEBSOCKETS_IMPORT);
+	});
+
+	it('leaves it out of the tvOS dev boot module, which otherwise matches iOS', () => {
+		for (const verbose of [false, true]) {
+			const tvos = generateDevBootCode({ platform: 'tvos', verbose, flavor: 'typescript' });
+			expect(tvos).not.toContain('nativescript-websockets');
+			expect(tvos).not.toContain('websockets polyfill');
+			const ios = generateDevBootCode({ platform: 'ios', verbose, flavor: 'typescript' })
+				.split('\n')
+				.filter((line) => line !== WEBSOCKETS_IMPORT && !line.includes('websockets polyfill imported'))
+				.join('\n');
+			expect(tvos.replace(/"tvos"/g, '"ios"')).toBe(ios);
+		}
 	});
 });
 

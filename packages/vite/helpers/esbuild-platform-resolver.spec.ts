@@ -39,6 +39,14 @@ describe('optimizeDepsPlatformResolver', () => {
 		expect(resolve('./helper')).toBe(ios);
 	});
 
+	it('on tvOS resolves the .tvos file, then the .ios file', () => {
+		const ios = file('helper.ios.js');
+		expect(resolve('./helper', 'tvos')).toBe(ios);
+		const tvos = file('helper.tvos.js');
+		expect(resolve('./helper', 'tvos')).toBe(tvos);
+		expect(resolve('./helper')).toBe(ios);
+	});
+
 	it('keeps a stylesheet out of the pre-bundle, preferring its platform file', () => {
 		const css = file('app.css');
 		expect(resolve('./app.css')).toEqual({ id: css, external: true });

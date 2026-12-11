@@ -72,11 +72,13 @@
 		"singleProcessDev": [
 			"ios",
 			"visionos",
+			"tvos",
 			"android"
 		],
 		"devServerFile": [
 			"ios",
 			"visionos",
+			"tvos",
 			"android"
 		]
 	},

@@ -17,14 +17,15 @@ export function getCliFlags() {
 }
 
 // Canonical platform priority, used everywhere a build platform is derived
-// from a flags-like object. visionOS is checked BEFORE iOS on purpose:
-// visionOS is an Apple subset and a single run can carry BOTH the `ios` and
-// `visionos` flags, so iOS must lose the tie or visionOS builds mis-resolve
-// as iOS (which surfaced as `__VISIONOS__ === false` in served core modules).
+// from a flags-like object. visionOS and tvOS are checked BEFORE iOS on
+// purpose: they are Apple subsets and a single run can carry BOTH the `ios`
+// flag and theirs, so iOS must lose the tie or those builds mis-resolve as
+// iOS (which surfaced as `__VISIONOS__ === false` in served core modules).
 function pickPlatform(src: Record<string, unknown> | null | undefined): Platform | undefined {
 	if (!src) return undefined;
 	if (src.android) return 'android';
 	if (src.visionos) return 'visionos';
+	if (src.tvos) return 'tvos';
 	if (src.ios) return 'ios';
 	return undefined;
 }

@@ -41,6 +41,15 @@ function writePackageJson(pkg: PackageJson) {
 	fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 }
 
+const TVOS_RUNTIME = '@nativescript/tvos';
+const OTHER_RUNTIMES = ['@nativescript/ios', '@nativescript/android', '@nativescript/visionos'];
+
+/** True when the only platform runtime the app declares is tvOS. */
+export function targetsOnlyTvos(pkg: PackageJson): boolean {
+	const declared = (name: string) => !!(pkg.dependencies?.[name] ?? pkg.devDependencies?.[name]);
+	return declared(TVOS_RUNTIME) && !OTHER_RUNTIMES.some(declared);
+}
+
 function ensureDependencies(pkg: PackageJson) {
 	pkg.dependencies = pkg.dependencies ?? {};
 
@@ -187,13 +196,18 @@ export async function runInit() {
 		return;
 	}
 	const pkg = readPackageJson();
-	ensureDependencies(pkg);
+	const tvosOnly = targetsOnlyTvos(pkg);
+	// The WebSocket plugin has no tvOS framework slice and would fail the tvOS link.
+	if (!tvosOnly) ensureDependencies(pkg);
 	const addedBuildDeps = ensureFlavorBuildDependencies(pkg, flavor, declaredFlavor);
 	writePackageJson(pkg);
 	ensureGitignore();
 	ensureViteConfig(flavor);
 	ensureViteBundler();
 	console.log('[@nativescript/vite] Project initialized for Vite dev server.');
+	if (tvosOnly) {
+		console.log(`[@nativescript/vite] tvOS-only app: ${Object.keys(RUNTIME_DEPS).join(', ')} not added; tvOS HMR does not need it. Add it if the app also targets iOS, visionOS or Android.`);
+	}
 	if (addedBuildDeps.length) {
 		console.log(`[@nativescript/vite] Added ${addedBuildDeps.join(', ')} to devDependencies; run your package manager's install.`);
 	}
