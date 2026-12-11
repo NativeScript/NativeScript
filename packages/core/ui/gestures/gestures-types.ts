@@ -34,7 +34,7 @@ export interface GesturesObserverDefinition {
 	/**
 	 * An internal Android specific method used to pass the motion event to the correct gesture observer.
 	 */
-	androidOnTouchEvent: (motionEvent: any /* android.view.MotionEvent */) => void;
+	androidOnTouchEvent: (motionEvent: any /* android.view.MotionEvent */, origin?: View) => void;
 }
 
 // Shared gesture types, interfaces, and enums for gestures-common.ts and touch-manager.ts

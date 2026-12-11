@@ -48,7 +48,7 @@ export class GesturesObserver {
 	/**
 	 * An internal Android specific method used to pass the motion event to the correct gesture observer.
 	 */
-	androidOnTouchEvent: (motionEvent: any /* android.view.MotionEvent */) => void;
+	androidOnTouchEvent: (motionEvent: any /* android.view.MotionEvent */, origin?: View) => void;
 }
 
 class Pointer {
