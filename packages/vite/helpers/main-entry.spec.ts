@@ -65,6 +65,27 @@ describe('flavor boot imports', () => {
 	});
 });
 
+const WEBSOCKETS_IMPORT = "import '@valor/nativescript-websockets';";
+
+describe('dev boot WebSocket plugin', () => {
+	it.each(['ios', 'visionos', 'android'] as const)('imports @valor/nativescript-websockets in the %s dev boot module', (platform) => {
+		expect(generateDevBootCode({ platform, verbose: false, flavor: 'typescript' }).split('\n')).toContain(WEBSOCKETS_IMPORT);
+	});
+
+	it('leaves it out of the tvOS dev boot module, which otherwise matches iOS', () => {
+		for (const verbose of [false, true]) {
+			const tvos = generateDevBootCode({ platform: 'tvos', verbose, flavor: 'typescript' });
+			expect(tvos).not.toContain('nativescript-websockets');
+			expect(tvos).not.toContain('websockets polyfill');
+			const ios = generateDevBootCode({ platform: 'ios', verbose, flavor: 'typescript' })
+				.split('\n')
+				.filter((line) => line !== WEBSOCKETS_IMPORT && !line.includes('websockets polyfill imported'))
+				.join('\n');
+			expect(tvos.replace(/"tvos"/g, '"ios"')).toBe(ios);
+		}
+	});
+});
+
 const ACTIVITY_IMPORT = 'import "@nativescript/core/ui/frame/activity.android";';
 
 describe('Android release entry', () => {

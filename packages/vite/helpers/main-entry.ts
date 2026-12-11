@@ -192,7 +192,9 @@ function generateBootCode(opts: BootCodeOptions): string {
 	}
 
 	// ---- HMR bootstrap prerequisites ----
-	if (opts.hmrActive) {
+	// The plugin has no tvOS framework slice, so tvOS can neither resolve nor
+	// link it; the HMR client opens its socket through Foundation there.
+	if (opts.hmrActive && opts.platform !== 'tvos') {
 		// WebSocket polyfill needed for dev hot reload messaging
 		imports += "import '@valor/nativescript-websockets';\n";
 		if (opts.verbose) {

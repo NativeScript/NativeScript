@@ -13,6 +13,7 @@ import type { ConnectedPayload, CustomPayload, ErrorPayload, FullReloadPayload, 
 import { Queue, type HMRClient, type ModuleNamespace } from './hmr-client.js';
 import { clearEntryBoundary, getEntryBoundarySettled, hmrClient } from './hot-state.js';
 import { createViteSocketTransport, waitForSuccessfulPing, type ViteSocketTransport, type WebSocketFactory } from './vite-transport.js';
+import { createFoundationWebSocket, isFoundationWebSocketAvailable } from './foundation-websocket.js';
 import { overlayDriver, type HmrOverlayDriver } from './overlay-driver.js';
 import type { HmrOverlayStageInfo } from '../shared/runtime/dev-overlay-snapshots.js';
 import { describeRuntimeError, describeServerError, deviceModuleUrlsInStack, type ErrorOverlayText } from './error-overlay.js';
@@ -71,7 +72,14 @@ const MAX_ANNOUNCED_RERUNS = 16;
 
 const RESTART_ACTION_LABEL = 'Restart app';
 
-const defaultCreateSocket: WebSocketFactory = (url, protocol) => new (globalThis as any).WebSocket(url, protocol);
+// The global is the app's `@valor/nativescript-websockets`; the tvOS dev boot
+// leaves it out, as the plugin has no tvOS build.
+const defaultCreateSocket: WebSocketFactory = (url, protocol) => {
+	const WebSocketConstructor = (globalThis as any).WebSocket;
+	if (WebSocketConstructor) return new WebSocketConstructor(url, protocol);
+	if (isFoundationWebSocketAvailable()) return createFoundationWebSocket(url, protocol);
+	throw new Error('No WebSocket implementation: install @valor/nativescript-websockets');
+};
 
 const defaultImportModule = (url: string): Promise<any> => import(/* @vite-ignore */ url);
 
