@@ -48,7 +48,7 @@ npx nativescript-vite init
 This will:
 
 - Generate a `vite.config.mts` using the detected project flavor (Vue, React, Solid, TypeScript, or JavaScript — or a flavor a dependency declares, see below) and the corresponding helper subpath from `@nativescript/vite`. Angular apps install `@nativescript/vite-angular` first; `init` asks for it when it is missing.
-- Add the dependency `@valor/nativescript-websockets`.
+- Add the dependency `@valor/nativescript-websockets`, which the HMR client connects with. Apps whose only platform runtime is `@nativescript/tvos` skip it: the plugin has no tvOS build, and on tvOS the HMR client uses `NSURLSessionWebSocketTask` instead.
 - Append `.ns-vite-build` to `.gitignore` if it is not already present.
 
 After running `init`, you have two ways to work with Vite:
