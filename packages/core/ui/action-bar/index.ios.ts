@@ -275,6 +275,14 @@ export class ActionBar extends ActionBarBase {
 			if (this.navigationButton) {
 				const tapHandler = TapBarItemHandlerImpl.initWithOwner(new WeakRef(this.navigationButton));
 				const barButtonItem = UIBarButtonItem.alloc().initWithTitleStyleTargetAction(this.navigationButton.text + '', UIBarButtonItemStyle.Plain, tapHandler, 'tap');
+				const accessibilityDescription = this.navigationButton._getAccessibilityDescription();
+				if (accessibilityDescription) {
+					barButtonItem.isAccessibilityElement = true;
+					barButtonItem.accessibilityLabel = accessibilityDescription;
+					if (this.navigationButton.accessibilityIdentifier) {
+						barButtonItem.accessibilityIdentifier = this.navigationButton.accessibilityIdentifier;
+					}
+				}
 				previousController.navigationItem.backBarButtonItem = barButtonItem;
 			} else {
 				previousController.navigationItem.backBarButtonItem = null;
@@ -379,10 +387,14 @@ export class ActionBar extends ActionBarBase {
 			barButtonItem = UIBarButtonItem.alloc().initWithTitleStyleTargetAction(item.text + '', UIBarButtonItemStyle.Plain, tapHandler, 'tap');
 		}
 
-		if (item.text) {
+		const accessibilityDescription = item._getAccessibilityDescription();
+		if (barButtonItem && accessibilityDescription) {
 			barButtonItem.isAccessibilityElement = true;
-			barButtonItem.accessibilityLabel = item.text;
+			barButtonItem.accessibilityLabel = accessibilityDescription;
 			barButtonItem.accessibilityTraits = UIAccessibilityTraitButton;
+			if (item.accessibilityIdentifier) {
+				barButtonItem.accessibilityIdentifier = item.accessibilityIdentifier;
+			}
 		}
 
 		applyBarPlacement(barButtonItem, item.ios);

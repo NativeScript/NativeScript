@@ -281,7 +281,17 @@ export class ActionItemBase extends ViewBase implements ActionItemDefinition {
 
 	public text: string;
 	public icon: string;
+	public accessibilityLabel: string;
+	public accessibilityIdentifier: string;
 	public visibility: string;
+
+	get automationText(): string {
+		return this.accessibilityIdentifier;
+	}
+
+	set automationText(value: string) {
+		this.accessibilityIdentifier = value;
+	}
 
 	get actionView(): View {
 		return this._actionView;
@@ -326,6 +336,10 @@ export class ActionItemBase extends ViewBase implements ActionItemDefinition {
 
 	public _raiseTap() {
 		this._emit(ActionItemBase.tapEvent);
+	}
+
+	public _getAccessibilityDescription(): string | undefined {
+		return this.accessibilityLabel || this.text || this.accessibilityIdentifier || undefined;
 	}
 
 	public _addChildFromBuilder(name: string, value: any) {
@@ -410,6 +424,19 @@ export const iconProperty = new Property<ActionItemBase, string>({
 	valueChanged: onItemChanged,
 });
 iconProperty.register(ActionItemBase);
+
+// Separate properties, as ActionItemBase does not extend View.
+export const actionItemAccessibilityLabelProperty = new Property<ActionItemBase, string>({
+	name: 'accessibilityLabel',
+	valueChanged: onItemChanged,
+});
+actionItemAccessibilityLabelProperty.register(ActionItemBase);
+
+export const actionItemAccessibilityIdentifierProperty = new Property<ActionItemBase, string>({
+	name: 'accessibilityIdentifier',
+	valueChanged: onItemChanged,
+});
+actionItemAccessibilityIdentifierProperty.register(ActionItemBase);
 
 export const visibilityProperty = new Property({
 	name: 'visibility',
