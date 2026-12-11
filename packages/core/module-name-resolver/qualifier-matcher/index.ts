@@ -85,12 +85,16 @@ const minHeightQualifier: QualifierSpec = {
 	},
 };
 
+// `.tvos` must end at a segment boundary so names such as `my.tvoshow` keep resolving
+// on iOS and Android as plain files.
+const TVOS_QUALIFIER = '\\.tvos(?![\\w-])';
+
 const platformQualifier: QualifierSpec = {
 	isMatch: function (path: string): boolean {
-		return path.includes('.android') || path.includes('.ios') || path.includes('.tvos');
+		return path.includes('.android') || path.includes('.ios') || new RegExp(TVOS_QUALIFIER).test(path);
 	},
 	getMatchOccurences: function (path: string): Array<string> {
-		return path.match(new RegExp('\\.android|\\.ios|\\.tvos', 'g'));
+		return path.match(new RegExp(`\\.android|\\.ios|${TVOS_QUALIFIER}`, 'g'));
 	},
 	getMatchValue(value: string, context: PlatformContext): number {
 		const val = value.substring(1);
