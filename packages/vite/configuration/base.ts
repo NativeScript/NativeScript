@@ -91,6 +91,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	let platform = cliFlags.platform as Platform;
 	if (cliFlags.android) {
 		platform = 'android';
+	} else if (cliFlags.tvos) {
+		platform = 'tvos';
 	} else if (cliFlags.ios) {
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
@@ -431,7 +433,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|visionos)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|visionos|tvos)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

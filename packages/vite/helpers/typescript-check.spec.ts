@@ -98,7 +98,7 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		expect(fs.existsSync(path.dirname(run.configPath))).toBe(false);
 	});
 
-	it('selects the android files and maps visionOS onto the ios tsrx platform', async () => {
+	it('selects the android files and maps visionOS and tvOS onto the ios tsrx platform', async () => {
 		installFakeTsrxPlugin(root);
 
 		await runCheck({ platform: 'android' });
@@ -111,6 +111,13 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		const visionos = readRun(outFile);
 		expect(visionos.config.tsrx).toEqual({ platform: 'ios' });
 		expect(visionos.config.compilerOptions.moduleSuffixes).toEqual(['.visionos', '.ios', '.native', '']);
+
+		await runCheck({ platform: 'tvos' });
+		const tvos = readRun(outFile);
+		expect(baseNames(tvos)).toContain('util.ios.ts');
+		expect(baseNames(tvos)).not.toContain('util.android.ts');
+		expect(tvos.config.tsrx).toEqual({ platform: 'ios' });
+		expect(tvos.config.compilerOptions.moduleSuffixes).toEqual(['.tvos', '.ios', '.native', '']);
 	});
 
 	it('leaves tsrx.platform to the project when no platform is selected', async () => {

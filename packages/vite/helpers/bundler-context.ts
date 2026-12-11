@@ -37,9 +37,9 @@ export function shouldExcludePlatformFile(p: string, platform: BundlerPlatform):
 	if (/\.d\.ts$/.test(p)) return true;
 	if (/([.-]worker)\.(ts|js)$/.test(file)) return true;
 	const isAndroidTagged = /\.android\./.test(p);
-	const isIosTagged = /\.ios\./.test(p) || /\.visionos\./.test(p);
+	const isIosTagged = /\.(ios|visionos|tvos)\./.test(p);
 	if (platform === 'android' && isIosTagged) return true;
-	if ((platform === 'ios' || platform === 'visionos') && isAndroidTagged) return true;
+	if ((platform === 'ios' || platform === 'visionos' || platform === 'tvos') && isAndroidTagged) return true;
 	return false;
 }
 
