@@ -124,6 +124,7 @@ declare module globalThis {
 	var isIOS: boolean;
 	var isAndroid: boolean;
 	var isVisionOS: boolean;
+	var isTvOS: boolean;
 	var isDisplayedEventFired: boolean;
 	var autoLoadPolyfills: boolean;
 	var __requireOverride: (name: string, dir: string) => any;
