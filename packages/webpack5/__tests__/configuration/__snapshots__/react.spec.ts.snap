@@ -31,15 +31,15 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'react-dom': 'react-nativescript'
@@ -150,6 +150,21 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'android',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -280,12 +295,6 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
   plugins: [
     /* config.plugin('NativeScriptBuiltinModulesPlugin') */
     new NativeScriptBuiltinModulesPlugin(),
-    /* config.plugin('FixSourceMapUrlPlugin') */
-    new FixSourceMapUrlPlugin(
-      {
-        outputPath: '__jest__/platforms/android/app/src/main/assets/app'
-      }
-    ),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {
@@ -423,15 +432,15 @@ exports[`react configuration > android > base config 1`] = `
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'react-dom': 'react-nativescript'
@@ -524,6 +533,21 @@ exports[`react configuration > android > base config 1`] = `
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'android',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -654,12 +678,6 @@ exports[`react configuration > android > base config 1`] = `
   plugins: [
     /* config.plugin('NativeScriptBuiltinModulesPlugin') */
     new NativeScriptBuiltinModulesPlugin(),
-    /* config.plugin('FixSourceMapUrlPlugin') */
-    new FixSourceMapUrlPlugin(
-      {
-        outputPath: '__jest__/platforms/android/app/src/main/assets/app'
-      }
-    ),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {
@@ -788,15 +806,15 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'react-dom': 'react-nativescript'
@@ -907,6 +925,21 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'ios',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -1037,12 +1070,6 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
   plugins: [
     /* config.plugin('NativeScriptBuiltinModulesPlugin') */
     new NativeScriptBuiltinModulesPlugin(),
-    /* config.plugin('FixSourceMapUrlPlugin') */
-    new FixSourceMapUrlPlugin(
-      {
-        outputPath: '__jest__/platforms/ios/jest/app'
-      }
-    ),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {
@@ -1181,15 +1208,15 @@ exports[`react configuration > ios > base config 1`] = `
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'react-dom': 'react-nativescript'
@@ -1282,6 +1309,21 @@ exports[`react configuration > ios > base config 1`] = `
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'ios',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -1412,12 +1454,6 @@ exports[`react configuration > ios > base config 1`] = `
   plugins: [
     /* config.plugin('NativeScriptBuiltinModulesPlugin') */
     new NativeScriptBuiltinModulesPlugin(),
-    /* config.plugin('FixSourceMapUrlPlugin') */
-    new FixSourceMapUrlPlugin(
-      {
-        outputPath: '__jest__/platforms/ios/jest/app'
-      }
-    ),
     /* config.plugin('ForkTsCheckerWebpackPlugin') */
     new ForkTsCheckerWebpackPlugin(
       {
