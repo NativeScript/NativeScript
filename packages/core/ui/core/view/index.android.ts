@@ -18,6 +18,7 @@ import { profile } from '../../../profiling';
 import { topmost } from '../../frame/frame-stack';
 import { Screen } from '../../../platform';
 import { AndroidActivityBackPressedEventData } from '../../../application/application-interfaces';
+import { _onEventListenersChanged } from '../../../application/back-pressed-listeners';
 import { isAppInBackground, updateA11yPropertiesCallback } from '../../../application/helpers-common';
 import { setupAccessibleView, updateContentDescription } from '../../../application/helpers';
 import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilityHintProperty, accessibilityIdentifierProperty, accessibilityLabelProperty, accessibilityLiveRegionProperty, accessibilityMediaSessionProperty, accessibilityRoleProperty, accessibilityStateProperty, accessibilityValueProperty } from '../../../accessibility/accessibility-properties';
@@ -631,6 +632,7 @@ export class View extends ViewCommon {
 
 	addEventListener(eventNames: string, callback: (data: EventData) => void, thisArg?: any, once?: boolean) {
 		super.addEventListener(eventNames, callback, thisArg, once);
+		_onEventListenersChanged(eventNames);
 		const isLayoutEvent = typeof eventNames === 'string' ? eventNames.indexOf(ViewCommon.layoutChangedEvent) !== -1 : false;
 
 		if (this.isLoaded && !this.layoutChangeListenerIsSet && isLayoutEvent) {
@@ -646,6 +648,7 @@ export class View extends ViewCommon {
 
 	removeEventListener(eventNames: string, callback?: (data: EventData) => void, thisArg?: any) {
 		super.removeEventListener(eventNames, callback, thisArg);
+		_onEventListenersChanged(eventNames);
 		const isLayoutEvent = typeof eventNames === 'string' ? eventNames.indexOf(ViewCommon.layoutChangedEvent) !== -1 : false;
 
 		// Remove native listener only if there are no more user listeners for LayoutChanged event
