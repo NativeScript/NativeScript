@@ -269,6 +269,40 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		TKUnit.assertEqual(tabView.selectedIndex, 0, 'selectedIndex after selecting the first reordered tab');
 	};
 
+	public test_ClearingItems_DetachesTheMoreTabsControllers = function () {
+		const tabView = this.testView;
+		tabView.items = this._createItems(10);
+		this.waitUntilTestElementIsLoaded();
+		if (tabView.ios) {
+			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
+		}
+		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
+		if (tabView.ios) {
+			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
+		}
+
+		tabView.items = [];
+
+		TKUnit.assertEqual(tabViewTestsNative.countControllersParentedTo(tabBarController, controllers), 0, 'The "More" tabs controllers should not keep the tab bar controller as their parent.');
+	};
+
+	public test_Disposing_DetachesTheMoreTabsControllers = function () {
+		const tabView = this.testView;
+		tabView.items = this._createItems(10);
+		this.waitUntilTestElementIsLoaded();
+		if (tabView.ios) {
+			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
+		}
+		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
+		if (tabView.ios) {
+			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
+		}
+
+		this.testPage.content = null;
+
+		TKUnit.assertEqual(tabViewTestsNative.countControllersParentedTo(tabBarController, controllers), 0, 'The "More" tabs controllers should not keep the disposed tab bar controller as their parent.');
+	};
+
 	public testWhenSelectingATabNativelySelectedIndexIsUpdatedProperly = function () {
 		const tabView = this.testView;
 		tabView.items = this._createItems(2);
