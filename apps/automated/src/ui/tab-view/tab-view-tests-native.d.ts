@@ -8,3 +8,7 @@ export function getNativeSelectedIndex(tabView: TabView): number;
 export function getNativeProminentTabIndex(tabView: TabView): number | null | undefined;
 export function getNativeFont(tabView: TabView): any;
 export function getOriginalFont(tabView: TabView): any;
+/** The native tab bar controller and the tab controllers it parents without listing them as children (iOS "More" tabs); empty elsewhere. */
+export function getMoreControllers(tabView: TabView): { tabBarController: any; controllers: Array<any> };
+/** How many of `controllers` still name `tabBarController` as their parent. */
+export function countControllersParentedTo(tabBarController: any, controllers: Array<any>): number;

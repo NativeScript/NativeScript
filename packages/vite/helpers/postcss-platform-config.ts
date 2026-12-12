@@ -2,7 +2,7 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { preserveCssUrls } from './css-url-preserve.js';
-import { findPlatformCss } from './platform-types.js';
+import { findPlatformCssVariant } from './css-platform-plugin.js';
 import { loadPostCssConfig, POSTCSS_CONFIG_FILES, type LoadedPostCssConfig } from './postcss-load-config.js';
 
 interface PostCssConfigOptions {
@@ -28,7 +28,7 @@ function platformPostcssImport(postcssImport: any, platform: string) {
 				const cleanBasedir = basedir ? basedir.split('?')[0] : basedir;
 				const abs = path.resolve(cleanBasedir || '', id);
 				if (!existsSync(abs) && /\.css$/.test(abs)) {
-					const alt = findPlatformCss(abs, platform, existsSync);
+					const alt = findPlatformCssVariant(abs, platform);
 					if (alt) return alt;
 				}
 				return abs;
@@ -42,7 +42,7 @@ function platformPostcssImport(postcssImport: any, platform: string) {
 					return readFileSync(clean, 'utf-8');
 				}
 				if (/\.css$/.test(clean)) {
-					const alt = findPlatformCss(clean, platform, existsSync);
+					const alt = findPlatformCssVariant(clean, platform);
 					if (alt) {
 						return readFileSync(alt, 'utf-8');
 					}

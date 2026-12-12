@@ -1148,6 +1148,34 @@ export class View extends ViewCommon {
 		}
 	}
 
+	private _measuredByCore = false;
+
+	public setMeasuredDimension(measuredWidth: number, measuredHeight: number): void {
+		this._measuredByCore = true;
+		super.setMeasuredDimension(measuredWidth, measuredHeight);
+	}
+
+	// Unless a core layout measured this view, XAML did: report the size it laid the element out at.
+	public getMeasuredWidth(): number {
+		return this._measuredByCore ? super.getMeasuredWidth() : this._nativeActualSize('ActualWidth');
+	}
+
+	public getMeasuredHeight(): number {
+		return this._measuredByCore ? super.getMeasuredHeight() : this._nativeActualSize('ActualHeight');
+	}
+
+	private _nativeActualSize(key: 'ActualWidth' | 'ActualHeight'): number {
+		const native = this.nativeViewProtected;
+		if (!native || this.isCollapsed) {
+			return 0;
+		}
+		try {
+			return layout.toDevicePixels(native[key] || 0);
+		} catch (_e) {
+			return 0;
+		}
+	}
+
 	// `layoutChanged` rides on the size watch: XAML reports size changes (SizeChanged), not moves.
 	addEventListener(eventNames: string, callback: (data: any) => void, thisArg?: any, once?: boolean): void {
 		super.addEventListener(eventNames, callback, thisArg, once);

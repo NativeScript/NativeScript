@@ -49,3 +49,22 @@ export function getNativeFont(tabView: TabView): UIFont {
 export function getOriginalFont(tabView: TabView): UIFont {
 	return (tabView.style.fontInternal || Font.default).getUIFont(UIFont.systemFontOfSize(10));
 }
+
+export function getMoreControllers(tabView: TabView): { tabBarController: UITabBarController; controllers: Array<UIViewController> } {
+	const tabBarController = tabView.ios;
+	const all = tabBarController.viewControllers;
+	const children = tabBarController.childViewControllers;
+	const controllers = new Array<UIViewController>();
+	for (let i = 0; all && i < all.count; i++) {
+		const controller = all.objectAtIndex(i);
+		if (controller.parentViewController === tabBarController && !children.containsObject(controller)) {
+			controllers.push(controller);
+		}
+	}
+
+	return { tabBarController, controllers };
+}
+
+export function countControllersParentedTo(tabBarController: UITabBarController, controllers: Array<UIViewController>): number {
+	return controllers.filter((controller) => controller.parentViewController === tabBarController).length;
+}

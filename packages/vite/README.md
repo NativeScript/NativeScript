@@ -211,6 +211,34 @@ export default defineConfig(({ mode }): UserConfig => {
 });
 ```
 
+### `ns:native` imports
+
+An `ns:native/<platform>/<namespace>` module only has a default export: the namespace, whose members resolve when they're read. Named and namespace imports of it are rewritten to that default export, with each use reading the member where it is evaluated, so a use that never runs never resolves anything:
+
+```ts
+import { UIView } from 'ns:native/ios/UIKit';
+if (false) new UIView();
+// becomes
+import __ns_UIKit from 'ns:native/ios/UIKit';
+if (false) new __ns_UIKit.UIView();
+```
+
+Re-exports (`export { UIView } from 'ns:native/ios/UIKit'`) and exported imports become `export const` declarations, which resolve when the module evaluates. `export * from` a namespace fails the build.
+
+### Runtimes without `ns:interop` / `ns:native`
+
+``--env.legacyInterop` (or the `nativescriptLegacyInterop({ platform })` plugins, listed before `nativescriptBuiltinModules`)` compiles code written against `ns:interop` and `ns:native` for runtimes that don't provide those modules:
+
+- A class decorated with `ns:interop`'s `NativeClass` becomes the global `@NativeClass` form. Its `name` and `android.interfaces` become `@JavaProxy` and `@Interfaces` on Android. Its `ios.protocols` and `ios.exposedMethods` become the `ObjCProtocols` and `ObjCExposedMethods` statics, and its `name` becomes the `ObjCClassName` static, which the napi Apple runtime reads and the iOS 9.x runtime ignores. `super(options)` passes `options[initializer.args]` to the native constructor.
+- Imports of `ns:native/<platform>/<namespace>` and string-literal `namespace`/`resolve`/`tryResolve` calls read the native globals, such as `android.view.View` or `UIView`.
+- `ns:interop` exports read the global `interop`, and `initializer` holds two `Symbol.for` keys shared by every module.
+
+Compiled code, such as published plugins and Angular output, gets the same treatment. A class compiled with `experimentalDecorators` (`X = __decorate([NativeClass(...)], X)`), compiled with standard decorators, or wrapped in a `NativeClass(...)(class ...)` call becomes an ES5 class in the global form. Code that uses the global `NativeClass` is left as it is.
+
+A use with no global equivalent fails the build, for example a dynamic `import('ns:native/...')` or a non-literal `resolve()`.
+
+NativeScript 9.x and the napi runtimes don't run a native class's constructor when native code creates the instance, so its field initializers don't run either. On Android, a class with a `name` (`@JavaProxy`) can't be defined in a worker, where `JavaProxy` doesn't exist.
+
 ### Runtime `require`
 
 `__non_webpack_require__` is the runtime's own `require`, created with `createRequire('app:///')` from `node:module`. It is the same in dev and in builds. Specifiers reach the runtime unchanged and resolve from the app root on the device, as under webpack: a relative path is relative to where the bundle lives, not to the source file.

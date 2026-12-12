@@ -1,7 +1,6 @@
 import type { Plugin } from 'vite';
 import path from 'path';
 import { existsSync, readFileSync } from 'fs';
-import { findPlatformCss, platformCssExt } from './platform-types.js';
 
 /**
  * Vite plugin: ns-css-platform
@@ -13,9 +12,9 @@ import { findPlatformCss, platformCssExt } from './platform-types.js';
  */
 /**
  * Rewrites relative `@import "foo.css"` specifiers to their platform-suffixed
- * variants (`foo.android.css` / `foo.ios.css`) when the generic file does not
- * exist on disk but the platform one does. Returns the rewritten code, or
- * `null` when nothing changed.
+ * variants (`foo.android.css` / `foo.ios.css`, on visionOS `foo.visionos.css`
+ * first) when the generic file does not exist on disk but the platform one
+ * does. Returns the rewritten code, or `null` when nothing changed.
  *
  * Exported so code paths that feed raw CSS straight into Vite's
  * `preprocessCSS()` (e.g. the `virtual:ns-app-css` module in `main-entry.ts`)
@@ -26,16 +25,16 @@ import { findPlatformCss, platformCssExt } from './platform-types.js';
  */
 export function rewritePlatformCssImports(code: string, dir: string, platform: string): string | null {
 	if (!code.includes('@import')) return null;
-	const platformExt = platformCssExt(platform);
+	const platformExts = getPlatformCssExtensions(platform);
 	let changed = false;
 	// Support @import "foo.css"; @import 'foo.css'; @import url("foo.css"); preserving rest
 	const importRegex = /@import\s+(?:url\()?['"]([^'"()]+\.css)['"]\)?/g;
 	const newCode = code.replace(importRegex, (full, spec) => {
-		if (/^(https?:|data:)/.test(spec) || spec.includes('nativescript-theme-core') || spec.endsWith(platformExt)) return full;
+		if (/^(https?:|data:)/.test(spec) || spec.includes('nativescript-theme-core') || platformExts.some((ext) => spec.endsWith(ext))) return full;
 		if (!(spec.startsWith('.') || spec.startsWith('/'))) return full;
 		const abs = path.isAbsolute(spec) ? spec : path.resolve(dir, spec);
 		if (existsSync(abs)) return full;
-		const alt = findPlatformCss(abs, platform, existsSync);
+		const alt = findPlatformCssVariant(abs, platform);
 		if (alt) {
 			let rel = path.relative(dir, alt).replace(/\\/g, '/');
 			if (!rel.startsWith('.')) rel = './' + rel;
@@ -45,6 +44,28 @@ export function rewritePlatformCssImports(code: string, dir: string, platform: s
 		return full;
 	});
 	return changed ? newCode : null;
+}
+
+function getPlatformCssExtensions(platform: string): string[] {
+	if (platform === 'android') return ['.android.css'];
+	if (platform === 'visionos') return ['.visionos.css', '.ios.css'];
+	if (platform === 'windows') return ['.windows.css'];
+	if (platform === 'xbox') return ['.xbox.css', '.windows.css'];
+	if (platform === 'linux') return ['.linux.css'];
+	return ['.ios.css'];
+}
+
+/**
+ * The first existing platform variant of the stylesheet `file` (`foo.css` ->
+ * `foo.ios.css`; on visionOS `foo.visionos.css`, then `foo.ios.css`).
+ * @param file Absolute path of a `.css` file.
+ * @param platform The build platform.
+ * @returns The variant's path, or `undefined` when none exists.
+ */
+export function findPlatformCssVariant(file: string, platform: string): string | undefined {
+	return getPlatformCssExtensions(platform)
+		.map((ext) => file.replace(/\.css$/, ext))
+		.find((alt) => existsSync(alt));
 }
 
 export function createPlatformCssPlugin(platform: string): Plugin {
@@ -65,7 +86,7 @@ export function createPlatformCssPlugin(platform: string): Plugin {
 			const baseDir = path.dirname(importerPath);
 			const abs = path.isAbsolute(id) ? id : path.resolve(baseDir, id);
 			if (existsSync(abs)) return null;
-			const alt = findPlatformCss(abs, platform, existsSync);
+			const alt = findPlatformCssVariant(abs, platform);
 			if (alt) {
 				return '\0ns-css-platform:' + alt;
 			}

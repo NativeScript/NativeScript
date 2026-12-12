@@ -455,11 +455,18 @@ export class FileSystemAccess {
 		return paths.reduce((acc, p) => this.joinPath(acc, p));
 	}
 
+	// An unpackaged app (WindowsPackageType=None) has no ApplicationData; the host keeps its
+	// local folder at %LOCALAPPDATA%\<AssemblyName> instead, and the exe carries that name.
 	public getDocumentsFolderPath(): string {
 		try {
 			return Windows.Storage.ApplicationData.Current.LocalFolder.Path;
 		} catch {
-			return '';
+			try {
+				const exe = Windows.System.Diagnostics.ProcessDiagnosticInfo.GetForCurrentProcess().ExecutableFileName;
+				return `${Windows.Storage.UserDataPaths.GetDefault().LocalAppData}\\${exe.replace(/\.exe$/i, '')}`;
+			} catch {
+				return '';
+			}
 		}
 	}
 
@@ -471,7 +478,12 @@ export class FileSystemAccess {
 		try {
 			return Windows.Storage.ApplicationData.Current.TemporaryFolder.Path;
 		} catch {
-			return '';
+			try {
+				// %TEMP%'s default; WinRT has no call for the real one.
+				return `${Windows.Storage.UserDataPaths.GetDefault().LocalAppData}\\Temp`;
+			} catch {
+				return '';
+			}
 		}
 	}
 

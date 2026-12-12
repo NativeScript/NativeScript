@@ -19,7 +19,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect affected tests
+    runs-on: ubuntu-latest
+    outputs:
+      unit: ${{ steps.affected.outputs.unit }}
+      e2e: ${{ steps.affected.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/scripts
+
+      - name: Classify changed files
+        id: affected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            printf 'unit=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
+          # The pull request files API stops listing at 3000 files.
+          if [ "$(wc -l < changed-files.txt)" -ge 3000 ]; then
+            printf 'unit=true\ne2e=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node tools/scripts/ci-affected-tests.js ios < changed-files.txt | tee -a "$GITHUB_OUTPUT"
+
   test-ios:
+    needs: changes
+    # Core unit tests also run in the Android workflow, on a Linux runner.
+    if: needs.changes.outputs.e2e == 'true'
     # runs-on: macos-latest
     runs-on: warp-macos-15-arm64-6x
 
