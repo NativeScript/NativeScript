@@ -175,3 +175,74 @@ export function test_animated_back_through_seed_into_kept_history(done: (error?:
 		}
 	});
 }
+
+function frameFragments(frame: Frame): androidx.fragment.app.Fragment[] {
+	const manager = frame._getFragmentManager();
+	const fragments = manager.getFragments();
+	const result: androidx.fragment.app.Fragment[] = [];
+	for (let i = 0; i < fragments.size(); i++) {
+		const fragment = fragments.get(i);
+		if (fragment.getId() === (<any>frame).containerViewId && fragment.isAdded() && !fragment.isRemoving()) {
+			result.push(fragment);
+		}
+	}
+	return result;
+}
+
+export function test_back_reuses_kept_page_view(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	const previous = new Page();
+	frame.navigate({ create: () => previous, clearHistory: true, animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+	const previousView = previous.nativeViewProtected;
+	frame.navigate({ create: () => new Page(), animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+
+	const previousFragment: androidx.fragment.app.Fragment = (<any>frame.backStack[0]).fragment;
+	TKUnit.assertTrue(previousFragment.isAdded() && previousFragment.isHidden(), 'previous fragment kept hidden');
+	TKUnit.assertEqual(previous.nativeViewProtected, previousView, 'previous native view kept');
+	TKUnit.assertFalse(previous.isLoaded, 'covered page unloaded');
+
+	frame.goBack();
+	pollUntil(done, 10000, () => {
+		if (frame.navigationQueueIsEmpty() && frame.currentPage === previous && frameFragments(frame).length === 1) {
+			TKUnit.assertEqual(previous.nativeViewProtected, previousView, 'native view reused');
+			TKUnit.assertTrue(previous.isLoaded, 'page loaded again');
+			TKUnit.assertFalse(previousFragment.isHidden(), 'fragment shown');
+			return true;
+		}
+	});
+}
+
+export function test_clear_history_drops_kept_fragments(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	frame.navigate({ create: () => new Page(), clearHistory: true, animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+	TKUnit.assertEqual(frameFragments(frame).length, 3, 'one fragment per page');
+
+	frame.navigate({ create: () => new Page(), clearHistory: true, animated: false });
+	pollUntil(done, 10000, () => frame.navigationQueueIsEmpty() && frameFragments(frame).length === 1);
+}
+
+export function test_hidden_from_backstack_page_drops_fragment(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	frame.navigate({ create: () => new Page(), clearHistory: true, animated: false });
+	frame.navigate({ create: () => new Page(), backstackVisible: false, animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	pollUntil(done, 10000, () => frame.navigationQueueIsEmpty() && frame.backStack.length === 1 && frameFragments(frame).length === 2);
+}
+
+export function test_back_to_entry_drops_skipped_fragments(done: (error?: Error) => void) {
+	const frame = Frame.topmost();
+	const first = new Page();
+	frame.navigate({ create: () => first, clearHistory: true, animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	frame.navigate({ create: () => new Page(), animated: false });
+	TKUnit.waitUntilReady(() => frame.navigationQueueIsEmpty(), 15);
+
+	frame.goBack(frame.backStack[0]);
+	pollUntil(done, 10000, () => frame.navigationQueueIsEmpty() && frame.currentPage === first && frameFragments(frame).length === 1);
+}

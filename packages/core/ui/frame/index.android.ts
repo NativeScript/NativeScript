@@ -5,6 +5,7 @@ import { TransitionState } from './frame-common';
 import { Observable } from '../../data/observable';
 import { Trace } from '../../trace';
 import { View } from '../core/view';
+import type { ViewBase } from '../core/view-base';
 import { _stack, FrameBase, NavigationType } from './frame-common';
 import { _clearEntry, _clearFragment, _getAnimatedEntries, _getTransitionState, _restoreTransitionState, _reverseTransitions, _setAndroidFragmentTransitions, _updateTransitions } from './fragment.transitions';
 import { profile } from '../../profiling';
@@ -75,6 +76,7 @@ export class Frame extends FrameBase {
 	 */
 	private _isReset = false;
 	private _cachedTransitionState: TransitionState;
+	private _pendingResume: BackstackEntry;
 
 	constructor() {
 		super();
@@ -210,19 +212,27 @@ export class Frame extends FrameBase {
 		}
 	}
 
-	public _getChildFragmentManager() {
-		let backstackEntry;
-		if (this._executingContext && this._executingContext.entry) {
-			backstackEntry = this._executingContext.entry;
-		} else {
-			backstackEntry = this._currentEntry;
+	public _getChildFragmentManager(child?: ViewBase) {
+		// Pages below the current one keep their fragments, so resolve by the asking page.
+		let backstackEntry = child ? this._findEntryForPage(child) : undefined;
+		if (!backstackEntry) {
+			backstackEntry = this._executingContext?.entry ?? this._currentEntry;
 		}
 
-		if (backstackEntry && backstackEntry.fragment && backstackEntry.fragment.isAdded()) {
-			return backstackEntry.fragment.getChildFragmentManager();
+		return getAddedFragment(backstackEntry)?.getChildFragmentManager() ?? null;
+	}
+
+	private _findEntryForPage(page: ViewBase): BackstackEntry {
+		const executingEntry = this._executingContext?.entry;
+		if (executingEntry?.resolvedPage === page) {
+			return executingEntry;
 		}
 
-		return null;
+		if (this._currentEntry?.resolvedPage === page) {
+			return this._currentEntry;
+		}
+
+		return this.backStack.find((entry) => entry.resolvedPage === page);
 	}
 
 	public _onRootViewReset(): void {
@@ -250,21 +260,23 @@ export class Frame extends FrameBase {
 	}
 
 	private disposeCurrentFragment(): void {
-		if (!this._currentEntry || !this._currentEntry.fragment || !this._currentEntry.fragment.isAdded()) {
+		const fragments = [this._currentEntry, ...this.backStack].map(getAddedFragment).filter(Boolean);
+		if (!fragments.length) {
 			return;
 		}
-		const fragment: androidx.fragment.app.Fragment = this._currentEntry.fragment;
-		const fragmentManager: androidx.fragment.app.FragmentManager = fragment.getFragmentManager();
 
-		const transaction = fragmentManager.beginTransaction();
-		const fragmentExitTransition = fragment.getExitTransition();
+		const current: androidx.fragment.app.Fragment = this._currentEntry?.fragment;
+		const fragmentExitTransition = current?.getExitTransition();
 
 		// Reset animation to its initial state to prevent mirrored effect when restore current fragment transitions
 		if (fragmentExitTransition && fragmentExitTransition instanceof org.nativescript.widgets.CustomTransition) {
 			fragmentExitTransition.setResetOnTransitionEnd(true);
 		}
 
-		transaction.remove(fragment);
+		const transaction = fragments[0].getParentFragmentManager().beginTransaction();
+		for (const fragment of fragments) {
+			transaction.remove(fragment);
+		}
 		transaction.commitNowAllowingStateLoss();
 	}
 
@@ -319,6 +331,11 @@ export class Frame extends FrameBase {
 				if (current) {
 					current.recreated = false;
 				}
+			}
+
+			if (this._pendingResume === entry) {
+				this._pendingResume = null;
+				setFragmentMaxLifecycle(entry.fragment, androidx.lifecycle.Lifecycle.State.RESUMED);
 			}
 
 			super.setCurrent(entry, navigationType);
@@ -419,6 +436,7 @@ export class Frame extends FrameBase {
 		const newFragmentTag = `fragment${fragmentId}[${navDepth}]`;
 		const newFragment = this.createFragment(newEntry, newFragmentTag);
 		const transaction = manager.beginTransaction();
+		transaction.setReorderingAllowed(true);
 		const animated = currentEntry ? this._getIsAnimatedNavigation(newEntry.entry) : false;
 		// NOTE: Don't use transition for the initial navigation (same as on iOS)
 		// On API 21+ transition won't be triggered unless there was at least one
@@ -440,7 +458,20 @@ export class Frame extends FrameBase {
 			// transaction.setTransition(androidx.fragment.app.FragmentTransaction.TRANSIT_FRAGMENT_OPEN);
 		}
 
-		transaction.replace(this.containerViewId, newFragment, newFragmentTag);
+		const currentFragment = getAddedFragment(currentEntry);
+		if (!currentFragment || FrameBase._clearsHistory(newEntry, navigationType)) {
+			// Also drops the hidden fragments of the cleared history.
+			transaction.replace(this.containerViewId, newFragment, newFragmentTag);
+		} else {
+			if (isReplace || !FrameBase._isEntryBackstackVisible(currentEntry)) {
+				transaction.remove(currentFragment);
+			} else {
+				transaction.hide(currentFragment);
+				transaction.setMaxLifecycle(currentFragment, androidx.lifecycle.Lifecycle.State.STARTED);
+			}
+
+			transaction.add(this.containerViewId, newFragment, newFragmentTag);
+		}
 
 		navigationTransition?.instance?.androidFragmentTransactionCallback?.(transaction, currentEntry, newEntry);
 
@@ -453,44 +484,73 @@ export class Frame extends FrameBase {
 
 		const manager: androidx.fragment.app.FragmentManager = this._getFragmentManager();
 		const transaction = manager.beginTransaction();
+		transaction.setReorderingAllowed(true);
 
-		if (!backstackEntry.fragment) {
-			// Happens on newer API levels. On older all fragments
-			// are recreated once activity is created.
-			// This entry fragment was destroyed by app suspend.
-			// We need to recreate its animations and then reverse it.
+		const currentEntry = this._currentEntry;
+		const backFragment = getAddedFragment(backstackEntry);
+		const reuseFragment = !!backFragment && !backFragment.isRemoving();
+
+		if (!reuseFragment) {
+			// Seeded entries, entries disposed with their frame's view, and
+			// entries whose fragment Android destroyed get a new fragment.
 			backstackEntry.fragment = this.createFragment(backstackEntry, backstackEntry.fragmentTag);
 			if (backstackEntry.transitionName === undefined) {
 				// Seeded entries have no transitions to reverse; completion needs both sides.
-				const current = this._currentEntry;
-				_setAndroidFragmentTransitions(this._getIsAnimatedNavigation(current.entry), this._getNavigationTransition(current.entry), null, backstackEntry, this._android.frameId, transaction, this.direction);
+				_setAndroidFragmentTransitions(this._getIsAnimatedNavigation(currentEntry.entry), this._getNavigationTransition(currentEntry.entry), null, backstackEntry, this._android.frameId, transaction, this.direction);
 			} else {
 				_updateTransitions(backstackEntry);
 			}
 		}
 
-		_reverseTransitions(backstackEntry, this._currentEntry);
+		_reverseTransitions(backstackEntry, currentEntry);
 
-		transaction.replace(this.containerViewId, backstackEntry.fragment, backstackEntry.fragmentTag);
+		// Hidden fragments run no effect when removed, so skipped entries need no clearing.
+		const backStack = this.backStack;
+		for (let i = backStack.indexOf(backstackEntry) + 1; i < backStack.length; i++) {
+			const skipped = getAddedFragment(backStack[i]);
+			if (skipped) {
+				transaction.remove(skipped);
+			}
+		}
 
-		backstackEntry.transition?.androidFragmentTransactionCallback?.(transaction, this._currentEntry, backstackEntry);
+		const currentFragment = getAddedFragment(currentEntry);
+		if (currentFragment) {
+			transaction.remove(currentFragment);
+		}
+
+		if (reuseFragment) {
+			transaction.show(backFragment);
+			this._pendingResume = backstackEntry;
+			transaction.runOnCommit(completeBackNavigationRunnable(this, backstackEntry));
+		} else {
+			transaction.add(this.containerViewId, backstackEntry.fragment, backstackEntry.fragmentTag);
+		}
+
+		backstackEntry.transition?.androidFragmentTransactionCallback?.(transaction, currentEntry, backstackEntry);
 
 		transaction.commitAllowingStateLoss();
 	}
 
 	public _removeEntry(removed: BackstackEntry): void {
-		super._removeEntry(removed);
-
-		if (removed.fragment) {
+		const fragment = removed.fragment;
+		if (fragment) {
+			removeAddedFragment(fragment);
 			_clearEntry(removed);
 			removed.fragment = null;
 		}
+
+		super._removeEntry(removed);
 
 		removed.viewSavedState = null;
 	}
 
 	protected _disposeBackstackEntry(entry: BackstackEntry): void {
-		if (entry.fragment) {
+		const fragment = entry.fragment;
+		if (fragment) {
+			// Removing the shown fragment here would blank the frame.
+			if (getAddedFragment(entry)?.isHidden()) {
+				removeAddedFragment(fragment);
+			}
 			_clearFragment(entry);
 			entry.fragment = null;
 		}
@@ -718,6 +778,54 @@ class AndroidFrame extends Observable implements AndroidFrameDefinition {
 
 		return undefined;
 	}
+}
+
+function getAddedFragment(entry: BackstackEntry): androidx.fragment.app.Fragment | null {
+	const fragment: androidx.fragment.app.Fragment = entry?.fragment;
+
+	return fragment?.isAdded() ? fragment : null;
+}
+
+function removeAddedFragment(fragment: androidx.fragment.app.Fragment): void {
+	if (!fragment.isAdded() || fragment.isRemoving()) {
+		return;
+	}
+
+	const transaction = fragment.getParentFragmentManager().beginTransaction();
+	transaction.setReorderingAllowed(true);
+	transaction.remove(fragment);
+	transaction.commitAllowingStateLoss();
+}
+
+function setFragmentMaxLifecycle(fragment: androidx.fragment.app.Fragment, state: androidx.lifecycle.Lifecycle.State): void {
+	if (!fragment?.isAdded() || fragment.isRemoving()) {
+		return;
+	}
+
+	const transaction = fragment.getParentFragmentManager().beginTransaction();
+	transaction.setReorderingAllowed(true);
+	transaction.setMaxLifecycle(fragment, state);
+	transaction.commitAllowingStateLoss();
+}
+
+function completeBackNavigationRunnable(frame: Frame, entry: BackstackEntry): java.lang.Runnable {
+	const frameRef = new WeakRef(frame);
+
+	return new java.lang.Runnable({
+		run() {
+			// Fragment effects are skipped in a container not laid out when the transaction runs.
+			if (frameRef.deref()?.nativeViewProtected?.isLaidOut()) {
+				return;
+			}
+
+			setTimeout(() => {
+				const owner = frameRef.deref();
+				if (owner?._executingContext?.entry === entry) {
+					owner.setCurrent(entry, NavigationType.back);
+				}
+			});
+		},
+	});
 }
 
 function startActivity(activity: androidx.appcompat.app.AppCompatActivity, frameId: number) {

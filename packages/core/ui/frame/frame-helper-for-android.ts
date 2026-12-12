@@ -39,11 +39,14 @@ function findPageForFragment(fragment: androidx.fragment.app.Fragment, frame: Fr
 		entry = executingContext.entry;
 	}
 
-	let page: Page;
 	if (entry) {
 		entry.recreated = true;
-		page = entry.resolvedPage;
+	} else {
+		// Hidden fragments of backstack pages are restored as well.
+		entry = frame.backStack.find((backstackEntry) => backstackEntry.fragmentTag === fragmentTag);
 	}
+
+	const page: Page = entry?.resolvedPage;
 
 	if (page) {
 		const callbacks: FragmentCallbacksImplementation = fragment[CALLBACKS];
@@ -67,6 +70,21 @@ export class FragmentCallbacksImplementation implements AndroidFragmentCallbacks
 			Trace.write(`${fragment}.onHiddenChanged(${hidden})`, Trace.categories.NativeLifecycle);
 		}
 		superFunc.call(fragment, hidden);
+
+		const entry = this.entry;
+		const frame = this.frame;
+		const page = entry?.resolvedPage;
+		// A shown backstack fragment keeps its view, so onCreateView does not run.
+		if (hidden || !frame || !page || page.parent !== frame) {
+			return;
+		}
+
+		frame._resolvedPage = page;
+		frame._inheritStyles(page);
+		entry.viewSavedState = null;
+		if (frame.isLoaded && !page.isLoaded) {
+			page.callLoaded();
+		}
 	}
 
 	@profile
@@ -140,7 +158,11 @@ export class FragmentCallbacksImplementation implements AndroidFragmentCallbacks
 			return null;
 		}
 
-		frame._resolvedPage = page;
+		// Restored backstack fragments are hidden and their pages stay unloaded.
+		const hidden = fragment.isHidden();
+		if (!hidden) {
+			frame._resolvedPage = page;
+		}
 
 		// @ts-ignore
 		if (page.parent === frame) {
@@ -153,7 +175,7 @@ export class FragmentCallbacksImplementation implements AndroidFragmentCallbacks
 				page._setupUI(context);
 			}
 
-			if ((frame as Frame).isLoaded && !page.isLoaded) {
+			if (!hidden && (frame as Frame).isLoaded && !page.isLoaded) {
 				page.callLoaded();
 			}
 		} else {
@@ -292,9 +314,11 @@ export class FragmentCallbacksImplementation implements AndroidFragmentCallbacks
 				return;
 			}
 			if (!owner.entry.isAnimationRunning) {
-				if (frame._executingContext) {
-					frame.setCurrent(owner.entry, frame._executingContext.navigationType);
-				} else {
+				const executingContext = frame._executingContext;
+				// A resume can follow the navigation that already settled; ignore those.
+				if (executingContext?.entry === owner.entry) {
+					frame.setCurrent(owner.entry, executingContext.navigationType);
+				} else if (!executingContext) {
 					// Restore cached animation settings if we just completed simulated first navigation (no animation)
 					frame._restoreTransitionState?.();
 				}
