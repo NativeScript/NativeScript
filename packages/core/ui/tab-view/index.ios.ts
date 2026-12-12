@@ -19,6 +19,20 @@ import { SDK_VERSION } from '../../utils/constants';
 import { Device, Screen } from '../../platform';
 export * from './tab-view-common';
 
+// UIKit parents the controllers it moves under "More" to the tab bar controller without making
+// them its children, and neither replacing its controllers nor its own -dealloc resets that
+// pointer: one that outlives it would message it from its own -dealloc.
+function detachMoreControllers(tabBarController: UITabBarController) {
+	const controllers = tabBarController.viewControllers;
+	const children = tabBarController.childViewControllers;
+	for (let i = 0; controllers && i < controllers.count; i++) {
+		const controller = controllers.objectAtIndex(i);
+		if (controller.parentViewController === tabBarController && !children.containsObject(controller)) {
+			controller.removeFromParentViewController();
+		}
+	}
+}
+
 @NativeClass
 class UITabBarControllerImpl extends UITabBarController {
 	private _owner: WeakRef<TabView>;
@@ -383,6 +397,7 @@ export class TabView extends TabViewBase {
 
 	disposeNativeView() {
 		if (SDK_VERSION >= 18 && this._ios) {
+			detachMoreControllers(this._ios);
 			// Releases the items' UITabs, which they keep when they move to another TabView.
 			this._ios.tabs = NSArray.arrayWithArray([]);
 		}
@@ -594,6 +609,7 @@ export class TabView extends TabViewBase {
 	}
 
 	private setViewControllers(items: TabViewItem[]) {
+		detachMoreControllers(this._ios);
 		const length = items ? items.length : 0;
 		if (length === 0) {
 			if (SDK_VERSION >= 18) {
