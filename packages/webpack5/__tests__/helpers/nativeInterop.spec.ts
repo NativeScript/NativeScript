@@ -7,12 +7,13 @@ import {
 	NativeInteropPlatform,
 	rewriteNativeModules,
 	rewriteNativeNamespaceImports,
-} from '../../src/helpers/nativeInterop';
+} from '../../src/helpers/native-interop';
+import { parseModule } from '../../src/helpers/parse';
 
 const ARGS = 'Symbol.for("nativescript.interop.initializer.args")';
 
 function lower(code: string, platform: NativeInteropPlatform) {
-	const result = lowerNativeClasses(ts, code, '/app/foo.ts', platform);
+	const result = lowerNativeClasses(code, '/app/foo.ts', platform, parseModule);
 	return { ...result, code: applySourceEdits(code, result.edits) };
 }
 
@@ -34,10 +35,10 @@ function compileAndLower(
 		},
 	}).outputText;
 	const classes = lowerCompiledNativeClasses(
-		ts,
 		compiled,
 		'/node_modules/plugin/index.js',
 		platform,
+		parseModule,
 	);
 	const lowered = applySourceEdits(compiled, classes.edits);
 	const modules = rewrite(lowered, platform);
@@ -50,8 +51,12 @@ function compileAndLower(
 	};
 }
 
-function rewrite(code: string, platform: NativeInteropPlatform) {
-	const result = rewriteNativeModules(ts, code, '/app/foo.js', platform);
+function rewrite(
+	code: string,
+	platform: NativeInteropPlatform,
+	fileName = '/app/foo.js',
+) {
+	const result = rewriteNativeModules(code, fileName, platform, parseModule);
 	return { ...result, code: applySourceEdits(code, result.edits) };
 }
 
@@ -105,7 +110,10 @@ export class Task extends java.lang.Object {
 @__nsRestoreJavaClass
 @JavaProxy('com.example.Task')
 @__nsKeepJavaClass
-@Interfaces([java.lang.Runnable, android.view.View.OnClickListener])
+@Interfaces([
+			java.lang.Runnable,
+			android.view.View.OnClickListener,
+		])
 export class Task extends java.lang.Object {`,
 		);
 		expect(code).not.toContain('ObjCProtocols');
@@ -177,11 +185,11 @@ class Foo extends NSObject {
 			'ios',
 		);
 		expect(code).toContain(
-			`constructor(options) { super(...(options && options[${ARGS}] && Object.keys(options[${ARGS}]).length ? [options[${ARGS}]] : [])); return this; }`,
+			`constructor(options) { super(...(options && options[${ARGS}] && Object.keys(options[${ARGS}]).length ? [options[${ARGS}]] : [])); }`,
 		);
 	});
 
-	it('puts @NativeClass ahead of the other decorators', () => {
+	it('keeps the decorator where it was among the others', () => {
 		const { code } = lower(
 			`import { NativeClass } from 'ns:interop';
 @Other()
@@ -191,7 +199,7 @@ class C extends java.lang.Object {}
 			'android',
 		);
 		expect(code).toMatch(
-			/@NativeClass\n@__nsRestoreJavaClass\n@JavaProxy\('a\.b\.C'\)\n@__nsKeepJavaClass\n@Other\(\)\nclass C/,
+			/@Other\(\)\n@NativeClass\n@__nsRestoreJavaClass\n@JavaProxy\('a\.b\.C'\)\n@__nsKeepJavaClass\nclass C/,
 		);
 	});
 
@@ -379,6 +387,7 @@ let v: View;
 { const View = 2; use(View); }
 `,
 			'android',
+			'/app/foo.ts',
 		);
 		expect(code).toContain('function f(View) { return View; }');
 		expect(code).toContain('const o = { View: 1 }, p = o.View;');
@@ -525,7 +534,9 @@ export { Plain };
 			'Interfaces([java.lang.Runnable, android.view.View.OnClickListener])',
 		);
 		expect(code).toContain('}(java.lang.Object));');
-		expect(code).toContain('return __awaiter(this,');
+		expect(code).toContain(
+			'Task.prototype.later = async function () { await null; };',
+		);
 		expect(code).toContain('__metadata("design:paramtypes", [Object])');
 		expect(code).toContain(
 			'let Plain = Plain_1 = /** @class */ (function (_super) {',
@@ -653,7 +664,7 @@ export class Plain extends android.widget.TextView {
 			/var Task = (_classThis = )?\(_classThis = \/\*\* @class \*\/ \(function \(_super\) \{/,
 		);
 		expect(code).toContain(
-			"__nsRestoreJavaClass,\n        JavaProxy('com.example.Task'),\n        __nsKeepJavaClass,\n        Interfaces([java.lang.Runnable])",
+			"Task = __decorate([__nsRestoreJavaClass, JavaProxy('com.example.Task'), __nsKeepJavaClass, Interfaces([java.lang.Runnable])], Task);",
 		);
 		expect(code).toContain('}(java.lang.Object)));');
 		expect(code).toContain('}(android.widget.TextView)));');
@@ -725,10 +736,10 @@ export { Plain, initializer };
 	])('leaves %s alone', (_, code) => {
 		expect(
 			lowerCompiledNativeClasses(
-				ts,
 				code,
 				'/node_modules/p/index.js',
 				'android',
+				parseModule,
 			),
 		).toEqual({ edits: [], warnings: [], errors: [] });
 	});
@@ -736,7 +747,11 @@ export { Plain, initializer };
 
 describe('rewriteNativeNamespaceImports', () => {
 	function namespaces(code: string) {
-		const result = rewriteNativeNamespaceImports(ts, code, '/app/foo.js');
+		const result = rewriteNativeNamespaceImports(
+			code,
+			'/app/foo.js',
+			parseModule,
+		);
 		return { ...result, code: applySourceEdits(code, result.edits) };
 	}
 

@@ -465,31 +465,20 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				sourceMap: true,
 				declaration: false,
 			},
-			getCustomTransformers() {
-				return {
-					before: [require('../transformers/NativeClass').default],
-				};
-			},
-		})
-		.end()
-		// Ensure pre-loaders run BEFORE ts-loader (loaders execute right-to-left):
-		// order: [ts-loader, native-class-downlevel-loader, native-class-strip-loader]
-		// execution: strip -> downlevel -> ts-loader
-		.use('native-class-downlevel-loader')
-		.loader('native-class-downlevel-loader')
-		.end()
-		.use('native-class-strip-loader')
-		.loader('native-class-strip-loader');
+		});
+
+	// @NativeClass classes become ES5 classes before any compiler sees them;
+	// --env.legacyInterop also lowers ns:interop's NativeClass for runtimes without it
+	config.module
+		.rule('native-class')
+		.pre()
+		.test(/\.(m?[jt]sx?|[cm]ts)$/)
+		.use('native-class-loader')
+		.loader('native-class-loader')
+		.options({ platform, legacyInterop: !!env.legacyInterop });
 
 	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them
 	config.when(!!env.legacyInterop, (config) => {
-		config.module
-			.rule('native-interop-classes')
-			.pre()
-			.test(/\.tsx?$/)
-			.use('native-interop-loader')
-			.loader('native-interop-loader')
-			.options({ platform, phase: 'classes' });
 		config.module
 			.rule('native-interop-modules')
 			.post()

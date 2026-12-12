@@ -1,7 +1,20 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import ts from 'typescript';
-import { isNativeESClassesEnabled, transformNativeClassSource } from '../helpers/nativeclass-transform.js';
-import { postCleanupNativeClass } from '../helpers/nativeclass-transformer-plugin.js';
+import { isNativeESClassesEnabled } from './nativeclass-transform.js';
+import { transformNativeClasses } from './nativeclass-transformer-plugin.js';
+
+const context = {
+	warn(message: string) {
+		throw new Error(`unexpected warning: ${message}`);
+	},
+	error(message: string): never {
+		throw new Error(message);
+	},
+};
+
+function transformNativeClassSource(code: string, id: string) {
+	return transformNativeClasses.call(context, code, id);
+}
 
 const SAMPLE_TS = `
 
@@ -22,12 +35,6 @@ const STACKED_TS = `
 	nested: () => true
 })
 export class StackedImpl extends NSObject { }
-`;
-
-// Marker-only scenario simulating prior textual strip (/*__NativeClass__*/) before class
-const MARKER_ONLY_TS = `
-/*__NativeClass__*/
-export class MarkerImpl extends NSObject { static x() { return 42 } }
 `;
 
 // Hyphenated property name to ensure defineProperty's key stays quoted and enumerable is true
@@ -92,19 +99,8 @@ describe('NativeClass transformer helper', () => {
 		expect(res).toBeTruthy();
 		const code = res!.code;
 		expect(code).not.toContain('@NativeClass');
-		expect(code).not.toContain('/*__NativeClass__*/');
 		expect(/StackedImpl/.test(code)).toBeTruthy();
 		// Confirm downlevel (presence of function wrapper or defineProperty)
-		expect(/Object\.defineProperty\(|function\s*\(/.test(code)).toBeTruthy();
-	});
-
-	it('transforms marker-only class when decorator already stripped', () => {
-		const res = transformNativeClassSource(MARKER_ONLY_TS, '/app/src/marker.ts');
-		expect(res).toBeTruthy();
-		const code = res!.code;
-		expect(code).not.toContain('/*__NativeClass__*/');
-		expect(/MarkerImpl/.test(code)).toBeTruthy();
-		// Confirm ES5 downlevel
 		expect(/Object\.defineProperty\(|function\s*\(/.test(code)).toBeTruthy();
 	});
 
@@ -133,7 +129,6 @@ describe('NativeClass transformer helper', () => {
 		expect(res).toBeTruthy();
 		const code = res!.code;
 		expect(code).not.toContain('@NativeClass');
-		expect(code).not.toContain('/*__NativeClass__*/');
 		// Should convert nested class to ES5 or __extends pattern without __decorate
 		expect(code).toMatch(/function\s*TouchHandlerImpl\s*\(|__extends\(|Object\.defineProperty/);
 		// No __decorate in the transformed output
@@ -141,10 +136,6 @@ describe('NativeClass transformer helper', () => {
 	});
 
 	it('does not emit a duplicate `export { Name }` for multiple exported NativeClasses', () => {
-		// Regression: the dedup guard regex was built with `\s` inside
-		// a template literal (collapsing to literal `s`), so it never matched a real
-		// `export { Name };` and the export was appended unconditionally. With the
-		// fixed regex, each exported class must have exactly one export statement.
 		const TWO_EXPORTED_TS = `
 @NativeClass()
 export class AlphaImpl extends NSObject { a() { return 1 } }
@@ -215,7 +206,7 @@ var AppDelegate = class AppDelegate extends UIResponder {
 AppDelegate.ObjCProtocols = [UIApplicationDelegate];
 AppDelegate = __decorate([NativeClass()], AppDelegate);
 `;
-		const result = postCleanupNativeClass(angularOutput, '/app/src/app-delegate.ios.ts');
+		const result = transformNativeClassSource(angularOutput, '/app/src/app-delegate.ios.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		// Should NOT contain ES6 class syntax anymore
@@ -240,7 +231,7 @@ PDFViewDelegateImpl.ObjCProtocols = [PDFViewDelegate];
 PDFViewDelegateImpl = PDFViewDelegateImpl_1 = __decorate([NativeClass()], PDFViewDelegateImpl);
 var PDFViewDelegateImpl_1;
 `;
-		const result = postCleanupNativeClass(angularOutputWithAlias, '/app/src/pdf-view-delegate.ts');
+		const result = transformNativeClassSource(angularOutputWithAlias, '/app/src/pdf-view-delegate.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		// Should NOT contain ES6 class syntax anymore
@@ -265,7 +256,7 @@ MyLocationManagerDelegate.ObjCProtocols = [CLLocationManagerDelegate];
 MyLocationManagerDelegate = __decorate([NativeClass(), __metadata("design:paramtypes", [])], MyLocationManagerDelegate);
 export { MyLocationManagerDelegate };
 `;
-		const result = postCleanupNativeClass(angularOutputWithMetadata, '/app/src/my-location-manager.ts');
+		const result = transformNativeClassSource(angularOutputWithMetadata, '/app/src/my-location-manager.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		// NativeClass must be gone — that was the actual ReferenceError trigger.
@@ -299,7 +290,7 @@ X.ObjCProtocols = [P];
 X = __decorate([NativeClass(), __metadata("design:paramtypes", [])], X);
 export { X };
 `;
-		const result = postCleanupNativeClass(preImported, '/app/src/x.ts');
+		const result = transformNativeClassSource(preImported, '/app/src/x.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		// __extends reference is still present (used by the IIFE), but NOT imported.
@@ -320,7 +311,7 @@ X.ObjCProtocols = [P];
 X = __decorate([NativeClass()], X);
 export { X };
 `;
-		const result = postCleanupNativeClass(onlyExtendsImport, '/app/src/x.ts');
+		const result = transformNativeClassSource(onlyExtendsImport, '/app/src/x.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		expect(code).toContain('__extends(X');
@@ -337,7 +328,7 @@ var Foo = class Foo extends NSObject {};
 Foo.ObjCProtocols = [SomeProto];
 Foo = __decorate([NativeClass()], Foo);
 `;
-		const result = postCleanupNativeClass(onlyNativeClass, '/app/src/foo.ts');
+		const result = transformNativeClassSource(onlyNativeClass, '/app/src/foo.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		expect(code).not.toMatch(/\bNativeClass\b/);
@@ -352,7 +343,7 @@ Foo = __decorate([NativeClass()], Foo);
 var Bar = class Bar extends NSObject {};
 Bar = __decorate([CustomDecorator(), NativeClass(), AnotherOne()], Bar);
 `;
-		const result = postCleanupNativeClass(mixed, '/app/src/bar.ts');
+		const result = transformNativeClassSource(mixed, '/app/src/bar.ts');
 		expect(result).toBeTruthy();
 		const code = result!.code;
 		expect(code).not.toMatch(/\bNativeClass\b/);
@@ -377,7 +368,6 @@ export class FooImpl extends NSObject {
 		const code = res!.code;
 		// No decorator remnants
 		expect(code).not.toContain('@NativeClass');
-		expect(code).not.toContain('/*__NativeClass__*/');
 		// Should be downleveled to ES5 constructs
 		expect(/Object\.defineProperty\(|function\s*\(/.test(code)).toBeTruthy();
 		// Parse and ensure there is no top-level return statement
@@ -427,7 +417,7 @@ export class FooImpl extends NSObject {
 
 		it('leaves compiled __decorate calls to the runtime', () => {
 			const code = `import { NativeClass } from 'ns:interop';\nlet Foo = class Foo extends NSObject {};\nFoo = __decorate([NativeClass()], Foo);\n`;
-			expect(postCleanupNativeClass(code, '/app/foo.js')).toBeNull();
+			expect(transformNativeClassSource(code, '/app/foo.js')).toBeNull();
 		});
 
 		it('still downlevels the global marker when another module exports a NativeClass', () => {
