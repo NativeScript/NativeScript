@@ -29,6 +29,8 @@ import { getPlatformExtensions } from '../helpers/platform-extensions.js';
 import { findPackageInNodeModules } from '../helpers/module-resolution.js';
 import { createPlatformCssPlugin } from '../helpers/css-platform-plugin.js';
 import { createNativeClassTransformerPlugin } from '../helpers/nativeclass-transformer-plugin.js';
+import { isNativeESClassesEnabled } from '../helpers/nativeclass-transform.js';
+import { nativescriptLegacyInterop, nativescriptNativeNamespaceImports } from '../helpers/native-interop-plugin.js';
 import { getThemeCoreGenericAliases } from '../helpers/theme-core-plugins.js';
 import { postcssConfigPlugin } from '../helpers/postcss-platform-config.js';
 import { getProjectAppPath, getProjectAppRelativePath } from '../helpers/utils.js';
@@ -215,6 +217,15 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			}
 		: undefined;
 
+	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them.
+	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
+		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
+	}
+	// The legacy ns:interop lowering only targets the Android and Apple runtimes.
+	const nativeImports = cliFlags.legacyInterop && platform !== 'windows' ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()];
+	// Dependencies are compiled JS; the source class pass has nothing to lower there.
+	const optimizeDepsNativeImports = nativeImports.filter((plugin) => plugin.name !== 'ns-legacy-interop-classes').map((plugin) => (plugin.transform ? { name: plugin.name, transform: plugin.transform as any } : plugin));
+
 	// Dev (serve) only; builds never read it.
 	const [nativeClassTransform] = createNativeClassTransformerPlugin();
 	const devOptimizeDeps = isDevMode ? getDevOptimizeDeps({ projectRoot, flavor, platform, verbose, extensions: platformExtensions, packageDirs: { '@nativescript/core': NS_CORE_ROOT } }) : undefined;
@@ -228,7 +239,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			transform: {
 				define: getOptimizeDepsDefine(targetMode),
 			},
-			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
+			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...optimizeDepsNativeImports, nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
 	};
 
@@ -252,6 +263,8 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		define: defineConfig,
 		optimizeDeps: optimizeDepsConfig,
 		plugins: [
+			// Ahead of the builtin modules so a leftover ns:interop/ns:native import fails.
+			...nativeImports,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
 			// Apply any dependency-provided `nativescript.vite.mjs` configs.
@@ -419,12 +432,12 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					// Preserve side effects for NativeScript core so classes/functions
 					// aren't tree-shaken out inadvertently. This does NOT cause cross‑chunk duplication;
 					// it only prevents Rollup from dropping modules it considers side‑effect free.
-					// Also preserve side effects for .android/.ios/.windows files which may contain
+					// Also preserve side effects for platform files which may contain
 					// other decorated classes that register with the native runtime
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|windows)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|visionos|windows)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

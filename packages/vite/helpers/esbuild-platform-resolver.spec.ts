@@ -31,6 +31,14 @@ describe('optimizeDepsPlatformResolver', () => {
 		expect(resolve('./helper')).toBe(ios);
 	});
 
+	it('on visionOS resolves the .visionos file, then the .ios file', () => {
+		const ios = file('helper.ios.js');
+		expect(resolve('./helper', 'visionos')).toBe(ios);
+		const visionos = file('helper.visionos.js');
+		expect(resolve('./helper', 'visionos')).toBe(visionos);
+		expect(resolve('./helper')).toBe(ios);
+	});
+
 	it('keeps a stylesheet out of the pre-bundle, preferring its platform file', () => {
 		const css = file('app.css');
 		expect(resolve('./app.css')).toEqual({ id: css, external: true });
