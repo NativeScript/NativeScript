@@ -1,9 +1,9 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { FrameBase } from './frame-common';
 import { frameStack, topmostForWindow, _pushInFrameStack } from './frame-stack';
 import { setActiveWindow } from '../../application/helpers-common';
 import type { NativeWindow } from '../../native-window';
-import type { BackstackEntry } from './frame-interfaces';
+import type { BackstackEntry, NavigationEntry } from './frame-interfaces';
 import { NavigationType } from './frame-interfaces';
 import { View } from '../core/view';
 import { ViewBase } from '../core/view-base';
@@ -388,5 +388,240 @@ describe('frame stack presentation', () => {
 
 		expect(FrameBase.topmost()).toBe(demosFrame);
 		expect(stackIds()).toEqual(['home', 'demos']);
+	});
+});
+
+describe('navigating with a seeded backstack', () => {
+	afterEach(() => {
+		frameStack.splice(0).forEach((frame) => (frame._isInFrameStack = false));
+	});
+
+	/**
+	 * Page doubles: the frame only calls into a page to raise events and to tear it down,
+	 * which is what these tests observe.
+	 */
+	function createPage(name: string): any {
+		return {
+			name,
+			isLoaded: false,
+			frame: undefined,
+			onNavigatedFrom: vi.fn(),
+			_tearDownUI: vi.fn(),
+		};
+	}
+
+	function entryFor(page: any, navigationEntry: NavigationEntry = {}): BackstackEntry {
+		return { entry: navigationEntry, resolvedPage: page, navDepth: undefined, fragmentTag: undefined };
+	}
+
+	function withHistory(frame: FrameBase, length: number): BackstackEntry[] {
+		const history = Array.from({ length }, (_, i) => entryFor(createPage(`old${i}`)));
+		backStackOf(frame).push(...history);
+		frame._currentEntry = entryFor(createPage('current'));
+
+		return history;
+	}
+
+	function queuedEntry(frame: FrameBase): BackstackEntry {
+		return navigationQueueOf(frame)[navigationQueueOf(frame).length - 1].entry;
+	}
+
+	it('creates the seeded pages bottom first, before the navigated page, without showing them', () => {
+		const frame = new FrameBase();
+		const created: string[] = [];
+		const create = (name: string) => () => {
+			created.push(name);
+			return createPage(name);
+		};
+		const bottom: NavigationEntry = { create: create('bottom'), context: 1 };
+		const middle: NavigationEntry = { create: create('middle'), context: 2 };
+
+		frame.navigate({ create: create('top'), backstack: [bottom, middle] });
+
+		expect(created).toEqual(['bottom', 'middle', 'top']);
+		const seeded = queuedEntry(frame).seededBackstack;
+		expect(seeded.map((seed) => seed.entry)).toEqual([bottom, middle]);
+		expect(seeded.map((seed) => seed.resolvedPage.name)).toEqual(['bottom', 'middle']);
+		expect(frame.backStack).toEqual([]);
+	});
+
+	it('reports back navigation for a pending first navigation with a single seed', () => {
+		const frame = new FrameBase();
+
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+
+		expect(frame.canGoBack()).toBe(true);
+	});
+
+	it('reports back navigation for a single seed queued behind a pending first navigation', () => {
+		const frame = new FrameBase();
+
+		frame.navigate({ create: () => createPage('default') });
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+
+		expect(frame.canGoBack()).toBe(true);
+	});
+
+	it('reports back navigation for a forward navigation queued behind a pending first clearHistory navigation', () => {
+		const frame = new FrameBase();
+
+		frame.navigate({ create: () => createPage('first'), clearHistory: true });
+		frame.navigate({ create: () => createPage('second') });
+
+		expect(frame.canGoBack()).toBe(true);
+	});
+
+	it('treats an empty seed like a plain navigation unless it clears history', () => {
+		const first = new FrameBase();
+		first.navigate({ create: () => createPage('top'), backstack: [] });
+		const later = new FrameBase();
+		withHistory(later, 2);
+		later.navigate({ create: () => createPage('top'), backstack: [] });
+		const cleared = new FrameBase();
+		withHistory(cleared, 2);
+		cleared.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [] });
+
+		expect(first.canGoBack()).toBe(false);
+		expect(later.canGoBack()).toBe(true);
+		expect(cleared.canGoBack()).toBe(false);
+	});
+
+	it('counts only the seeds of a pending navigation that clears history', () => {
+		const frame = new FrameBase();
+		withHistory(frame, 3);
+
+		frame.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [{ create: () => createPage('seed') }] });
+		frame.goBack();
+
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('counts the history, the current page and the seeds of a pending navigation that keeps history', () => {
+		const frame = new FrameBase();
+		withHistory(frame, 1);
+
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		frame.goBack();
+		frame.goBack();
+
+		expect(frame.canGoBack()).toBe(true);
+		frame.goBack();
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('does not count a current page hidden from the backstack', () => {
+		const frame = new FrameBase();
+		frame._currentEntry = entryFor(createPage('hidden'), { backstackVisible: false });
+
+		frame.navigate({ create: () => createPage('top') });
+
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('does not clear history for a backstack without clearHistory', () => {
+		const entry = entryFor(createPage('top'));
+		entry.seededBackstack = [entryFor(createPage('seed'))];
+
+		expect(FrameBase._clearsHistory(entry, NavigationType.forward)).toBe(false);
+	});
+
+	it('puts the seeds above the history and the current page when history is kept', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 2);
+		const current = frame._currentEntry;
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
+		const top = queuedEntry(frame);
+		const seeded = top.seededBackstack;
+		const removed = vi.spyOn(frame, '_removeEntry');
+
+		frame._updateBackstack(top, NavigationType.forward);
+
+		expect(frame.backStack).toEqual([...history, current, ...seeded]);
+		expect(top.seededBackstack).toBeUndefined();
+		expect(removed).not.toHaveBeenCalled();
+	});
+
+	it('drops a current page hidden from the backstack below the seeds', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 1);
+		const hidden = entryFor(createPage('hidden'), { backstackVisible: false });
+		frame._currentEntry = hidden;
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		const top = queuedEntry(frame);
+		const seeded = top.seededBackstack;
+		const removed = vi.spyOn(frame, '_removeEntry');
+
+		frame._updateBackstack(top, NavigationType.forward);
+
+		expect(frame.backStack).toEqual([...history, ...seeded]);
+		expect(removed.mock.calls.map(([entry]) => entry)).toEqual([hidden]);
+	});
+
+	it('goes back past the seeds into the kept history', () => {
+		const frame = new FrameBase();
+		const [old] = withHistory(frame, 1);
+		const previous = frame._currentEntry;
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('seed') }] });
+		const top = queuedEntry(frame);
+		const [seed] = top.seededBackstack;
+		frame._updateBackstack(top, NavigationType.forward);
+		frame._currentEntry = top;
+		navigationQueueOf(frame).length = 0;
+
+		frame.goBack(previous);
+
+		expect(queuedEntry(frame)).toBe(previous);
+		expect(frame.canGoBack()).toBe(true);
+
+		const removed = vi.spyOn(frame, '_removeEntry');
+		frame._updateBackstack(previous, NavigationType.back);
+		expect(frame.backStack).toEqual([old]);
+		expect(removed.mock.calls.map(([entry]) => entry)).toEqual([seed, top]);
+	});
+
+	it('replaces the history with the seeds when navigating with clearHistory', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 2);
+		const current = frame._currentEntry;
+		frame.navigate({ create: () => createPage('top'), clearHistory: true, backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
+		const top = queuedEntry(frame);
+		const seeded = top.seededBackstack;
+		const removed = vi.spyOn(frame, '_removeEntry');
+
+		frame._updateBackstack(top, NavigationType.forward);
+
+		expect(frame.backStack).toEqual(seeded);
+		expect(top.seededBackstack).toBeUndefined();
+		expect(removed.mock.calls.map(([entry]) => entry)).toEqual([...history, current]);
+		seeded.forEach((seed) => expect(seed.resolvedPage._tearDownUI).not.toHaveBeenCalled());
+	});
+
+	it('goes back to a seeded entry below the top of the backstack', () => {
+		const frame = new FrameBase();
+		frame.navigate({ create: () => createPage('top'), backstack: [{ create: () => createPage('bottom') }, { create: () => createPage('middle') }] });
+		const top = queuedEntry(frame);
+		const [bottom] = top.seededBackstack;
+		frame._updateBackstack(top, NavigationType.forward);
+		frame._currentEntry = top;
+		navigationQueueOf(frame).length = 0;
+
+		frame.goBack(bottom);
+
+		expect(queuedEntry(frame)).toBe(bottom);
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('keeps the history when a page navigated with a backstack is replaced', () => {
+		const frame = new FrameBase();
+		const history = withHistory(frame, 2);
+		const replacement = entryFor(createPage('replacement'), { clearHistory: true, backstack: [{}] });
+
+		expect(FrameBase._clearsHistory(replacement, NavigationType.replace)).toBe(false);
+		navigationQueueOf(frame).push({ entry: replacement, isBackNavigation: false, navigationType: NavigationType.replace });
+		expect(frame.canGoBack()).toBe(true);
+
+		frame._updateBackstack(replacement, NavigationType.replace);
+
+		expect(frame.backStack).toEqual(history);
 	});
 });

@@ -234,6 +234,192 @@ export function test_page_parent_when_navigate_back() {
 	pages.length = 0;
 }
 
+interface SeededPage {
+	page: Page;
+	navigatingTo: Array<{ isBack: boolean; context: any }>;
+}
+
+function createSeededPage(): SeededPage {
+	const page = new Page();
+	const seeded: SeededPage = { page, navigatingTo: [] };
+	page.on(Page.navigatingToEvent, (args: any) => seeded.navigatingTo.push({ isBack: args.isBackNavigation, context: args.context }));
+
+	return seeded;
+}
+
+function assertBackstackPages(frame: Frame, expected: Page[], message: string) {
+	const actual = frame.backStack.map((entry) => entry.resolvedPage);
+	TKUnit.assertEqual(actual.length, expected.length, `${message} length`);
+	expected.forEach((page, i) => TKUnit.assertEqual(actual[i], page, `${message} [${i}]`));
+}
+
+function assertNotShown(seeded: SeededPage, message: string) {
+	TKUnit.assertFalse(!!seeded.page.isLoaded, `${message} loaded`);
+	TKUnit.assertNull(seeded.page.parent, `${message} parent`);
+	TKUnit.assertEqual(seeded.navigatingTo.length, 0, `${message} navigatingTo`);
+}
+
+export function test_navigate_with_backstack_goes_back_through_seeded_pages() {
+	const frame = Frame.topmost();
+	frame.navigate({ create: () => new Page(), clearHistory: true });
+	emptyNavigationQueue(frame);
+
+	const bottom = createSeededPage();
+	const middle = createSeededPage();
+	const top = new Page();
+	frame.navigate({
+		create: () => top,
+		clearHistory: true,
+		backstack: [
+			{ create: () => bottom.page, context: 'bottom' },
+			{ create: () => middle.page, context: 'middle' },
+		],
+	});
+	emptyNavigationQueue(frame);
+
+	TKUnit.assertEqual(frame.currentPage, top, 'top shown');
+	assertBackstackPages(frame, [bottom.page, middle.page], 'seeded backstack');
+	TKUnit.assertTrue(frame.canGoBack(), 'can go back');
+	assertNotShown(bottom, 'bottom');
+	assertNotShown(middle, 'middle');
+
+	frame.goBack();
+	emptyNavigationQueue(frame);
+
+	TKUnit.assertEqual(frame.currentPage, middle.page, 'middle shown');
+	TKUnit.assertDeepEqual(middle.navigatingTo, [{ isBack: true, context: 'middle' }], 'middle navigatingTo');
+	TKUnit.assertTrue(middle.page.isLoaded, 'middle loaded');
+	TKUnit.assertEqual(frame.backStack.length, 1, 'backstack after first back');
+	assertNotShown(bottom, 'bottom after first back');
+
+	frame.goBack();
+	emptyNavigationQueue(frame);
+
+	TKUnit.assertEqual(frame.currentPage, bottom.page, 'bottom shown');
+	TKUnit.assertDeepEqual(bottom.navigatingTo, [{ isBack: true, context: 'bottom' }], 'bottom navigatingTo');
+	TKUnit.assertEqual(frame.backStack.length, 0, 'backstack after second back');
+	TKUnit.assertFalse(frame.canGoBack(), 'cannot go back');
+	TKUnit.assertNull(top.parent, 'top removed');
+	TKUnit.assertNull(middle.page.parent, 'middle removed');
+}
+
+export function test_navigate_with_backstack_goes_back_to_a_seeded_entry() {
+	const frame = Frame.topmost();
+	const bottom = createSeededPage();
+	const middle = createSeededPage();
+	frame.navigate({ create: () => new Page(), clearHistory: true, backstack: [{ create: () => bottom.page }, { create: () => middle.page }] });
+	emptyNavigationQueue(frame);
+
+	frame.goBack(frame.backStack[0]);
+	emptyNavigationQueue(frame);
+
+	TKUnit.assertEqual(frame.currentPage, bottom.page, 'bottom shown');
+	TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+	assertNotShown(middle, 'skipped middle');
+}
+
+export function test_navigate_with_backstack_and_clear_history_replaces_history() {
+	const frame = Frame.topmost();
+	frame.navigate(() => new Page());
+	frame.navigate(() => new Page());
+	emptyNavigationQueue(frame);
+	const previous = frame.backStack.map((entry) => entry.resolvedPage);
+
+	const seed = createSeededPage();
+	frame.navigate({ create: () => new Page(), clearHistory: true, backstack: [{ create: () => seed.page }] });
+	emptyNavigationQueue(frame);
+
+	assertBackstackPages(frame, [seed.page], 'seeded backstack');
+	previous.forEach((page, i) => TKUnit.assertNull(page.parent, `previous page ${i} removed`));
+
+	frame.navigate({ create: () => new Page(), clearHistory: true, backstack: [] });
+	emptyNavigationQueue(frame);
+
+	TKUnit.assertEqual(frame.backStack.length, 0, 'empty seed clears history');
+	TKUnit.assertFalse(frame.canGoBack(), 'cannot go back');
+	assertNotShown(seed, 'cleared seed');
+}
+
+function goBackTo(frame: Frame, page: Page, message: string, entry?: any) {
+	frame.goBack(entry);
+	emptyNavigationQueue(frame);
+	TKUnit.assertEqual(frame.currentPage, page, message);
+}
+
+export function test_navigate_with_backstack_keeps_history() {
+	const frame = Frame.topmost();
+	const first = new Page();
+	const second = new Page();
+	frame.navigate({ create: () => first, clearHistory: true });
+	frame.navigate({ create: () => second });
+	emptyNavigationQueue(frame);
+
+	const bottom = createSeededPage();
+	const middle = createSeededPage();
+	frame.navigate({ create: () => new Page(), backstack: [{ create: () => bottom.page, context: 'bottom' }, { create: () => middle.page }] });
+	emptyNavigationQueue(frame);
+
+	assertBackstackPages(frame, [first, second, bottom.page, middle.page], 'kept history then seeds');
+	assertNotShown(bottom, 'bottom');
+	assertNotShown(middle, 'middle');
+
+	goBackTo(frame, middle.page, 'middle shown');
+	goBackTo(frame, bottom.page, 'bottom shown');
+	TKUnit.assertDeepEqual(bottom.navigatingTo, [{ isBack: true, context: 'bottom' }], 'bottom navigatingTo');
+	goBackTo(frame, second, 'previous page shown');
+	goBackTo(frame, first, 'oldest page shown');
+	TKUnit.assertEqual(frame.backStack.length, 0, 'backstack');
+	TKUnit.assertNull(bottom.page.parent, 'bottom removed');
+}
+
+export function test_navigate_with_backstack_over_a_page_hidden_from_the_backstack() {
+	const frame = Frame.topmost();
+	const first = new Page();
+	const hidden = new Page();
+	frame.navigate({ create: () => first, clearHistory: true });
+	frame.navigate({ create: () => hidden, backstackVisible: false });
+	emptyNavigationQueue(frame);
+
+	const seed = createSeededPage();
+	frame.navigate({ create: () => new Page(), backstack: [{ create: () => seed.page }] });
+	emptyNavigationQueue(frame);
+
+	assertBackstackPages(frame, [first, seed.page], 'hidden page dropped');
+	TKUnit.assertNull(hidden.parent, 'hidden page removed');
+
+	goBackTo(frame, seed.page, 'seed shown');
+	goBackTo(frame, first, 'first shown');
+}
+
+export function test_navigate_with_backstack_goes_back_past_the_seeds() {
+	const frame = Frame.topmost();
+	const first = new Page();
+	const second = new Page();
+	frame.navigate({ create: () => first, clearHistory: true });
+	frame.navigate({ create: () => second });
+	emptyNavigationQueue(frame);
+
+	const seed = createSeededPage();
+	frame.navigate({ create: () => new Page(), backstack: [{ create: () => seed.page }] });
+	emptyNavigationQueue(frame);
+
+	goBackTo(frame, second, 'previous page shown', frame.backStack[1]);
+	assertBackstackPages(frame, [first], 'older history kept');
+	assertNotShown(seed, 'skipped seed');
+}
+
+export function test_navigate_with_empty_backstack_keeps_history() {
+	const frame = Frame.topmost();
+	const first = new Page();
+	frame.navigate({ create: () => first, clearHistory: true });
+	emptyNavigationQueue(frame);
+
+	frame.navigate({ create: () => new Page(), backstack: [] });
+	emptyNavigationQueue(frame);
+
+	assertBackstackPages(frame, [first], 'plain navigation');
+}
+
 export function test_frame_retrieval_API_when_navigating() {
 	const initialFrame = new Frame();
 	initialFrame.id = 'initialFrame';
