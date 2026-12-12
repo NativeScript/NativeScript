@@ -268,7 +268,7 @@ export class ActionBar extends ActionBarBase {
 			}
 
 			// Set navigation content description, used by screen readers for the vision-impaired users
-			this.nativeViewProtected.setNavigationContentDescription(navButton.text || null);
+			this.nativeViewProtected.setNavigationContentDescription(navButton._getAccessibilityDescription() || null);
 
 			const navBtn = new WeakRef(navButton);
 			this.nativeViewProtected.setNavigationOnClickListener(
@@ -355,6 +355,11 @@ export class ActionBar extends ActionBarBase {
 
 			const showAsAction = getShowAsAction(item);
 			menuItem.setShowAsAction(showAsAction);
+
+			const accessibilityDescription = item._getAccessibilityDescription();
+			if (accessibilityDescription) {
+				menuItem.setContentDescription(accessibilityDescription);
+			}
 		}
 	}
 
