@@ -331,7 +331,7 @@ exports[`vue configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos).(w+)$/
+      /.(ios|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -347,10 +347,12 @@ exports[`vue configuration for android 1`] = `
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process'
       }
     ),
@@ -734,7 +736,7 @@ exports[`vue configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos).(w+)$/
+      /.(android|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -750,10 +752,12 @@ exports[`vue configuration for ios 1`] = `
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process'
       }
     ),

@@ -360,6 +360,18 @@ const b = Base;
 		expect(code).toContain('const b = globalThis.NSObject;');
 	});
 
+	it('resolves ns:native/ios namespaces on tvOS', () => {
+		const { code } = rewrite(
+			`import { UIView, NSObject as Base } from 'ns:native/ios/UIKit';
+const a = UIView;
+const b = Base;
+`,
+			'tvos',
+		);
+		expect(code).toContain('const a = UIView;');
+		expect(code).toContain('const b = globalThis.NSObject;');
+	});
+
 	it('reads other platforms’ namespaces as empty', () => {
 		const { code } = rewrite(
 			`import { View } from 'ns:native/android/android.view';

@@ -12,6 +12,7 @@ global.__DEV__ = true;
 global.__ANDROID__ = false;
 global.__IOS__ = true;
 global.__VISIONOS__ = false;
+global.__TVOS__ = false;
 global.__APPLE__ = true;
 global.__COMMONJS__ = false;
 // Injected by the bundler in a real app; the css-tree parser is the default.

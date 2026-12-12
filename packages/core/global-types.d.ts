@@ -124,6 +124,7 @@ declare module globalThis {
 	var isIOS: boolean;
 	var isAndroid: boolean;
 	var isVisionOS: boolean;
+	var isTvOS: boolean;
 	var isDisplayedEventFired: boolean;
 	var autoLoadPolyfills: boolean;
 	var __requireOverride: (name: string, dir: string) => any;
@@ -140,6 +141,7 @@ declare const __COMMONJS__: boolean;
 declare const __ANDROID__: boolean;
 declare const __IOS__: boolean;
 declare const __VISIONOS__: boolean;
+declare const __TVOS__: boolean;
 declare const __APPLE__: boolean;
 
 declare function setTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]): number;
