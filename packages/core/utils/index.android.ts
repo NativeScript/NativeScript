@@ -2,7 +2,7 @@ import { Trace } from '../trace';
 import { getFileExtension } from './utils-shared';
 import { SDK_VERSION } from './constants';
 import { android as androidUtils } from './native-helper';
-import { topmost } from '../ui/frame/frame-stack';
+import { getTopmostModalDialog } from './native-helper-for-android';
 import { debounce, throttle } from './shared';
 
 export { clearInterval, clearTimeout, setInterval, setTimeout } from '../timer';
@@ -228,8 +228,7 @@ export function dismissSoftInput(nativeView?: any): void {
 
 export function dismissKeyboard() {
 	dismissSoftInput();
-	const modalDialog = (topmost()?._modalParent ?? (topmost()?.modal as any))?._dialogFragment?.getDialog();
-	const view = modalDialog ?? androidUtils.getCurrentActivity();
+	const view = getTopmostModalDialog() ?? androidUtils.getCurrentActivity();
 	if (view) {
 		const focus = view.getCurrentFocus();
 

@@ -24,6 +24,7 @@ import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilit
 import { AccessibilityLiveRegion, AccessibilityRole, AndroidAccessibilityEvent, AccessibilityState } from '../../../accessibility';
 import * as Utils from '../../../utils';
 import { SDK_VERSION } from '../../../utils/constants';
+import { getClosestDialogFragment } from '../../../utils/native-helper-for-android';
 import { BoxShadow } from '../../styling/box-shadow';
 import { NativeScriptAndroidView } from '../../utils';
 
@@ -1430,16 +1431,9 @@ export class View extends ViewCommon {
 	}
 
 	getClosestWindow(): android.view.Window {
-		// When it comes to modals, check parent as it may not be the modal root view itself
-		const view = this.parent ?? this;
-		const dialogFragment = (view as this)._dialogFragment;
-		if (dialogFragment) {
-			const dialog = dialogFragment.getDialog();
-			if (dialog) {
-				return dialog.getWindow();
-			}
-		}
-		return this._context.getWindow();
+		const dialog = getClosestDialogFragment(this)?.getDialog();
+
+		return dialog ? dialog.getWindow() : this._context.getWindow();
 	}
 
 	setAccessibilityIdentifier(view, value) {
