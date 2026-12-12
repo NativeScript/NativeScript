@@ -494,6 +494,49 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 		this._navigateCore(backstackEntry);
 	}
 
+	/**
+	 * Starts a back navigation to the last backstack entry whose progress a gesture drives.
+	 * Raises the navigating events; the platform completes or aborts it.
+	 * @internal
+	 */
+	public _startInteractiveBackNavigation(): BackstackEntry {
+		if (this._executingContext || !this.navigationQueueIsEmpty() || !this.canGoBack()) {
+			return null;
+		}
+
+		const entry = this._backStack[this._backStack.length - 1];
+		const navigationContext: NavigationContext = {
+			entry,
+			isBackNavigation: true,
+			navigationType: NavigationType.back,
+		};
+
+		this._navigationQueue.push(navigationContext);
+		this._executingContext = navigationContext;
+		this._onNavigatingTo(entry, true);
+
+		return entry;
+	}
+
+	/**
+	 * Drops an interactive back navigation without raising navigated events.
+	 * @internal
+	 */
+	public _abortInteractiveBackNavigation(): void {
+		const navigationContext = this._executingContext;
+		if (!navigationContext) {
+			return;
+		}
+
+		const index = this._navigationQueue.indexOf(navigationContext);
+		if (index !== -1) {
+			this._navigationQueue.splice(index, 1);
+		}
+
+		this._executingContext = null;
+		this._processNextNavigationEntry();
+	}
+
 	@profile
 	performGoBack(navigationContext: NavigationContext) {
 		const backstack = this._backStack;

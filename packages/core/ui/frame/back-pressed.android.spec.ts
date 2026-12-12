@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Frame, _activityHandlesBackPressed, _dispatchActivityBackPressed, _trackBackPressedCallback } from './index.android';
+import { Frame, _activityHandlesBackPressed, _dispatchActivityBackPressed, _interactiveBackFrame, _trackBackPressedCallback } from './index.android';
 import { CALLBACKS } from './frame-helper-for-android';
 import { _onEventListenersChanged } from '../../application/back-pressed-listeners';
 import { View } from '../core/view';
@@ -156,5 +156,35 @@ describe('Android activity back press enabled state', () => {
 		_onEventListenersChanged('activityBackPressed');
 		await Promise.resolve();
 		expect(callback.setEnabled).toHaveBeenLastCalledWith(false);
+	});
+
+	it('lets the frame that would go back follow a back gesture', () => {
+		const root = stubView(Frame.prototype, { canGoBack: true });
+		stack.topmost = stubView(Frame.prototype, { parent: root });
+
+		expect(_interactiveBackFrame(activity, root)).toBe(root);
+	});
+
+	it('lets the descendant frame of a non-frame root follow a back gesture', () => {
+		const root = stubView(View.prototype);
+		const frame = stubView(Frame.prototype, { canGoBack: true, parent: root });
+		stack.topmost = frame;
+
+		expect(_interactiveBackFrame(activity, root)).toBe(frame);
+	});
+
+	it('lets no frame follow a back gesture that a listener could cancel', () => {
+		const frame = stubView(Frame.prototype, { canGoBack: true });
+		stack.topmost = frame;
+		androidApplication.hasListeners.mockReturnValue(true);
+
+		expect(_interactiveBackFrame(activity, frame)).toBeNull();
+	});
+
+	it('lets no frame follow a back gesture when none can go back', () => {
+		const frame = stubView(Frame.prototype, { queueEmpty: false });
+		stack.topmost = frame;
+
+		expect(_interactiveBackFrame(activity, frame)).toBeNull();
 	});
 });

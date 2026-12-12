@@ -2,14 +2,16 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { Frame } from './index.android';
 import { NavigationType } from './frame-common';
 
-const { _setAndroidFragmentTransitions, _updateTransitions } = vi.hoisted(() => ({
+const { _setAndroidFragmentTransitions, _updateTransitions, _clearEntry, _clearFragment } = vi.hoisted(() => ({
 	_setAndroidFragmentTransitions: vi.fn(),
 	_updateTransitions: vi.fn(),
+	_clearEntry: vi.fn(),
+	_clearFragment: vi.fn(),
 }));
 
 vi.mock('./fragment.transitions', () => ({
-	_clearEntry: vi.fn(),
-	_clearFragment: vi.fn(),
+	_clearEntry,
+	_clearFragment,
 	_getAnimatedEntries: vi.fn(),
 	_getTransitionState: vi.fn(),
 	_restoreTransitionState: vi.fn(),
@@ -24,7 +26,7 @@ const transition = { name: 'slide' };
 
 function createTransaction() {
 	const transaction: any = {};
-	for (const method of ['replace', 'add', 'hide', 'show', 'remove', 'setMaxLifecycle', 'setReorderingAllowed', 'runOnCommit', 'commitAllowingStateLoss']) {
+	for (const method of ['replace', 'add', 'hide', 'show', 'remove', 'setMaxLifecycle', 'setReorderingAllowed', 'runOnCommit', 'commitAllowingStateLoss', 'commitNowAllowingStateLoss']) {
 		transaction[method] = vi.fn(() => transaction);
 	}
 
@@ -319,5 +321,136 @@ describe('Android Frame fragment transactions', () => {
 
 		expect(hidden.transaction.remove).toHaveBeenCalledWith(hidden);
 		expect(shown.transaction.remove).not.toHaveBeenCalled();
+	});
+});
+
+describe('Android Frame interactive back', () => {
+	let animationListener: { onAnimationEnd(): void };
+
+	beforeAll(() => {
+		(global as any).android.view.animation = { DecelerateInterpolator: class {} };
+		(global as any).android.animation = {
+			Animator: {
+				AnimatorListener: class {
+					constructor(implementation: object) {
+						Object.assign(this, implementation);
+					}
+				},
+			},
+		};
+	});
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		animationListener = undefined;
+	});
+
+	function createView() {
+		const animator: any = {};
+		for (const method of ['cancel', 'scaleX', 'scaleY', 'translationX', 'alpha', 'setDuration', 'setInterpolator']) {
+			animator[method] = vi.fn(() => animator);
+		}
+		animator.setListener = vi.fn((listener) => {
+			animationListener = listener ?? animationListener;
+			return animator;
+		});
+
+		return {
+			animator,
+			animate: () => animator,
+			getWidth: () => 1000,
+			getScaleX: () => 0.9,
+			setScaleX: vi.fn(),
+			setScaleY: vi.fn(),
+			setTranslationX: vi.fn(),
+			setAlpha: vi.fn(),
+		};
+	}
+
+	function createInteractiveFrame(previousFragment = createFragment({ hidden: true })) {
+		const previous: any = { ...entry('previous'), fragment: previousFragment, resolvedPage: { nativeViewProtected: createView(), isLoaded: true, callUnloaded: vi.fn() } };
+		const current: any = { ...entry('current'), fragment: createFragment(), resolvedPage: { nativeViewProtected: createView() } };
+		const frame: any = Object.create(Frame.prototype);
+		Object.defineProperty(frame, 'nativeViewProtected', { value: { isLaidOut: () => true }, writable: true });
+		Object.defineProperty(frame, 'backStack', { value: [previous] });
+		frame._currentEntry = current;
+		frame._startInteractiveBackNavigation = vi.fn(() => {
+			frame._executingContext = { entry: previous, navigationType: NavigationType.back };
+			return previous;
+		});
+		frame._abortInteractiveBackNavigation = vi.fn();
+		frame.setCurrent = vi.fn();
+
+		return { frame, previous, current };
+	}
+
+	it('reveals the kept previous page without its transitions', () => {
+		const { frame, previous } = createInteractiveFrame();
+
+		expect(frame._startInteractiveBack(0)).toBe(true);
+
+		expect(frame._startInteractiveBackNavigation).toHaveBeenCalled();
+		expect(_clearFragment).toHaveBeenCalledWith(previous);
+		expect(previous.fragment.transaction.show).toHaveBeenCalledWith(previous.fragment);
+		expect(previous.fragment.transaction.commitNowAllowingStateLoss).toHaveBeenCalled();
+	});
+
+	it('does not follow the gesture when the previous page has no kept fragment', () => {
+		const { frame } = createInteractiveFrame(createFragment({ hidden: false }));
+
+		expect(frame._startInteractiveBack(0)).toBe(false);
+		expect(frame._startInteractiveBackNavigation).not.toHaveBeenCalled();
+	});
+
+	it('scales the current page and shifts it away from the gesture edge', () => {
+		const { frame, current } = createInteractiveFrame();
+		frame._startInteractiveBack(1);
+
+		frame._updateInteractiveBack(0.5);
+
+		const view = current.resolvedPage.nativeViewProtected;
+		expect(view.setScaleX).toHaveBeenLastCalledWith(0.95);
+		expect(view.setTranslationX.mock.lastCall[0]).toBeLessThan(0);
+	});
+
+	it('completes the navigation once the commit animation ends', () => {
+		const { frame, previous, current } = createInteractiveFrame();
+		frame._startInteractiveBack(0);
+
+		expect(frame._commitInteractiveBack()).toBe(true);
+		expect(frame.setCurrent).not.toHaveBeenCalled();
+		animationListener.onAnimationEnd();
+
+		const transaction = previous.fragment.transaction;
+		expect(_clearEntry).toHaveBeenCalledWith(current);
+		expect(transaction.remove).toHaveBeenCalledWith(current.fragment);
+		expect(transaction.setMaxLifecycle).toHaveBeenCalledWith(previous.fragment, 'RESUMED');
+		expect(_updateTransitions).toHaveBeenCalledWith(previous);
+		expect(frame.setCurrent).toHaveBeenCalledWith(previous, NavigationType.back);
+		expect(frame._commitInteractiveBack()).toBe(false);
+	});
+
+	it('leaves completing the navigation to the gesture while it is active', () => {
+		const { frame, previous, current } = createInteractiveFrame();
+		frame._startInteractiveBack(0);
+
+		Frame.prototype.setCurrent.call(frame, previous, NavigationType.back);
+
+		expect(frame._currentEntry).toBe(current);
+	});
+
+	it('hides the previous page again once the cancel animation ends', () => {
+		const { frame, previous, current } = createInteractiveFrame();
+		frame._startInteractiveBack(0);
+
+		frame._cancelInteractiveBack();
+		animationListener.onAnimationEnd();
+
+		expect(previous.fragment.transaction.hide).toHaveBeenCalledWith(previous.fragment);
+		expect(_updateTransitions).toHaveBeenCalledWith(previous);
+		expect(previous.resolvedPage.callUnloaded).toHaveBeenCalled();
+		expect(frame._resolvedPage).toBe(current.resolvedPage);
+		expect(frame._abortInteractiveBackNavigation).toHaveBeenCalled();
+		expect(frame.setCurrent).not.toHaveBeenCalled();
 	});
 });
