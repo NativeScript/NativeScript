@@ -1,5 +1,7 @@
 import path from 'path';
 import { readdirSync, statSync, existsSync, mkdirSync } from 'fs';
+import { stripVTControlCharacters } from 'util';
+import type { ResolvedConfig } from 'vite';
 
 let isInitialBuild = true;
 
@@ -34,6 +36,29 @@ export function cliBuildMessage(files: string[], buildType: CliBuildMessage['bui
 	};
 }
 
+/**
+ * Sent when a `vite build --watch` build fails, so the CLI can stop waiting
+ * for that build's {@link CliBuildMessage}. `buildType` is `initial` until a
+ * build has succeeded.
+ */
+export interface CliBuildErrorMessage {
+	type: 'nativescript:build-error';
+	buildType: CliBuildMessage['buildType'];
+	message: string;
+}
+
+export function cliBuildErrorMessage(message: string, buildType: CliBuildMessage['buildType']): CliBuildErrorMessage {
+	return {
+		type: 'nativescript:build-error',
+		buildType,
+		message: stripVTControlCharacters(message)
+			.split('\n')
+			.filter((line) => !/^\s+at /.test(line))
+			.join('\n')
+			.trim(),
+	};
+}
+
 // NativeScript CLI integration for live reloads, non-HMR rebuilds
 export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; verbose: boolean }) {
 	// Capture emitted files directly from Rollup hooks to avoid relying on FS state
@@ -44,6 +69,19 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 		apply: 'build',
 		// Ensure we run after other plugins (like vite-plugin-static-copy)
 		enforce: 'post' as const,
+		configResolved(config: ResolvedConfig) {
+			if (!opts.isDevMode || !config.build.watch || typeof process.send !== 'function') return;
+			// Vite logs every failed watch build here with `{ error }`. closeBundle
+			// can't carry the failure: rolldown skips it when another plugin's
+			// buildEnd throws.
+			const logError = config.logger.error;
+			config.logger.error = (msg, options) => {
+				if (options?.error) {
+					process.send(cliBuildErrorMessage(msg, isInitialBuild ? 'initial' : 'incremental'));
+				}
+				logError.call(config.logger, msg, options);
+			};
+		},
 		// Use Rollup hook to record emitted file names (relative to output dir)
 		generateBundle(options, bundle) {
 			try {
