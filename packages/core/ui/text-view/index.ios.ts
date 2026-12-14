@@ -285,6 +285,22 @@ export class TextView extends TextViewBaseCommon {
 		this.nativeTextViewProtected.editable = value;
 	}
 
+	private _textRebuilt = false;
+
+	_setNativeText(reset = false): void {
+		super._setNativeText(reset);
+		this._textRebuilt = true;
+	}
+
+	public onResumeNativeUpdates(): void {
+		this._textRebuilt = false;
+		super.onResumeNativeUpdates();
+		// the rebuilt text does not carry the color of the properties applied before it
+		if (this._textRebuilt) {
+			this._refreshColor();
+		}
+	}
+
 	[colorProperty.setNative](color: Color) {
 		this._refreshColor();
 	}
