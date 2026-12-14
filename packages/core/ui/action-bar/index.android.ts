@@ -358,7 +358,7 @@ export class ActionBar extends ActionBarBase {
 
 			const accessibilityDescription = item._getAccessibilityDescription();
 			if (accessibilityDescription) {
-				menuItem.setContentDescription(accessibilityDescription);
+				androidx.core.view.MenuItemCompat.setContentDescription(menuItem, accessibilityDescription);
 			}
 		}
 	}
