@@ -12,6 +12,56 @@ declare const enum AVAudioSessionRouteSelection {
 }
 
 /**
+ * @since 27.1
+ */
+declare class AVCaptureDeviceDescriptor extends NSObject {
+
+	static alloc(): AVCaptureDeviceDescriptor; // inherited from NSObject
+
+	static new(): AVCaptureDeviceDescriptor; // inherited from NSObject
+
+	readonly deviceType: string;
+
+	readonly localizedName: string;
+
+	readonly mediaTypes: NSSet<string>;
+
+	readonly position: AVCaptureDevicePosition;
+
+	readonly uniqueID: string;
+}
+
+/**
+ * @since 27.1
+ */
+declare class AVCaptureDeviceDirectionCoordinator extends NSObject {
+
+	static alloc(): AVCaptureDeviceDirectionCoordinator; // inherited from NSObject
+
+	static new(): AVCaptureDeviceDirectionCoordinator; // inherited from NSObject
+
+	readonly deviceDirections: AVCaptureDeviceDirectionMap;
+
+	constructor(o: { view: UIView; deviceTypes: NSArray<string> | string[]; changeHandler: (p1: AVCaptureDeviceDirectionMap) => void | null; });
+
+	initWithViewDeviceTypesChangeHandler(view: UIView, deviceTypes: NSArray<string> | string[], changeHandler: (p1: AVCaptureDeviceDirectionMap) => void | null): this;
+}
+
+/**
+ * @since 27.1
+ */
+declare class AVCaptureDeviceDirectionMap extends NSObject {
+
+	static alloc(): AVCaptureDeviceDirectionMap; // inherited from NSObject
+
+	static new(): AVCaptureDeviceDirectionMap; // inherited from NSObject
+
+	readonly backwardFacingDeviceDescriptors: NSArray<AVCaptureDeviceDescriptor>;
+
+	readonly forwardFacingDeviceDescriptors: NSArray<AVCaptureDeviceDescriptor>;
+}
+
+/**
  * @since 17.2
  */
 declare class AVCaptureEvent extends NSObject {

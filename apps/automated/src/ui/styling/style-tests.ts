@@ -2161,6 +2161,15 @@ export function test_resolveFileNameFromUrl_local_file_tilda() {
 	TKUnit.assertEqual(result, expected, 'Should resolve local file with leading tilda (~/)');
 }
 
+export function test_resolveFileNameFromUrl_local_file_app_url() {
+	const localFileExistsMock = (fileName: string) => true;
+	const appDirectory = 'app';
+	const expected = `${appDirectory}/theme/core.css`;
+
+	TKUnit.assertEqual(resolveFileNameFromUrl('app:///theme/core.css', appDirectory, localFileExistsMock), expected, 'Should resolve app:/// like ~/');
+	TKUnit.assertEqual(resolveFileNameFromUrl('app://localhost/theme/core.css', appDirectory, localFileExistsMock), expected, 'Should resolve app://localhost/ like ~/');
+}
+
 export function test_resolveFileNameFromUrl_local_file_no_tilda() {
 	const localFileExistsMock = (fileName: string) => true;
 	const url = 'theme/core.css';

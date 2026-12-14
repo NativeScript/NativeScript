@@ -243,6 +243,66 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		TKUnit.assertEqual(tabViewTestsNative.getNativeTabCount(secondTabView), items.length, 'Native tabs should be created for the TabView the items were re-assigned to.');
 	};
 
+	public test_ItemsAddedToALoadedTabView_AllGetNativeTabs = function () {
+		const tabView = this.testView;
+		const items = this._createItems(3);
+		this.waitUntilTestElementLayoutIsValid();
+
+		tabView.items = [items[0]];
+		tabView.items = [items[0], items[1]];
+		tabView.items = items;
+
+		TKUnit.assertEqual(tabViewTestsNative.getNativeTabCount(tabView), items.length, 'Every item added to a loaded TabView should get a native tab.');
+	};
+
+	public test_ItemsReorderedInALoadedTabView_KeepTheirNativeTabs = function () {
+		const tabView = this.testView;
+		const items = this._createItems(3);
+		tabView.items = items;
+		this.waitUntilTestElementIsLoaded();
+
+		tabView.items = [items[2], items[0]];
+
+		TKUnit.assertEqual(tabViewTestsNative.getNativeTabCount(tabView), 2, 'The native tabs should follow the reordered items.');
+		tabViewTestsNative.selectNativeTab(tabView, 0);
+		TKUnit.waitUntilReady(() => tabView.selectedIndex === 0, helper.ASYNC);
+		TKUnit.assertEqual(tabView.selectedIndex, 0, 'selectedIndex after selecting the first reordered tab');
+	};
+
+	public test_ClearingItems_DetachesTheMoreTabsControllers = function () {
+		const tabView = this.testView;
+		tabView.items = this._createItems(10);
+		this.waitUntilTestElementIsLoaded();
+		if (tabView.ios) {
+			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
+		}
+		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
+		if (tabView.ios) {
+			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
+		}
+
+		tabView.items = [];
+
+		TKUnit.assertEqual(tabViewTestsNative.countControllersParentedTo(tabBarController, controllers), 0, 'The "More" tabs controllers should not keep the tab bar controller as their parent.');
+	};
+
+	public test_Disposing_DetachesTheMoreTabsControllers = function () {
+		const tabView = this.testView;
+		tabView.items = this._createItems(10);
+		this.waitUntilTestElementIsLoaded();
+		if (tabView.ios) {
+			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
+		}
+		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
+		if (tabView.ios) {
+			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
+		}
+
+		this.testPage.content = null;
+
+		TKUnit.assertEqual(tabViewTestsNative.countControllersParentedTo(tabBarController, controllers), 0, 'The "More" tabs controllers should not keep the disposed tab bar controller as their parent.');
+	};
+
 	public testWhenSelectingATabNativelySelectedIndexIsUpdatedProperly = function () {
 		const tabView = this.testView;
 		tabView.items = this._createItems(2);
@@ -326,9 +386,9 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		tabView.items = items;
 		this.waitUntilTestElementIsLoaded();
 
-		const actual = tabViewTestsNative.getNativeProminentTabIdentifier(tabView);
+		const actual = tabViewTestsNative.getNativeProminentTabIndex(tabView);
 		if (actual !== undefined) {
-			TKUnit.assertEqual(actual, '2', 'search tab should be prominent');
+			TKUnit.assertEqual(actual, 2, 'search tab should be prominent');
 		}
 	};
 
@@ -340,9 +400,9 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		tabView.items = items;
 		this.waitUntilTestElementIsLoaded();
 
-		const actual = tabViewTestsNative.getNativeProminentTabIdentifier(tabView);
+		const actual = tabViewTestsNative.getNativeProminentTabIndex(tabView);
 		if (actual !== undefined) {
-			TKUnit.assertEqual(actual, '1', 'prominent tab should win over search tab');
+			TKUnit.assertEqual(actual, 1, 'prominent tab should win over search tab');
 		}
 	};
 
@@ -351,7 +411,7 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		tabView.items = this._createItems(3);
 		this.waitUntilTestElementIsLoaded();
 
-		const actual = tabViewTestsNative.getNativeProminentTabIdentifier(tabView);
+		const actual = tabViewTestsNative.getNativeProminentTabIndex(tabView);
 		if (actual !== undefined) {
 			TKUnit.assertNull(actual, 'no tab should be prominent');
 		}

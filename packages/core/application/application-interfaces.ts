@@ -279,6 +279,26 @@ export interface SceneOpenURLContextsEventData extends SceneEventData {
 }
 
 /**
+ * iOS event data for the `openURL` event, raised when an app that starts through SwiftUI
+ * (`NativeScriptMainWindow`, which every visionOS app uses) is asked to open a URL: a custom
+ * scheme link or a universal link. A link that launches the app is delivered once
+ * `Application.run()` has returned.
+ *
+ * UIKit scene-based apps receive URLs through `sceneOpenURLContexts` instead.
+ */
+export interface OpenURLEventData extends ApplicationEventData {
+	/**
+	 * The URL to open.
+	 */
+	url: NSURL;
+
+	/**
+	 * The URL's absolute string.
+	 */
+	urlString: string;
+}
+
+/**
  * iOS event data for the `sceneContinueUserActivity` event, raised for Handoff and
  * universal links directed at a scene.
  *

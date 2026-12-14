@@ -399,6 +399,7 @@ export class FooImpl extends NSObject {
 			process.env.NS_NATIVE_ES_CLASSES = '1';
 			expect(isNativeESClassesEnabled('ios')).toBe(true);
 			expect(isNativeESClassesEnabled('visionos')).toBe(true);
+			expect(isNativeESClassesEnabled('tvos')).toBe(true);
 		});
 
 		it('never applies to Android targets (SBG requires the ES5 downlevel)', () => {
@@ -417,6 +418,22 @@ export class FooImpl extends NSObject {
 			process.env.NS_NATIVE_ES_CLASSES = '1';
 			const res = transformNativeClassSource(SAMPLE_TS, '/app/src/sample.ts');
 			expect(res).toBeNull();
+		});
+	});
+	describe('NativeClass from ns:interop', () => {
+		it('leaves a decorated class to the runtime', () => {
+			const code = `import { NativeClass } from 'ns:interop';\n@NativeClass()\nexport class Foo extends NSObject {}\n`;
+			expect(transformNativeClassSource(code, '/app/foo.ts')).toBeNull();
+		});
+
+		it('leaves compiled __decorate calls to the runtime', () => {
+			const code = `import { NativeClass } from 'ns:interop';\nlet Foo = class Foo extends NSObject {};\nFoo = __decorate([NativeClass()], Foo);\n`;
+			expect(postCleanupNativeClass(code, '/app/foo.js')).toBeNull();
+		});
+
+		it('still downlevels the global marker when another module exports a NativeClass', () => {
+			const code = `import { NativeClass } from '@nativescript/core';\n@NativeClass()\nexport class Foo extends NSObject {}\n`;
+			expect(transformNativeClassSource(code, '/app/foo.ts')?.code).toContain('__extends(Foo, _super)');
 		});
 	});
 });

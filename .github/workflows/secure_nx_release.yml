@@ -60,7 +60,7 @@ jobs:
     env:
       # Optional: provide Nx Cloud token if used in this repo
       NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
-      NEXT_PRERELEASE_PROJECT_ALLOWLIST: core,webpack5
+      NEXT_PRERELEASE_PROJECT_ALLOWLIST: core,webpack5,vite
 
     steps:
       - name: Harden the runner (Audit all outbound calls)

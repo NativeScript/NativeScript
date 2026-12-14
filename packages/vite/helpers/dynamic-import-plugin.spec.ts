@@ -1,31 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { dynamicImportPlugin, transformDynamicImports } from './dynamic-import-plugin.js';
 
+// The shape Vite 8 inlines into a chunk; only `__vitePreload` touches the DOM
+// when called, the declarations before it are inert outside a browser.
 const vitePreloadHelper = `const scriptRel = /* @__PURE__ */ (function detectScriptRel() {
   const relList = typeof document !== "undefined" && document.createElement("link").relList;
   return relList && relList.supports && relList.supports("modulepreload") ? "modulepreload" : "preload";
-})();const assetsURL = function(dep) { return "/"+dep };const seen = {};const __vitePreload = function preload(baseModule, deps, importerUrl) {
+})();const assetsURL = function(dep) { return "/"+dep };const seen = {};const failedCssLinks = {};const isCssPreloadUrl = function isCssPreloadUrl(dep) { return dep.endsWith(".css"); };const preloadOnce = function preloadOnce(seen, href, preload) { return preload(); };const __vitePreload = function preload(baseModule, deps, importerUrl) {
   let promise = Promise.resolve();
   if (deps && deps.length > 0) {
     const link = document.createElement("link");
     seen[assetsURL(deps[0], importerUrl)] = link;
   }
+  function handlePreloadError(err) {
+    const e = new Event("vite:preloadError", { cancelable: true });
+    window.dispatchEvent(e);
+  }
   return promise.then(() => baseModule());
 };`;
 
+function preloadBody(code: string) {
+	return code.slice(code.indexOf('const __vitePreload'));
+}
+
 describe('dynamic import plugin', () => {
-	it('removes the complete browser preload helper from development bundles', () => {
+	it('replaces the browser preload function and keeps the inert declarations before it', () => {
 		const result = transformDynamicImports(`${vitePreloadHelper}\nconst page = () => __vitePreload(() => import('./page.js'), []);`);
 
-		expect(result).not.toContain('scriptRel');
-		expect(result).not.toContain('assetsURL');
-		expect(result).not.toContain('const seen');
-		expect(result).not.toContain('document');
+		expect(preloadBody(result)).not.toContain('document');
+		expect(preloadBody(result)).not.toContain('window');
 		expect(result).toContain('const __vitePreload = function preload');
-		expect(result).toContain("import('~/page.js')");
+		expect(result).toContain('const preloadOnce = function preloadOnce');
+		expect(result).toContain("import('./page.js')");
 	});
 
-	it('does not remove unrelated declarations when the Vite preamble is absent', () => {
+	it('does not remove unrelated declarations', () => {
 		const source = `const scriptRel = "application-value";\nconst __vitePreload = function preload(baseModule) { return baseModule(); };`;
 		const result = transformDynamicImports(source);
 
@@ -36,6 +45,9 @@ describe('dynamic import plugin', () => {
 	it('leaves chunks without dynamic imports or the Vite helper unchanged', () => {
 		const source = 'export const value = 42;';
 		expect(transformDynamicImports(source)).toBe(source);
+		// The runtime resolves a relative import() against the importing chunk.
+		const relative = "export const page = () => import('./page-abc123.mjs');";
+		expect(transformDynamicImports(relative)).toBe(relative);
 	});
 
 	// Minified builds rename __vitePreload before generateBundle; the browser
@@ -46,8 +58,8 @@ describe('dynamic import plugin', () => {
 		expect(plugin.enforce).toBe('post');
 		expect(plugin.generateBundle).toBeUndefined();
 		const result = plugin.renderChunk(`${vitePreloadHelper}\nconst page = () => __vitePreload(() => import('./page.js'), []);`);
-		expect(result.code).not.toContain('document');
-		expect(result.code).toContain("import('~/page.js')");
+		expect(preloadBody(result.code)).not.toContain('window');
+		expect(result.code).toContain("import('./page.js')");
 	});
 
 	it('returns null from renderChunk when nothing changes, including on already-transformed code', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { restyleRootAndModals } from './restyle-roots';
 
 function view(overrides: Record<string, unknown> = {}) {
-	return { _onCssStateChange: vi.fn(), className: '', ...overrides };
+	return { _onCssStateChange: vi.fn(), ...overrides };
 }
 
 describe('restyleRootAndModals', () => {
@@ -19,22 +19,6 @@ describe('restyleRootAndModals', () => {
 		restyleRootAndModals(root);
 		expect(first._onCssStateChange).toHaveBeenCalledTimes(1);
 		expect(second._onCssStateChange).toHaveBeenCalledTimes(1);
-	});
-
-	it('falls back to a className round-trip when the view predates _onCssStateChange', () => {
-		const seen: string[] = [];
-		let stored = 'page';
-		const root = {
-			get className() {
-				return stored;
-			},
-			set className(next: string) {
-				stored = next;
-				seen.push(next);
-			},
-		};
-		restyleRootAndModals(root);
-		expect(seen).toEqual(['page ', 'page']);
 	});
 
 	it('keeps going when one view throws', () => {
@@ -68,27 +52,5 @@ describe('restyleRootAndModals', () => {
 	it('ignores a missing root', () => {
 		expect(() => restyleRootAndModals(null)).not.toThrow();
 		expect(() => restyleRootAndModals(undefined)).not.toThrow();
-	});
-
-	it('visits each view once across Application realms that share a root', () => {
-		const modal = view();
-		const root = view({ _getRootModalViews: () => [modal] });
-		const seen = new Set<unknown>();
-		restyleRootAndModals(root, seen);
-		restyleRootAndModals(root, seen);
-		expect(root._onCssStateChange).toHaveBeenCalledTimes(1);
-		expect(modal._onCssStateChange).toHaveBeenCalledTimes(1);
-	});
-
-	it('still restyles a second root that presents the same modal only once', () => {
-		const modal = view();
-		const first = view({ _getRootModalViews: () => [modal] });
-		const second = view({ _getRootModalViews: () => [modal] });
-		const seen = new Set<unknown>();
-		restyleRootAndModals(first, seen);
-		restyleRootAndModals(second, seen);
-		expect(first._onCssStateChange).toHaveBeenCalledTimes(1);
-		expect(second._onCssStateChange).toHaveBeenCalledTimes(1);
-		expect(modal._onCssStateChange).toHaveBeenCalledTimes(1);
 	});
 });

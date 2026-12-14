@@ -150,6 +150,31 @@ class Marked extends NSObject {}
 		});
 	});
 
+	describe('NativeClass from ns:interop', () => {
+		it('leaves a class decorated with the imported NativeClass to the runtime', () => {
+			const output = transform(`
+import { NativeClass } from 'ns:interop';
+@NativeClass()
+class X extends NSObject {}
+`);
+
+			expect(output).toContain("import { NativeClass } from 'ns:interop';");
+			expect(output).toContain('NativeClass()');
+			expect(output).not.toContain('__extends');
+		});
+
+		it('leaves a class decorated through a namespace import to the runtime', () => {
+			const output = transform(`
+import * as interop from 'ns:interop';
+@interop.NativeClass()
+class X extends NSObject {}
+`);
+
+			expect(output).toContain('interop.NativeClass()');
+			expect(output).not.toContain('__extends');
+		});
+	});
+
 	describe('import cleanup', () => {
 		it('removes NativeClass from a named import while keeping other imports', () => {
 			const output = transform(`

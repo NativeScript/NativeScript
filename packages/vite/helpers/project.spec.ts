@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { join } from 'path';
 import { tmpdir } from 'os';
 
-import { clearLinkedDependencyRootsCache, clearMonorepoWorkspaceRootCache, findMonorepoWorkspaceRoot, getDevServerFsAllow, getLinkedDependencyRoots, getMonorepoWorkspaceRoot } from './project.js';
+import { clearLinkedDependencyRootsCache, clearMonorepoWorkspaceRootCache, findMonorepoWorkspaceRoot, getDevServerFsAllow, getLinkedDependencyNames, getLinkedDependencyRoots, getMonorepoWorkspaceRoot, getProjectTSConfigPath } from './project.js';
 
 function createTempTree(): { root: string; cleanup: () => void } {
 	const root = mkdtempSync(join(tmpdir(), 'ns-vite-monorepo-'));
@@ -265,6 +265,30 @@ describe('getLinkedDependencyRoots', () => {
 	});
 });
 
+describe('getLinkedDependencyNames', () => {
+	it('names the declared dependencies installed from outside any node_modules dir, hoisted ones included', () => {
+		const { root, cleanup } = createTempTree();
+		try {
+			const sandbox = realpathSync(root);
+			const app = join(sandbox, 'apps/app');
+			mkdirSync(join(app, 'node_modules'), { recursive: true });
+			mkdirSync(join(sandbox, 'libs/ui'), { recursive: true });
+			mkdirSync(join(sandbox, 'libs/hoisted'), { recursive: true });
+			mkdirSync(join(sandbox, 'node_modules/@scope'), { recursive: true });
+			mkdirSync(join(app, 'node_modules/registry'), { recursive: true });
+			mkdirSync(join(sandbox, 'store/node_modules/stored'), { recursive: true });
+			symlinkSync('../../../libs/ui', join(app, 'node_modules/ui'), 'dir');
+			symlinkSync('../../libs/hoisted', join(sandbox, 'node_modules/@scope/hoisted'), 'dir');
+			symlinkSync('../../../store/node_modules/stored', join(app, 'node_modules/stored'), 'dir');
+			writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'app', dependencies: { ui: '*', registry: '*', stored: '*', missing: '*' }, devDependencies: { '@scope/hoisted': '*' } }));
+
+			expect(getLinkedDependencyNames(app)).toEqual(['ui', '@scope/hoisted']);
+		} finally {
+			cleanup();
+		}
+	});
+});
+
 describe('getDevServerFsAllow', () => {
 	beforeEach(() => {
 		clearLinkedDependencyRootsCache();
@@ -313,5 +337,58 @@ describe('getDevServerFsAllow', () => {
 		} finally {
 			cleanup();
 		}
+	});
+});
+
+describe('getProjectTSConfigPath', () => {
+	let cwd: string;
+	let root: string;
+	let cleanup: () => void;
+
+	beforeEach(() => {
+		cwd = process.cwd();
+		({ root, cleanup } = createTempTree());
+		root = realpathSync(root);
+		process.chdir(root);
+	});
+
+	afterEach(() => {
+		process.chdir(cwd);
+		cleanup();
+	});
+
+	it('prefers tsconfig.app.json over tsconfig.json', () => {
+		writeFileSync(join(root, 'tsconfig.json'), '{}');
+		writeFileSync(join(root, 'tsconfig.app.json'), '{}');
+
+		expect(getProjectTSConfigPath()).toBe(join(root, 'tsconfig.app.json'));
+	});
+
+	it('falls back to tsconfig.json', () => {
+		writeFileSync(join(root, 'tsconfig.json'), '{}');
+
+		expect(getProjectTSConfigPath()).toBe(join(root, 'tsconfig.json'));
+	});
+
+	it('uses tsconfig.app.json on its own', () => {
+		writeFileSync(join(root, 'tsconfig.app.json'), '{}');
+
+		expect(getProjectTSConfigPath()).toBe(join(root, 'tsconfig.app.json'));
+	});
+
+	it('returns undefined when the root has neither, even with a jsconfig.json or a nested tsconfig.json', () => {
+		writeFileSync(join(root, 'jsconfig.json'), '{}');
+		mkdirSync(join(root, 'src'));
+		writeFileSync(join(root, 'src', 'tsconfig.json'), '{}');
+
+		expect(getProjectTSConfigPath()).toBeUndefined();
+	});
+
+	it("does not walk up to a parent directory's tsconfig.json", () => {
+		writeFileSync(join(root, 'tsconfig.json'), '{}');
+		mkdirSync(join(root, 'app'));
+		process.chdir(join(root, 'app'));
+
+		expect(getProjectTSConfigPath()).toBeUndefined();
 	});
 });

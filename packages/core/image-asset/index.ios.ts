@@ -1,6 +1,5 @@
 import { ImageAssetBase, getRequestedImageSize } from './image-asset-common';
-import { path as fsPath, knownFolders } from '../file-system';
-import { queueGC } from '../utils';
+import { queueGC, resolveFilePath } from '../utils';
 
 export * from './image-asset-common';
 
@@ -10,9 +9,7 @@ export class ImageAsset extends ImageAssetBase {
 	constructor(asset: string | PHAsset | UIImage) {
 		super();
 		if (typeof asset === 'string') {
-			if (asset.indexOf('~/') === 0) {
-				asset = fsPath.join(knownFolders.currentApp().path, asset.replace('~/', ''));
-			}
+			asset = resolveFilePath(asset) ?? asset;
 
 			this.nativeImage = UIImage.imageWithContentsOfFile(asset);
 		} else if (asset instanceof UIImage) {
