@@ -1,6 +1,6 @@
 import type { InstrumentationMode } from '../profiling';
 
-interface IConfigPlatform {
+export interface IConfigPlatform {
 	/**
 	 * App's bundle id
 	 */
@@ -64,6 +64,8 @@ interface IConfigIOS extends IConfigPlatform {
 }
 
 interface IConfigVisionOS extends IConfigIOS {}
+
+interface IConfigTvOS extends IConfigIOS {}
 
 interface IConfigAndroid extends IConfigPlatform {
 	/**
@@ -348,6 +350,11 @@ export interface NativeScriptConfig {
 	 * Various VisionOS specific configurations including iOS runtime flags.
 	 */
 	visionos?: IConfigVisionOS;
+	/**
+	 * Apple TV specific configurations
+	 * Various tvOS specific configurations including iOS runtime flags.
+	 */
+	tvos?: IConfigTvOS;
 	/**
 	 * Android specific configurations
 	 * Various Android specific configurations including Android runtime flags.

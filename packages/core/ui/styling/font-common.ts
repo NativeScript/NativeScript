@@ -143,6 +143,17 @@ export function isFontWeightBold(fontWeight: FontWeightType): boolean {
 	return fontWeight === FontWeight.SEMI_BOLD || fontWeight === FontWeight.BOLD || fontWeight === '700' || fontWeight === FontWeight.EXTRA_BOLD || fontWeight === FontWeight.BLACK;
 }
 
+export function getNumericFontWeight(fontWeight: FontWeightType): number {
+	if (fontWeight == null || fontWeight === FontWeight.NORMAL) {
+		return 400;
+	}
+	if (fontWeight === FontWeight.BOLD) {
+		return 700;
+	}
+	const value = typeof fontWeight === 'number' ? fontWeight : parseInt(fontWeight);
+	return Number.isFinite(value) ? value : 400;
+}
+
 export namespace genericFontFamilies {
 	export const serif = 'serif';
 	export const sansSerif = 'sans-serif';

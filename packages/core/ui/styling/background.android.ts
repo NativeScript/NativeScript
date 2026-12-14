@@ -1,9 +1,8 @@
 import { View } from '../core/view';
 import { LinearGradient } from './linear-gradient';
 import { ClipPathFunction } from './clip-path-function';
-import { isDataURI, isFileOrResourcePath, RESOURCE_PREFIX, FILE_PREFIX } from '../../utils';
+import { isDataURI, isFileOrResourcePath, resolveFilePath, RESOURCE_PREFIX, FILE_PREFIX } from '../../utils';
 import { CSSValue, parse } from '../../css-value/reworkcss-value';
-import { path, knownFolders } from '../../file-system';
 export * from './background-common';
 
 function fromBase64(source: string): android.graphics.Bitmap {
@@ -62,12 +61,7 @@ export function refreshBorderDrawable(view: View, borderDrawable: org.nativescri
 			}
 		} else if (isFileOrResourcePath(imageUri)) {
 			if (imageUri.indexOf(RESOURCE_PREFIX) !== 0) {
-				let fileName = imageUri;
-				if (fileName.indexOf('~/') === 0) {
-					fileName = path.join(knownFolders.currentApp().path, fileName.replace('~/', ''));
-				}
-
-				imageUri = FILE_PREFIX + fileName;
+				imageUri = FILE_PREFIX + (resolveFilePath(imageUri) ?? imageUri);
 			}
 		}
 

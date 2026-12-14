@@ -764,6 +764,11 @@ const borderColorProperty = new ShorthandProperty<Style, string | Color>({
 		}
 	},
 	converter: function (value) {
+		// unresolved bindings arrive as empty or blank strings
+		if (typeof value === 'string' && value.trim() === '') {
+			value = unsetValue;
+		}
+
 		if (typeof value === 'string') {
 			const colors = parseBorderColorPositioning(value);
 

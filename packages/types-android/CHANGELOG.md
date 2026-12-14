@@ -1,3 +1,13 @@
+## 9.2.0 (2026-12-13)
+
+### 🚀 Features
+
+- **types-android:** declare the `LayoutBase` edge-to-edge inset APIs (`getEdgeInsets`, `getImeInsets`, `setInsetListener`, `OverflowEdgeIgnore`, `OverflowEdgeCutout`) ([#11434](https://github.com/NativeScript/NativeScript/pull/11434))
+
+### ❤️ Thank You
+
+- Osei Fortune @triniwiz
+
 ## 8.9.0 (2025-02-26)
 
 ### 🚀 Features

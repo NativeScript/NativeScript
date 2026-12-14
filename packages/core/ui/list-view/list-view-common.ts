@@ -225,6 +225,32 @@ export abstract class ListViewBase extends ContainerView implements ListViewDefi
 		return lbl;
 	}
 
+	public _resolveStickyHeaderView(section: number): View {
+		const template = this.stickyHeaderTemplate;
+		let view: View;
+		try {
+			if (__UI_USE_EXTERNAL_RENDERER__) {
+				if (isFunction(template)) {
+					view = (<Template>template)();
+				}
+			} else if (template) {
+				view = Builder.parse(template, this);
+			}
+		} catch (error) {
+			if (Trace.isEnabled()) {
+				Trace.write(`ListView: sticky header template error: ${error}`, Trace.categories.Debug);
+			}
+		}
+
+		if (!view) {
+			const lbl = new Label();
+			lbl.text = `Section ${section}`;
+			view = lbl;
+		}
+
+		return view;
+	}
+
 	public _onItemsChanged(args: ChangedData<any>) {
 		this.refresh();
 	}

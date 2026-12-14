@@ -35,10 +35,37 @@ export function updateContentDescription(view: any /* View */, forceUpdate?: boo
 }
 
 export function applyContentDescription(view: any /* View */, forceUpdate?: boolean) {
-	let androidView = view.nativeViewProtected as android.view.View;
-	if (!androidView || (androidView instanceof android.widget.TextView && !view._androidContentDescriptionUpdated)) {
+	const originalAndroidView = view.nativeViewProtected as android.view.View;
+	if (!originalAndroidView) {
 		return null;
 	}
+
+	if (!view._androidContentDescriptionUpdated && view._hasDefaultAccessibilityContentDescription) {
+		return null;
+	}
+
+	const titleValue = view['title'] as string;
+	const textValue = view['text'] as string;
+	const isSwitch = view.accessibilityRole === AccessibilityRole.Switch;
+	const labelValue = view.accessibilityLabel;
+	const accessibilityValue = view.accessibilityValue;
+	const hintValue = view.accessibilityHint;
+
+	// Keep in sync with contentDescriptionBuilder below; skips native instanceof/setter calls when empty.
+	const hasInputs = isSwitch || !!labelValue || !!accessibilityValue || !!textValue || !!titleValue || !!hintValue;
+
+	if (!forceUpdate && !hasInputs && !view['_hasAppliedContentDescription']) {
+		view['_lastTitle'] = titleValue;
+		view['_lastText'] = textValue;
+		view._androidContentDescriptionUpdated = false;
+		return null;
+	}
+
+	if (!view._androidContentDescriptionUpdated && originalAndroidView instanceof android.widget.TextView) {
+		return null;
+	}
+
+	let androidView = originalAndroidView;
 
 	if (androidView instanceof androidx.appcompat.widget.Toolbar) {
 		const numChildren = androidView.getChildCount();
@@ -54,9 +81,6 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 
 	const cls = `applyContentDescription(${view})`;
 
-	const titleValue = view['title'] as string;
-	const textValue = view['text'] as string;
-
 	if (!forceUpdate && view._androidContentDescriptionUpdated === false && textValue === view['_lastText'] && titleValue === view['_lastTitle']) {
 		// prevent updating this too much
 		return androidView.getContentDescription();
@@ -65,7 +89,7 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 	const contentDescriptionBuilder = new Array<string>();
 
 	// Workaround: TalkBack won't read the checked state for fake Switch.
-	if (view.accessibilityRole === AccessibilityRole.Switch) {
+	if (isSwitch) {
 		const androidSwitch = new android.widget.Switch(getApplicationContext());
 		if (view.accessibilityState === AccessibilityState.Checked) {
 			contentDescriptionBuilder.push(androidSwitch.getTextOn());
@@ -74,22 +98,22 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 	}
 
-	if (view.accessibilityLabel) {
+	if (labelValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityLabel`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityLabel}`);
+		contentDescriptionBuilder.push(`${labelValue}`);
 	}
 
-	if (view.accessibilityValue) {
+	if (accessibilityValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityValue`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityValue}`);
+		contentDescriptionBuilder.push(`${accessibilityValue}`);
 	} else if (textValue) {
-		if (textValue !== view.accessibilityLabel) {
+		if (textValue !== labelValue) {
 			if (Trace.isEnabled()) {
 				Trace.write(`${cls} - don't have accessibilityValue - use 'text' value`, Trace.categories.Accessibility);
 			}
@@ -97,7 +121,7 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 			contentDescriptionBuilder.push(`${textValue}`);
 		}
 	} else if (titleValue) {
-		if (titleValue !== view.accessibilityLabel) {
+		if (titleValue !== labelValue) {
 			if (Trace.isEnabled()) {
 				Trace.write(`${cls} - don't have accessibilityValue - use 'title' value`, Trace.categories.Accessibility);
 			}
@@ -106,12 +130,12 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 	}
 
-	if (view.accessibilityHint) {
+	if (hintValue) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - have accessibilityHint`, Trace.categories.Accessibility);
 		}
 
-		contentDescriptionBuilder.push(`${view.accessibilityHint}`);
+		contentDescriptionBuilder.push(`${hintValue}`);
 	}
 
 	const contentDescription = contentDescriptionBuilder.join('. ').trim().replace(/^\.$/, '');
@@ -122,12 +146,14 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 		}
 
 		androidView.setContentDescription(contentDescription);
-	} else {
+		view['_hasAppliedContentDescription'] = true;
+	} else if (view['_hasAppliedContentDescription'] || forceUpdate) {
 		if (Trace.isEnabled()) {
 			Trace.write(`${cls} - remove value`, Trace.categories.Accessibility);
 		}
 
 		androidView.setContentDescription(null);
+		view['_hasAppliedContentDescription'] = false;
 	}
 
 	view['_lastTitle'] = titleValue;
@@ -137,8 +163,10 @@ export function applyContentDescription(view: any /* View */, forceUpdate?: bool
 	return contentDescription;
 }
 
-export function setupAccessibleView(view: any /* any */): void {
+export function setupAccessibleView(view: any /* View */): void {
 	updateA11yPropertiesCallback(view);
 }
+
+export function teardownAccessibleView(view: any /* View */): void {}
 
 // stubs

@@ -7,7 +7,7 @@ import { getWindow } from '../utils/native-helper';
 import { SDK_VERSION } from '../utils/constants';
 import { ios as iosUtils, dataSerialize, dataDeserialize } from '../utils/native-helper';
 import { ApplicationCommon } from './application-common';
-import { ApplicationEventData, SceneContinueUserActivityEventData, SceneEventData, SceneOpenURLContextsEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
+import { ApplicationEventData, OpenURLEventData, SceneContinueUserActivityEventData, SceneEventData, SceneOpenURLContextsEventData, ScenePerformActionForShortcutItemEventData } from './application-interfaces';
 import { deliverShortcutItem, forwardContinueUserActivity, forwardOpenURLContexts, getLaunchUserActivities, oneShotCompletion } from './scene-delegate-bridge';
 import { Observable } from '../data/observable';
 import type { iOSApplication as IiOSApplication } from './application';
@@ -54,7 +54,7 @@ import {
 	enforceArray,
 } from '../accessibility/accessibility-common';
 import { CoreTypes } from '../core-types';
-import { getiOSWindow, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
+import { forEachLoadedView, getiOSWindow, setA11ySetupViewCallback, setA11yTeardownViewCallback, setA11yUpdatePropertiesCallback, setApplicationPropertiesCallback, setAppMainEntry, setiOSWindow, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 
 @NativeClass
 class NotificationObserver extends NSObject {
@@ -89,7 +89,7 @@ class CADisplayLinkTarget extends NSObject {
 		link.invalidate();
 		const owner = this._owner.deref();
 
-		if (!owner) {
+		if (!owner || owner.displayedOnce) {
 			return;
 		}
 
@@ -139,6 +139,13 @@ function supportsMultipleScenes(): boolean {
  * NativeScriptRuntime.reloadApplication / restartWithConfig. 0 on first boot.
  * Provided as a global by the iOS runtime (v9+); older runtimes report 0.
  */
+/**
+ * Posted by `NativeScriptMainWindow.swift` for each URL a SwiftUI app receives through `.onOpenURL`.
+ * It holds the URLs that arrive before the runtime is ready until `OPEN_URL_READY_NOTIFICATION` is posted.
+ */
+const OPEN_URL_NOTIFICATION = 'NativeScriptOpenURL';
+const OPEN_URL_READY_NOTIFICATION = 'NativeScriptOpenURLReady';
+
 function getRuntimeReloadCount(): number {
 	const runtime = (globalThis as any).NativeScriptRuntime;
 	return runtime && typeof runtime.reloadCount === 'number' ? runtime.reloadCount : 0;
@@ -668,6 +675,8 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	private _softRebootAppDelegate: UIApplicationDelegate;
 	private _softRebootSceneDelegates = new Map<UIScene, UIWindowSceneDelegate>();
 
+	readonly openURLEvent = 'openURL';
+
 	displayedOnce = false;
 	displayedLinkTarget: CADisplayLinkTarget;
 	displayedLink: CADisplayLink;
@@ -696,6 +705,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		this.addNotificationObserver(UIApplicationWillTerminateNotification, this.willTerminate.bind(this));
 		this.addNotificationObserver(UIApplicationDidReceiveMemoryWarningNotification, this.didReceiveMemoryWarning.bind(this));
 		this.addNotificationObserver(UIApplicationDidChangeStatusBarOrientationNotification, this.didChangeStatusBarOrientation.bind(this));
+		this.addNotificationObserver(OPEN_URL_NOTIFICATION, this.didReceiveOpenURL.bind(this));
 	}
 
 	getRootView(): View {
@@ -712,42 +722,6 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		this.started = true;
 
 		if (this.nativeApp) {
-			// During Vite HMR dev boot, the placeholder has already started
-			// the app lifecycle. A second run() with an entry should replace
-			// the placeholder root, NOT present a modal via runAsEmbeddedApp.
-			// The HTTP ESM realm creates a separate @nativescript/core instance,
-			// so JS-level patching of Application.run can't intercept this call.
-			// Detect HMR mode via the placeholder's global flag and use
-			// setWindowContent on the PRIMARY Application singleton (bundled realm)
-			// which has the actual window and root view hierarchy.
-			const g = globalThis as any;
-			if (g.__NS_DEV_PLACEHOLDER_ROOT_VIEW__ || g.__NS_DEV_PLACEHOLDER_ROOT_EARLY__) {
-				if (entry) {
-					// Defer to next run loop tick so resetRootView executes outside the
-					// HTTP ESM import context. Direct calls can fail with
-					// "ReferenceError: __COMMONJS__ is not defined" because the JS
-					// execution stack is in the HTTP realm when Builder loads modules.
-					const resolvedEntry = typeof entry === 'string' ? { moduleName: entry } : entry;
-					setTimeout(() => {
-						try {
-							const primaryApp = g.Application;
-							if (primaryApp && typeof primaryApp.resetRootView === 'function') {
-								primaryApp.resetRootView(resolvedEntry);
-							}
-						} catch (e) {
-							if (__DEV__) console.warn('[app-ios] deferred resetRootView failed:', e);
-						}
-						delete g.__NS_DEV_PLACEHOLDER_ROOT_VIEW__;
-						delete g.__NS_DEV_PLACEHOLDER_ROOT_EARLY__;
-					}, 0);
-				} else {
-					// Framework (e.g. Angular) calls run() with no entry — it manages
-					// root views itself via resetRootView(). No-op to avoid presenting
-					// a modal via runAsEmbeddedApp or throwing "Main entry is missing".
-					if (__DEV__) console.info('[app-ios] run() called with no entry during HMR placeholder; framework manages root view');
-				}
-				return;
-			}
 			this.runAsEmbeddedApp();
 		} else {
 			this.runAsMainApp();
@@ -761,7 +735,13 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	private runAsEmbeddedApp() {
 		this.notifyReady();
 
+		// UIApplicationDidFinishLaunchingNotification has already fired on this path (SwiftUI and
+		// host apps, soft reboots), so the display link behind `displayed` is scheduled here.
+		this.setMaxRefreshRate();
+
 		this._reattachNativeDelegatesAfterSoftReboot();
+
+		NSNotificationCenter.defaultCenter.postNotificationNameObject(OPEN_URL_READY_NOTIFICATION, null);
 
 		// TODO: this rootView should be held alive until rootController dismissViewController is called.
 		const rootView = this.createRootView(this._rootView, true);
@@ -965,7 +945,8 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 			}
 		};
 
-		if (this.displayedOnce) {
+		// A pending link already reports the first frame; a second one would raise displayed twice.
+		if (this.displayedOnce || this.displayedLink) {
 			adjustRefreshRate();
 			return;
 		}
@@ -1325,6 +1306,21 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		} else {
 			// Scene-based app - window creation will happen in scene delegate
 		}
+	}
+
+	private didReceiveOpenURL(notification: NSNotification) {
+		const urlString = notification.userInfo?.objectForKey('url') as string;
+		if (!urlString) {
+			return;
+		}
+
+		this.notify(<OpenURLEventData>{
+			eventName: this.openURLEvent,
+			object: this,
+			ios: UIApplication.sharedApplication,
+			url: NSURL.URLWithString(urlString),
+			urlString,
+		});
 	}
 
 	@profile
@@ -1945,8 +1941,55 @@ function inputArrayToBitMask(values: string | string[], map: Map<string, number>
 let AccessibilityTraitsMap: Map<string, number>;
 let RoleTypeMap: Map<AccessibilityRole, number>;
 
+const uiViewToView = new WeakMap<UIView, WeakRef<View>>();
 let nativeFocusedNotificationObserver;
 let lastFocusedView: WeakRef<View>;
+let voiceOverStatusObserver;
+let voiceOverResumeHandler: (() => void) | null = null;
+
+function registerAccessibleView(view: View): void {
+	const uiView = view.nativeViewProtected as UIView;
+	if (!uiView) {
+		return;
+	}
+
+	uiViewToView.set(uiView, new WeakRef(view));
+	view['_hasA11yFocusRegistration'] = true;
+}
+
+function setupAccessibleView(view: View): void {
+	if (!view.nativeViewProtected) {
+		return;
+	}
+
+	if (isAccessibilityServiceEnabled() || view.accessible || view.accessibilityRole) {
+		registerAccessibleView(view);
+		ensureNativeClasses();
+	}
+}
+
+function teardownAccessibleView(view: View): void {
+	if (!view['_hasA11yFocusRegistration']) {
+		return;
+	}
+
+	view['_hasA11yFocusRegistration'] = false;
+	const uiView = view.nativeViewProtected as UIView;
+	if (uiView && uiViewToView.get(uiView)?.deref() === view) {
+		uiViewToView.delete(uiView);
+	}
+}
+
+function backfillAccessibilityForLoadedViews(): void {
+	ensureNativeClasses();
+	forEachLoadedView(Application, (view) => {
+		if (view.isLoaded !== false) {
+			registerAccessibleView(view);
+		}
+		return true;
+	});
+}
+
 function ensureNativeClasses() {
 	if (AccessibilityTraitsMap && nativeFocusedNotificationObserver) {
 		return;
@@ -1981,24 +2024,22 @@ function ensureNativeClasses() {
 
 	nativeFocusedNotificationObserver = Application.ios.addNotificationObserver(UIAccessibilityElementFocusedNotification, (args: NSNotification) => {
 		const uiView = args.userInfo?.objectForKey(UIAccessibilityFocusedElementKey) as UIView;
-		if (!uiView?.tag) {
+		if (!uiView) {
 			return;
 		}
 
-		const rootView = Application.getRootView();
-
-		// We use the UIView's tag to find the NativeScript View by its domId.
-		let view = rootView.getViewByDomId<View>(uiView?.tag);
-		if (!view) {
-			for (const modalView of <Array<View>>rootView._getRootModalViews()) {
-				view = modalView.getViewByDomId(uiView?.tag);
-				if (view) {
-					break;
-				}
-			}
+		const cached = uiViewToView.get(uiView);
+		if (!cached) {
+			return;
 		}
 
-		if (!view) {
+		const view = cached.deref();
+		if (!view || view.nativeViewProtected !== uiView) {
+			uiViewToView.delete(uiView);
+			return;
+		}
+
+		if (view.isLoaded === false) {
 			return;
 		}
 
@@ -2017,7 +2058,7 @@ function ensureNativeClasses() {
 		notifyAccessibilityFocusState(view, true, false);
 	});
 
-	Application.on(Application.exitEvent, () => {
+	Application.once(Application.exitEvent, () => {
 		if (nativeFocusedNotificationObserver) {
 			Application.ios.removeNotificationObserver(nativeFocusedNotificationObserver, UIAccessibilityElementFocusedNotification);
 		}
@@ -2033,6 +2074,7 @@ export function updateAccessibilityProperties(view: View): void {
 		return;
 	}
 
+	registerAccessibleView(view);
 	ensureNativeClasses();
 
 	const accessibilityRole = view.accessibilityRole;
@@ -2114,6 +2156,8 @@ export function updateAccessibilityProperties(view: View): void {
 	uiView.accessibilityTraits = a11yTraits;
 }
 setA11yUpdatePropertiesCallback(updateAccessibilityProperties);
+setA11ySetupViewCallback(setupAccessibleView);
+setA11yTeardownViewCallback(teardownAccessibleView);
 
 export const sendAccessibilityEvent = (): void => {};
 
@@ -2128,13 +2172,20 @@ export function isAccessibilityServiceEnabled(): boolean {
 		isVoiceOverRunning = UIAccessibilityIsVoiceOverRunning;
 	} else {
 		// iOS is too old to tell us if voice over is enabled
-		if (typeof UIAccessibilityIsVoiceOverRunning !== 'function') {
-			setA11yEnabled(false);
-			return isA11yEnabled();
-		}
+		setA11yEnabled(false);
+		return isA11yEnabled();
 	}
 
 	setA11yEnabled(isVoiceOverRunning());
+
+	const updateVoiceOverState = () => {
+		const wasEnabled = isA11yEnabled();
+		const nowEnabled = isVoiceOverRunning();
+		setA11yEnabled(nowEnabled);
+		if (nowEnabled && wasEnabled === false) {
+			backfillAccessibilityForLoadedViews();
+		}
+	};
 
 	let voiceOverStatusChangedNotificationName: string | null = null;
 	if (typeof UIAccessibilityVoiceOverStatusDidChangeNotification !== 'undefined') {
@@ -2144,22 +2195,23 @@ export function isAccessibilityServiceEnabled(): boolean {
 	}
 
 	if (voiceOverStatusChangedNotificationName) {
-		nativeObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, () => {
-			setA11yEnabled(isVoiceOverRunning());
-		});
-
-		Application.on(Application.exitEvent, () => {
-			if (nativeObserver) {
-				Application.ios.removeNotificationObserver(nativeObserver, voiceOverStatusChangedNotificationName);
-			}
-
-			setA11yEnabled(undefined);
-			nativeObserver = null;
-		});
+		voiceOverStatusObserver = Application.ios.addNotificationObserver(voiceOverStatusChangedNotificationName, updateVoiceOverState);
 	}
 
-	Application.on(Application.resumeEvent, () => {
-		setA11yEnabled(isVoiceOverRunning());
+	voiceOverResumeHandler = updateVoiceOverState;
+	Application.on(Application.resumeEvent, voiceOverResumeHandler);
+
+	Application.once(Application.exitEvent, () => {
+		if (voiceOverStatusObserver && voiceOverStatusChangedNotificationName) {
+			Application.ios.removeNotificationObserver(voiceOverStatusObserver, voiceOverStatusChangedNotificationName);
+		}
+		if (voiceOverResumeHandler) {
+			Application.off(Application.resumeEvent, voiceOverResumeHandler);
+		}
+
+		setA11yEnabled(undefined);
+		voiceOverStatusObserver = null;
+		voiceOverResumeHandler = null;
 	});
 
 	return isA11yEnabled();

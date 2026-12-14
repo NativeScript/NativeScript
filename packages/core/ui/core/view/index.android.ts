@@ -6,7 +6,7 @@ import { OverflowEdgeIgnore, OverflowEdgeNone, parseEdges } from './overflow-edg
 import { directionProperty } from '../../styling/style-properties';
 import { layout } from '../../../utils';
 import { Trace } from '../../../trace';
-import { ShowModalOptions, hiddenProperty } from '../view-base';
+import { ShowModalOptions, ViewBase, hiddenProperty } from '../view-base';
 import { isCssWideKeyword } from '../properties/property-shared';
 import { EventData } from '../../../data/observable';
 
@@ -19,11 +19,12 @@ import { topmost } from '../../frame/frame-stack';
 import { Screen } from '../../../platform';
 import { AndroidActivityBackPressedEventData } from '../../../application/application-interfaces';
 import { isAppInBackground, updateA11yPropertiesCallback } from '../../../application/helpers-common';
-import { updateContentDescription } from '../../../application/helpers';
+import { setupAccessibleView, updateContentDescription } from '../../../application/helpers';
 import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilityHintProperty, accessibilityIdentifierProperty, accessibilityLabelProperty, accessibilityLiveRegionProperty, accessibilityMediaSessionProperty, accessibilityRoleProperty, accessibilityStateProperty, accessibilityValueProperty } from '../../../accessibility/accessibility-properties';
 import { AccessibilityLiveRegion, AccessibilityRole, AndroidAccessibilityEvent, AccessibilityState } from '../../../accessibility';
 import * as Utils from '../../../utils';
 import { SDK_VERSION } from '../../../utils/constants';
+import { getClosestDialogFragment } from '../../../utils/native-helper-for-android';
 import { BoxShadow } from '../../styling/box-shadow';
 import { NativeScriptAndroidView } from '../../utils';
 
@@ -717,7 +718,8 @@ export class View extends ViewCommon {
 	public _getFragmentManager(): androidx.fragment.app.FragmentManager {
 		let manager = this._manager;
 		if (!manager) {
-			let view: View = this;
+			// An ancestor may be a ViewBase that is no View (a TabViewItem), which has fragments of its own.
+			let view: ViewBase = this;
 			let frameOrTabViewItemFound = false;
 			while (view) {
 				// when interacting with nested fragments instead of using getSupportFragmentManager
@@ -726,7 +728,10 @@ export class View extends ViewCommon {
 				// modal dialog fragments
 
 				// modal -> frame / tabview (frame / tabview use modal CHILD fm)
-				const dialogFragment = view._dialogFragment;
+				let dialogFragment: androidx.fragment.app.DialogFragment | undefined;
+				if (view instanceof View) {
+					dialogFragment = view._dialogFragment;
+				}
 				if (dialogFragment) {
 					manager = dialogFragment.getChildFragmentManager();
 					break;
@@ -736,18 +741,17 @@ export class View extends ViewCommon {
 				// - tabview -> frame1 (frame1 uses tabview item CHILD fm)
 				// - frame1 -> tabview (tabview uses frame1 CHILD fm)
 				// - frame1 -> tabview -> frame2 (tabview uses frame1 CHILD fm; frame2 uses tabview item CHILD fm)
-				if (view._hasFragments) {
+				const fragments = view as any;
+				if (fragments._hasFragments) {
 					if (frameOrTabViewItemFound) {
-						manager = view._getChildFragmentManager();
+						manager = fragments._getChildFragmentManager();
 						break;
 					}
 
 					frameOrTabViewItemFound = true;
 				}
 
-				// the case is needed because _dialogFragment is on View
-				// but parent may be ViewBase.
-				view = view.parent as View;
+				view = view.parent;
 			}
 
 			if (!manager) {
@@ -794,6 +798,7 @@ export class View extends ViewCommon {
 		this._manager = null;
 		this._rootManager = null;
 		super.onLoaded();
+		setupAccessibleView(this);
 		this.setOnTouchListener();
 	}
 
@@ -818,7 +823,7 @@ export class View extends ViewCommon {
 		return false;
 	}
 
-	public handleGestureTouch(event: android.view.MotionEvent): any {
+	public handleGestureTouch(event: android.view.MotionEvent, origin: View = this): any {
 		// This keeps a copy of gesture observers from the map to ensure concurrency
 		const allObservers = Object.values(this._gestureObservers);
 
@@ -832,7 +837,7 @@ export class View extends ViewCommon {
 			if (length === 1) {
 				const entry = observers[0];
 				if (entry) {
-					entry.androidOnTouchEvent(event);
+					entry.androidOnTouchEvent(event, origin);
 				}
 			} else {
 				// This keeps a copy of gesture observers list to ensure concurrency
@@ -841,14 +846,14 @@ export class View extends ViewCommon {
 				for (let i = 0; i < length; i++) {
 					const entry = observersCp[i];
 					if (entry) {
-						entry.androidOnTouchEvent(event);
+						entry.androidOnTouchEvent(event, origin);
 					}
 				}
 			}
 		}
 
 		if (this.parent instanceof View) {
-			this.parent.handleGestureTouch(event);
+			this.parent.handleGestureTouch(event, origin);
 		}
 	}
 
@@ -889,6 +894,7 @@ export class View extends ViewCommon {
 		if (this.insetListenerIsSet) {
 			this.clearInsetListener();
 		}
+		this['_hasAppliedContentDescription'] = false;
 		super.disposeNativeView();
 	}
 
@@ -1425,16 +1431,9 @@ export class View extends ViewCommon {
 	}
 
 	getClosestWindow(): android.view.Window {
-		// When it comes to modals, check parent as it may not be the modal root view itself
-		const view = this.parent ?? this;
-		const dialogFragment = (view as this)._dialogFragment;
-		if (dialogFragment) {
-			const dialog = dialogFragment.getDialog();
-			if (dialog) {
-				return dialog.getWindow();
-			}
-		}
-		return this._context.getWindow();
+		const dialog = getClosestDialogFragment(this)?.getDialog();
+
+		return dialog ? dialog.getWindow() : this._context.getWindow();
 	}
 
 	setAccessibilityIdentifier(view, value) {
@@ -1447,6 +1446,10 @@ export class View extends ViewCommon {
 
 		if (this.testID && this.testID !== value) this.testID = value;
 		if (this.accessibilityIdentifier !== value) this.accessibilityIdentifier = value;
+
+		if (value != null) {
+			updateA11yPropertiesCallback(this);
+		}
 	}
 
 	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {

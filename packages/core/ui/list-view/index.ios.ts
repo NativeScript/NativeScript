@@ -12,9 +12,6 @@ import { StackLayout } from '../layouts/stack-layout';
 import { ProxyViewContainer } from '../proxy-view-container';
 import { profile } from '../../profiling';
 import { Trace } from '../../trace';
-import { Builder } from '../builder';
-import { Label } from '../label';
-import { isFunction } from '../../utils/types';
 
 export * from './list-view-common';
 
@@ -459,7 +456,6 @@ export class ListView extends ListViewBase {
 	private _map: Map<ListViewCell, ItemView>;
 	private _headerMap: Map<ListViewHeaderCell, View>;
 	private _preparingHeader: boolean;
-	private _headerTemplateCache: View;
 	private _searchController: UISearchController;
 	private _searchDelegate: UISearchResultsUpdatingImpl;
 	_isSearchActive: boolean = false;
@@ -962,16 +958,7 @@ export class ListView extends ListViewBase {
 			this._preparingHeader = true;
 			let view: View = headerCell.view;
 			if (!view) {
-				view = this._getHeaderTemplate();
-				if (!view) {
-					if (Trace.isEnabled()) {
-						Trace.write(`ListView: Failed to create header view for section ${section}`, Trace.categories.Debug);
-					}
-					// Create a fallback view
-					const lbl = new Label();
-					lbl.text = `Section ${section}`;
-					view = lbl;
-				}
+				view = this._resolveStickyHeaderView(section);
 			}
 
 			// Handle header cell reuse
@@ -1050,52 +1037,6 @@ export class ListView extends ListViewBase {
 		return 44;
 	}
 
-	private _getHeaderTemplate(): View {
-		if (this.stickyHeaderTemplate) {
-			if (__UI_USE_EXTERNAL_RENDERER__) {
-				if (isFunction(this.stickyHeaderTemplate)) {
-					return (<Template>this.stickyHeaderTemplate)();
-				}
-			} else {
-				if (typeof this.stickyHeaderTemplate === 'string') {
-					try {
-						const parsed = Builder.parse(this.stickyHeaderTemplate, this);
-						if (!parsed) {
-							// Create a simple fallback
-							const fallbackLabel = new Label();
-							fallbackLabel.text = 'Parse Failed';
-							return fallbackLabel;
-						}
-						return parsed;
-					} catch (error) {
-						if (Trace.isEnabled()) {
-							Trace.write(`ListView: Template parsing error: ${error}`, Trace.categories.Debug);
-						}
-						// Create a simple fallback
-						const errorLabel = new Label();
-						errorLabel.text = 'Template Error';
-						return errorLabel;
-					}
-				} else {
-					const view = (<Template>this.stickyHeaderTemplate)();
-					if (Trace.isEnabled()) {
-						Trace.write(`ListView: Created header view from template function: ${!!view} (type: ${view?.constructor?.name})`, Trace.categories.Debug);
-					}
-					return view;
-				}
-			}
-		}
-
-		if (Trace.isEnabled()) {
-			Trace.write(`ListView: No sticky header template, creating default`, Trace.categories.Debug);
-		}
-
-		// Return a default header if no template is provided
-		const lbl = new Label();
-		lbl.text = 'Default Header';
-		return lbl;
-	}
-
 	public _removeHeaderContainer(headerCell: ListViewHeaderCell): void {
 		const view: View = headerCell.view;
 		const root = view.parent instanceof ListView ? view : view.parent;
@@ -1166,8 +1107,6 @@ export class ListView extends ListViewBase {
 		if (Trace.isEnabled()) {
 			Trace.write(`ListView: stickyHeaderTemplate set: ${typeof value} ${value ? '(has value)' : '(null)'}`, Trace.categories.Debug);
 		}
-		// Clear any cached template
-		this._headerTemplateCache = null;
 		// Immediately refresh to apply changes
 		if (this.isLoaded) {
 			this.refresh();

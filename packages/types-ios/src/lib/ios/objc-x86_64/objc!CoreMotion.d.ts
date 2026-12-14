@@ -639,6 +639,11 @@ declare class CMMotionManager extends NSObject {
 	 */
 	showsDeviceMovementDisplay: boolean;
 
+	/**
+	 * @since 27.2
+	 */
+	static readonly authorizationStatus: CMAuthorizationStatus;
+
 	startAccelerometerUpdates(): void;
 
 	startAccelerometerUpdatesToQueueWithHandler(queue: NSOperationQueue, handler: (p1: CMAccelerometerData | null, p2: NSError | null) => void): void;

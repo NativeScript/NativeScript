@@ -6,7 +6,7 @@
  * the reference path above will get rewritten and break on compilation unless kept here
  * Once issue is resolve we can remove this index.d.ts from repo and go back to auto generation on tsc
  */
-export type { NativeScriptConfig } from './config';
+export type { NativeScriptConfig, IConfigPlatform } from './config';
 
 export * from './application';
 export { androidRegisterBroadcastReceiver, androidUnregisterBroadcastReceiver, androidRegisteredReceivers, iosAddNotificationObserver, iosRemoveNotificationObserver, iosNotificationObservers } from './application/helpers';
@@ -49,7 +49,7 @@ export { ModuleNameResolver } from './module-name-resolver';
 export { _setResolver } from './module-name-resolver/helpers';
 export type { PlatformContext } from './module-name-resolver';
 export type { ModuleListProvider } from './module-name-resolver/helpers';
-export { isAndroid, isIOS, isVisionOS, isApple, Screen, Device, platformNames } from './platform';
+export { isAndroid, isIOS, isVisionOS, isTvOS, isApple, Screen, Device, platformNames } from './platform';
 export type { IDevice } from './platform';
 export { profile, enable as profilingEnable, disable as profilingDisable, time as profilingTime, uptime as profilingUptime, start as profilingStart, stop as profilingStop, isRunning as profilingIsRunning, dumpProfiles as profilingDumpProfiles, resetProfiles as profilingResetProfiles, startCPUProfile as profilingStartCPU, stopCPUProfile as profilingStopCPU } from './profiling';
 export type { InstrumentationMode, TimerInfo } from './profiling';

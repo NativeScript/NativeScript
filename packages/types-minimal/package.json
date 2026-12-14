@@ -7,5 +7,5 @@
 		"type": "git",
 		"url": "https://github.com/NativeScript/NativeScript"
 	},
-	"license": "Apache-2.0"
+	"license": "MIT"
 }

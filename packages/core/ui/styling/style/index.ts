@@ -261,16 +261,18 @@ export class Style extends Observable {
 	public iosAccessibilityMinFontScale: number;
 	public iosAccessibilityMaxFontScale: number;
 
+	// Values are stylesheet text, or the converted values of expanded shorthand longhands.
 	public PropertyBag: {
-		new (): { [property: string]: string };
-		prototype: { [property: string]: string };
+		new (): { [property: string]: any };
+		prototype: { [property: string]: any };
 	};
 
 	public viewRef: WeakRef<ViewBase>;
 
 	/**
-	 * Bumped on every local write. A local value takes the slot of the css value it
-	 * shadows, so this is what tells the css state its recorded values may be stale.
+	 * Bumped on every local write, once its value converted. A local value takes the slot
+	 * of the css value it shadows, so this is what tells the css state its recorded values
+	 * may be stale.
 	 */
 	public _localValueVersion: number;
 
@@ -290,6 +292,6 @@ export class Style extends Observable {
 	}
 }
 Style.prototype.PropertyBag = class {
-	[property: string]: string;
+	[property: string]: any;
 };
 Style.prototype._localValueVersion = 0;

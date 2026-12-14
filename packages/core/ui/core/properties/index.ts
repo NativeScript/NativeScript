@@ -12,7 +12,8 @@ import { calc } from '@csstools/css-calc';
 export { unsetValue } from './property-shared';
 
 const cssPropertyNames: string[] = [];
-const cssShorthandConverters = new Map<string, (value: string) => [any, any][]>();
+// Probed with `unsetValue` (getCssShorthandLonghands) as well as called with values, so typed for any value.
+const cssShorthandConverters = new Map<string, (value: any) => [any, any][]>();
 const cssShorthandLonghands = new Map<string, string[]>();
 // Bumped per shorthand registration, so rules parsed before it can still expand it.
 let cssShorthandsVersion = 0;
@@ -396,11 +397,25 @@ export function _substituteCssShorthand(view: ViewBase, pending: CssPendingSubst
 	return { substituted, values: expandSubstitutedShorthand(view, pending.shorthand, substituted), reads };
 }
 
-function keepLocalCssExpression(style: Style, cssName: string, specified: string | CssPendingSubstitution, substituted: unknown, reads: CssVariableReads): void {
+/** The longhand values a pending-substitution shorthand expands to against the view. */
+export function _expandPendingCssShorthand(view: ViewBase, pending: CssPendingSubstitution): Record<string, unknown> {
+	return expandSubstitutedShorthand(view, pending.shorthand, _evaluateCssExpressions(view, pending.shorthand, pending.value));
+}
+
+interface LocalCssExpression {
+	specified: string | CssPendingSubstitution;
+	substituted: unknown;
+	reads: CssVariableReads;
+}
+
+// Inner local setters by css name; writing through them keeps the expression.
+const localCssValueSetters = new Map<string, (this: Style, value: unknown) => void>();
+
+function keepLocalCssExpression(style: Style, cssName: string, expression: LocalCssExpression): void {
 	if (!style._localCssExpressions) {
 		style._localCssExpressions = new Map();
 	}
-	style._localCssExpressions.set(cssName, { specified, substituted, reads });
+	style._localCssExpressions.set(cssName, expression);
 }
 
 function releaseLocalCssExpression(style: Style, cssName: string): void {
@@ -410,32 +425,78 @@ function releaseLocalCssExpression(style: Style, cssName: string): void {
 	}
 }
 
-/**
- * Wrap a local setter: a string holding var()/calc() is written substituted and kept
- * for the cascade to substitute again, any other write releases what was kept.
- */
+function releaseIfKept(style: Style, cssName: string, expression: LocalCssExpression): void {
+	if (style._localCssExpressions?.get(cssName) === expression) {
+		releaseLocalCssExpression(style, cssName);
+	}
+}
+
+// Recorded before writing, so a change listener's own write replaces it.
+function writeLocalCssExpression(style: Style, cssName: string, expression: LocalCssExpression, value: unknown): void {
+	const set = localCssValueSetters.get(cssName);
+	const previous = style._localCssExpressions?.get(cssName);
+	keepLocalCssExpression(style, cssName, expression);
+	// Setters bump the version only once the value converted.
+	const version = style._localValueVersion;
+	try {
+		set.call(style, value);
+
+		return;
+	} catch (e) {
+		const rejected = style._localValueVersion === version;
+		if (!rejected || !expression.reads.size) {
+			if (rejected && previous) {
+				keepLocalCssExpression(style, cssName, previous);
+			} else {
+				releaseIfKept(style, cssName, expression);
+			}
+			throw e;
+		}
+		Trace.write(`Property [${cssName}] rejected [${value}], substituted from [${expression.specified}], and is unset until its variables change. ${e}`, Trace.categories.Style, Trace.messageType.warn);
+	}
+
+	try {
+		set.call(style, unsetValue);
+	} catch (e) {
+		releaseIfKept(style, cssName, expression);
+		throw e;
+	}
+}
+
 function localCssExpressionSetter<T extends Style>(cssName: string, set: (this: T, value: unknown) => void): (this: T, value: unknown) => void {
+	localCssValueSetters.set(cssName, set);
+
 	return function (this: T, value: unknown): void {
 		if (hasCssExpression(value)) {
 			const view = this.viewRef.get();
 			if (view) {
 				const reads: CssVariableReads = new Map();
 				const substituted = _evaluateCssExpressions(view, cssName, value, reads);
-				set.call(this, substituted);
-				keepLocalCssExpression(this, cssName, value, substituted, reads);
+				writeLocalCssExpression(this, cssName, { specified: value, substituted, reads }, substituted);
 
 				return;
 			}
 		}
 
-		set.call(this, value);
-		releaseLocalCssExpression(this, cssName);
-	};
-}
+		const kept = this._localCssExpressions?.get(cssName);
+		if (!kept) {
+			set.call(this, value);
 
-function setLocalCssExpression(style: Style, cssName: string, specified: string | CssPendingSubstitution, substituted: unknown, reads: CssVariableReads, value: unknown): void {
-	style[cssName] = value;
-	keepLocalCssExpression(style, cssName, specified, substituted, reads);
+			return;
+		}
+
+		releaseLocalCssExpression(this, cssName);
+		const version = this._localValueVersion;
+		try {
+			set.call(this, value);
+		} catch (e) {
+			// A rejected value leaves the property and its expression untouched.
+			if (this._localValueVersion === version && !this._localCssExpressions?.has(cssName)) {
+				keepLocalCssExpression(this, cssName, kept);
+			}
+			throw e;
+		}
+	};
 }
 
 /**
@@ -443,7 +504,7 @@ function setLocalCssExpression(style: Style, cssName: string, specified: string 
  * kept for the cascade to substitute again.
  */
 export function _setLocalCssShorthandValue(style: Style, longhand: string, pending: CssPendingSubstitution, shorthand: _SubstitutedCssShorthand): void {
-	setLocalCssExpression(style, longhand, pending, shorthand.substituted, shorthand.reads, longhand in shorthand.values ? shorthand.values[longhand] : unsetValue);
+	writeLocalCssExpression(style, longhand, { specified: pending, substituted: shorthand.substituted, reads: shorthand.reads }, longhand in shorthand.values ? shorthand.values[longhand] : unsetValue);
 }
 
 /**
@@ -457,13 +518,25 @@ export function _reevaluateLocalCssExpressions(view: ViewBase): void {
 		return;
 	}
 
+	// Collected first, as writes replace entries.
+	let stale: [string, LocalCssExpression][];
+	expressions.forEach((expression, cssName) => {
+		if (expression.reads.size && !cssVariablesUnchanged(view, expression.reads)) {
+			if (!stale) {
+				stale = [];
+			}
+			stale.push([cssName, expression]);
+		}
+	});
+	if (!stale) {
+		return;
+	}
+
 	let shorthands: Map<CssPendingSubstitution, _SubstitutedCssShorthand>;
-	// Writes replace entries, so iterate over a snapshot.
-	const entries = Array.from(expressions);
-	for (let i = 0, length = entries.length; i < length; i++) {
-		const [cssName, expression] = entries[i];
+	for (let i = 0, length = stale.length; i < length; i++) {
+		const [cssName, expression] = stale[i];
 		// A change listener may have replaced or released it meanwhile.
-		if (style._localCssExpressions?.get(cssName) !== expression || cssVariablesUnchanged(view, expression.reads)) {
+		if (style._localCssExpressions?.get(cssName) !== expression) {
 			continue;
 		}
 
@@ -504,16 +577,9 @@ export function _reevaluateLocalCssExpressions(view: ViewBase): void {
 		}
 
 		try {
-			setLocalCssExpression(style, cssName, specified, substituted, reads, value);
+			writeLocalCssExpression(style, cssName, { specified, substituted, reads }, value);
 		} catch (e) {
 			Trace.write(`Failed to apply property [${cssName}] with value [${value}] to ${view}. ${e.stack}`, Trace.categories.Error, Trace.messageType.error);
-			try {
-				style[cssName] = unsetValue;
-			} catch (e) {
-				Trace.write(`Failed to unset property [${cssName}] on ${view}. ${e.stack}`, Trace.categories.Error, Trace.messageType.error);
-			}
-			// Kept, so the failing value is not retried every pass.
-			keepLocalCssExpression(style, cssName, specified, substituted, reads);
 		}
 	}
 }
@@ -1023,8 +1089,6 @@ export class CssProperty<T extends Style, U> {
 				return;
 			}
 
-			this._localValueVersion++;
-
 			let reset = isResetValue(newValue) || newValue === '';
 			let valueSource = ValueSource.Local;
 			let value: U;
@@ -1042,9 +1106,11 @@ export class CssProperty<T extends Style, U> {
 				value = defaultValue;
 				delete this[sourceKey];
 			} else {
-				this[sourceKey] = valueSource;
 				value = valueConverter && typeof newValue === 'string' ? (overrideConverter ? valueConverter.call(this, newValue) : valueConverter(newValue)) : <U>newValue;
+				this[sourceKey] = valueSource;
 			}
+
+			this._localValueVersion++;
 
 			const oldValue = <U>(key in this ? this[key] : defaultValue);
 			const changed: boolean = equalityComparer ? !equalityComparer(oldValue, value) : oldValue !== value;
@@ -1352,6 +1418,10 @@ export class CssAnimationProperty<T extends Style, U> implements CssAnimationPro
 						}
 					}
 
+					if (propertySource === ValueSource.Local) {
+						this._localValueVersion++;
+					}
+
 					const value = this[computedValue];
 					const source = this[computedSource];
 					const isSet = source !== ValueSource.Default;
@@ -1506,10 +1576,6 @@ export class InheritedCssProperty<T extends Style, U> extends CssProperty<T, U> 
 					return;
 				}
 
-				if (isLocalWrite) {
-					this._localValueVersion++;
-				}
-
 				let reset = isResetValue(boxedValue) || boxedValue === '';
 				let newValueSource = valueSource;
 				if (reset && isLocalWrite) {
@@ -1553,13 +1619,17 @@ export class InheritedCssProperty<T extends Style, U> extends CssProperty<T, U> 
 						unsetNativeValue = true;
 					}
 				} else {
-					this[sourceKey] = newValueSource;
 					if (valueConverter && typeof boxedValue === 'string') {
 						value = overrideConverter ? valueConverter.call(this, boxedValue) : valueConverter(boxedValue);
 					} else {
 						value = boxedValue;
 					}
+					this[sourceKey] = newValueSource;
 					this[key] = value;
+				}
+
+				if (isLocalWrite) {
+					this._localValueVersion++;
 				}
 
 				const changed: boolean = equalityComparer ? !equalityComparer(oldValue, value) : oldValue !== value;
@@ -1656,7 +1726,7 @@ export class ShorthandProperty<T extends Style, P> implements ShorthandProperty<
 
 		this.cssName = `css:${options.cssName}`;
 		this.cssLocalName = `${options.cssName}`;
-		cssShorthandConverters.set(options.cssName, options.converter as (value: string) => [any, any][]);
+		cssShorthandConverters.set(options.cssName, options.converter as (value: any) => [any, any][]);
 		cssShorthandsVersion++;
 
 		const converter = options.converter;
@@ -1861,7 +1931,7 @@ export function applyAllNativeSetters(view: ViewBase): void {
 	const style = view.style;
 	symbols = Object.getOwnPropertySymbols(style);
 	for (const symbol of symbols) {
-		const property: CssProperty<any, any> = cssSymbolPropertyMap[symbol];
+		const property: CssProperty<any, any> | CssAnimationProperty<any, any> = cssSymbolPropertyMap[symbol];
 		if (!property) {
 			continue;
 		}
@@ -1900,7 +1970,7 @@ export function resetNativeView(view: ViewBase): void {
 
 	symbols = Object.getOwnPropertySymbols(style);
 	for (const symbol of symbols) {
-		const property: CssProperty<any, any> = cssSymbolPropertyMap[symbol];
+		const property: CssProperty<any, any> | CssAnimationProperty<any, any> = cssSymbolPropertyMap[symbol];
 		if (!property) {
 			continue;
 		}

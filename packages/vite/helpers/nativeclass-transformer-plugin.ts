@@ -3,6 +3,7 @@ import type * as TS from 'typescript';
 import { isNativeESClassesEnabled, transformNativeClassSource } from './nativeclass-transform.js';
 import { resolvePlatform } from './cli-flags.js';
 import { loadTypeScript, warnNativeClassSkipped, type TypeScript } from './typescript.js';
+import { bindsInteropNativeClass } from './native-interop.js';
 
 /**
  * Look for `NativeClass` either as a bare identifier or as a `NativeClass(...)` call expression
@@ -137,7 +138,7 @@ function stripExtendsImportFromTslib(ts: TypeScript, code: string): string {
  */
 export function postCleanupNativeClass(code: string, bareId: string, verbose = false): { code: string; map: null } | null {
 	if (!code) return null;
-	if (!code.includes('__decorate') || !/\bNativeClass\b/.test(code)) return null;
+	if (!code.includes('__decorate') || !/\bNativeClass\b/.test(code) || bindsInteropNativeClass(code)) return null;
 	const ts = loadTypeScript();
 	if (!ts) {
 		warnNativeClassSkipped(bareId);

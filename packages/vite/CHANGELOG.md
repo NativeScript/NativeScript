@@ -1,3 +1,37 @@
+## 8.4.0-next.2 (2026-12-08)
+
+### 🚀 Features
+
+- ⚠️  **vite:** Angular flavor moves to @nativescript/vite-angular ([3b51ad12a](https://github.com/NativeScript/NativeScript/commit/3b51ad12a))
+- ⚠️  **vite:** thin dev mode, the device as a standard Vite client ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+
+### 🩹 Fixes
+
+- **vite:** pre-bundle an external flavor's entry boundary module ([d4ab291f5](https://github.com/NativeScript/NativeScript/commit/d4ab291f5))
+- **webpack,vite:** downlevel nested native classes and keep them on their own line ([#11686](https://github.com/NativeScript/NativeScript/pull/11686))
+
+### ⚠️  Breaking Changes
+
+- **vite:** Angular flavor moves to @nativescript/vite-angular  ([3b51ad12a](https://github.com/NativeScript/NativeScript/commit/3b51ad12a))
+  @nativescript/vite/angular is removed. Angular apps add
+  @nativescript/vite-angular and import angularConfig from it. The optional
+  peers @analogjs/vite-plugin-angular and @angular/build are dropped from
+  @nativescript/vite.
+- **vite:** thin dev mode, the device as a standard Vite client  ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+  requires NativeScript CLI 9.2 and the 9.2 runtimes
+  (@nativescript/ios, @nativescript/android) with the unified ESM/CommonJS
+  loader; older runtimes and CLIs are not supported. The two-process dev mode
+  is removed. Release output is bundle.mjs plus flat <name>-<hash>.mjs chunks
+  at the app root, workers included, and CSS url() is no longer rewritten.
+  Solid apps need Solid 2.0+ and @solidjs/vite-plugin (vite-plugin-solid and
+  Solid 1 are not supported). React apps are detected by
+  @nativescript-community/react, not react-nativescript.
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+- Nathan Walker
+
 ## 8.0.24 (2026-11-24)
 
 ### 🩹 Fixes

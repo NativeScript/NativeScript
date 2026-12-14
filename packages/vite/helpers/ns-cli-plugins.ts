@@ -1,28 +1,89 @@
 import path from 'path';
 import { readdirSync, statSync, existsSync, mkdirSync } from 'fs';
+import { stripVTControlCharacters } from 'util';
+import type { ResolvedConfig } from 'vite';
 
 let isInitialBuild = true;
 
+/** The boot bundle the CLI copies into the app; the HMR dev server serves everything else. */
+export const BOOT_BUNDLE_FILE = 'bundle.mjs';
+
+/**
+ * The message the NativeScript CLI copies and syncs files on: the first one
+ * (`initial`) launches the app, a later one restarts it with the files.
+ * `emittedFiles` and `removedFiles` are relative to the output directory; a
+ * CLI that doesn't know `removedFiles` ignores it.
+ */
+export interface CliBuildMessage {
+	emittedFiles: string[];
+	chunkFiles: string[];
+	hash: string;
+	isHMR: false;
+	buildType: 'initial' | 'incremental';
+	timestamp: number;
+	removedFiles?: string[];
+}
+
+export function cliBuildMessage(files: string[], buildType: CliBuildMessage['buildType'], removedFiles?: string[]): CliBuildMessage {
+	return {
+		emittedFiles: files,
+		chunkFiles: files.filter((f) => f.includes('chunk')),
+		hash: Date.now().toString(),
+		isHMR: false,
+		buildType,
+		timestamp: Date.now(),
+		...(removedFiles?.length ? { removedFiles } : {}),
+	};
+}
+
+/**
+ * Sent when a `vite build --watch` build fails, so the CLI can stop waiting
+ * for that build's {@link CliBuildMessage}. `buildType` is `initial` until a
+ * build has succeeded.
+ */
+export interface CliBuildErrorMessage {
+	type: 'nativescript:build-error';
+	buildType: CliBuildMessage['buildType'];
+	message: string;
+}
+
+export function cliBuildErrorMessage(message: string, buildType: CliBuildMessage['buildType']): CliBuildErrorMessage {
+	return {
+		type: 'nativescript:build-error',
+		buildType,
+		message: stripVTControlCharacters(message)
+			.split('\n')
+			.filter((line) => !/^\s+at /.test(line))
+			.join('\n')
+			.trim(),
+	};
+}
+
 // NativeScript CLI integration for live reloads, non-HMR rebuilds
-export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; verbose: boolean; hmrActive: boolean }) {
+export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; verbose: boolean }) {
 	// Capture emitted files directly from Rollup hooks to avoid relying on FS state
 	const lastBundleFiles = new Set<string>();
 	let lastOutDir: string | undefined;
-	// This plugin should not trigger NativeScript CLI rebuild/refresh cycles when HMR is active
 	return {
 		name: 'nativescript-cli-integration',
 		apply: 'build',
 		// Ensure we run after other plugins (like vite-plugin-static-copy)
 		enforce: 'post' as const,
-		// Resolve build outDir so we can read final outputs after all plugins finish
-		configResolved(config) {
-			// Under HMR, when not initial build; skip - HMR client handles everything
-			if (opts.hmrActive && !isInitialBuild) return;
+		configResolved(config: ResolvedConfig) {
+			if (!opts.isDevMode || !config.build.watch || typeof process.send !== 'function') return;
+			// Vite logs every failed watch build here with `{ error }`. closeBundle
+			// can't carry the failure: rolldown skips it when another plugin's
+			// buildEnd throws.
+			const logError = config.logger.error;
+			config.logger.error = (msg, options) => {
+				if (options?.error) {
+					process.send(cliBuildErrorMessage(msg, isInitialBuild ? 'initial' : 'incremental'));
+				}
+				logError.call(config.logger, msg, options);
+			};
 		},
 		// Use Rollup hook to record emitted file names (relative to output dir)
 		generateBundle(options, bundle) {
-			// Under HMR, still capture files on initial build
-			if (opts.hmrActive && !isInitialBuild) return;
 			try {
 				const keys = Object.keys(bundle);
 				for (const k of keys) lastBundleFiles.add(k);
@@ -40,8 +101,6 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 		},
 		// called only when writing to disk
 		writeBundle(options, bundle) {
-			// Under HMR, still capture files on initial build
-			if (opts.hmrActive && !isInitialBuild) return;
 			try {
 				const keys = Object.keys(bundle);
 				for (const k of keys) lastBundleFiles.add(k);
@@ -54,9 +113,10 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 			}
 		},
 		// Defer CLI notification until after all plugins (including static copy) are done.
-		closeBundle() {
-			if (opts.hmrActive && !isInitialBuild) {
-				// Reset trackers to avoid leaking state between builds even if no-op
+		closeBundle(error?: Error) {
+			// The CLI copies whatever a message lists and launches the app on the
+			// initial one, so a failed build sends none.
+			if (error) {
 				lastBundleFiles.clear();
 				lastOutDir = undefined;
 				return;
@@ -90,18 +150,10 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 
 			if (process.send) {
 				const sendMessage = (files: string[]) => {
-					const message = {
-						emittedFiles: files,
-						chunkFiles: files.filter((f) => f.includes('chunk') || f.includes('vendor')),
-						hash: Date.now().toString(),
-						isHMR: false,
-						buildType,
-						timestamp: Date.now(),
-					} as const;
 					if (opts.verbose) {
 						console.log(`Sending ${buildType} build notification to CLI.`);
 					}
-					process.send(message as any);
+					process.send(cliBuildMessage(files, buildType));
 				};
 				if (emittedFiles.length === 0) {
 					// Allow a short delay for any late FS writes by other post plugins
