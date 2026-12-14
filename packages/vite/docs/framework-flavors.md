@@ -88,6 +88,8 @@ Register at module scope, before `baseConfig` runs. The flavor name must not be 
 
 `getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
 
+A flavor that runs its own checker (e.g. Angular's compiler) reads the switch with `resolveTypeCheckMode(options.typeCheck)` and the app's tsconfig with `getProjectTSConfigPath()`, so `--env.typecheck`, `NS_VITE_TYPECHECK` and the `typeCheck` option take the same values and precedence as in the built-in flavors. It returns `'error'` (fail the build on a type error), `'warn'` (report without failing) or `'off'` (no check); with nothing set it returns `'error'`, where the built-in TypeScript check instead follows the tsconfig's `noEmitOnError`.
+
 When a TypeScript project imports `.tsrx` files and has `@tsrx/typescript-plugin` installed, the build-time checker delegates to `tsrx-tsc` so TSRX files are transformed for type checking. It runs `tsrx-tsc` against a generated tsconfig under `node_modules/.ns-vite/` that extends the project's tsconfig, lists only the files selected for the current NativeScript platform, and declares `tsrx.platform` for that platform (`ios` for visionOS and tvOS) so platform guards compile the way the build does. Without the plugin installed, `.tsrx` imports surface as unresolved modules in the regular check, with a hint to install it.
 
 ## Boot imports and log filters
@@ -136,8 +138,8 @@ registerFrameworkFlavor({
 
 ## Reference
 
-- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `getTypeCheckPlugins`; types `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`.
-- Project layout helpers, so a flavor's plugins agree with the NativeScript build: `getCliFlags`, `resolveVerboseFlag`, `getMonorepoWorkspaceRoot`, `getPackageJson`, `getProjectAppPath`, `getProjectAppRelativePath`, `resolveProjectMainEntryPath`, `viteUrlForFile`.
+- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `getTypeCheckPlugins`, `resolveTypeCheckMode`; types `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`, `TypeCheckMode`.
+- Project layout helpers, so a flavor's plugins agree with the NativeScript build: `getCliFlags`, `resolveVerboseFlag`, `getMonorepoWorkspaceRoot`, `getPackageJson`, `getProjectTSConfigPath`, `getProjectAppPath`, `getProjectAppRelativePath`, `resolveProjectMainEntryPath`, `viteUrlForFile`.
 - `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy; bootImports?(context); suppressLog?(message) }`, documented in `hmr/framework-flavors.ts`.
 - `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?(); entryBoundary?; verifyTransform?(); gatedEvents? }`, documented in `hmr/server/framework-strategy.ts`.
 - Worked examples: [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane).

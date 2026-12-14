@@ -313,6 +313,11 @@ export function getProjectFilePath(filePath: string): string {
 	return resolve(getProjectRootPath(), filePath);
 }
 
+/**
+ * The tsconfig @nativescript/vite type-checks the app with: `tsconfig.app.json`
+ * in the project root (`process.cwd()`), else `tsconfig.json` there.
+ * @returns its absolute path, or `undefined` when the project has neither.
+ */
 export function getProjectTSConfigPath(): string | undefined {
 	return [getProjectFilePath('tsconfig.app.json'), getProjectFilePath('tsconfig.json')].find((path) => existsSync(path));
 }
