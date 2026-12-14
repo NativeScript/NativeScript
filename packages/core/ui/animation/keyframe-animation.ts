@@ -1,3 +1,4 @@
+import type { LayerPath } from '../../css/cascade-layer';
 import { View } from '../core/view';
 import { Color } from '../../color';
 
@@ -16,6 +17,7 @@ export interface Keyframes {
 	tag?: string | number;
 	scopedTag?: string;
 	mediaQueryString?: string | string[];
+	layerPath?: LayerPath;
 }
 
 export class UnparsedKeyframe {

@@ -284,7 +284,7 @@ export function mainEntrySideEffectsPlugin() {
 	};
 }
 
-export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
+export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string; supportsCssLayers?: boolean }) {
 	let resolvedConfig: ResolvedConfig;
 	// Prefer the flavor the active config DECLARES (threaded from baseConfig)
 	// over deps-based detection: in workspaces whose app package.json doesn't
@@ -305,7 +305,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 			if (opts.hmrActive) return;
 			try {
 				// Rework AST, position-stripped (the form app.css uses; ~halves size).
-				const result = inlineBundleCss(bundle, (cssText) => JSON.stringify(parseCssToAst(cssText, { silent: true }), (key, value) => (key === 'position' ? undefined : value)));
+				const result = inlineBundleCss(bundle, (cssText) => JSON.stringify(parseCssToAst(cssText, { silent: true, preserveLayers: opts.supportsCssLayers }), (key, value) => (key === 'position' ? undefined : value)));
 				if (opts.verbose) {
 					console.info(`[ns-entry] bundle CSS: ${result.assetCount} asset(s), ${result.bytes} bytes, applied=${result.replaced}`);
 				}
@@ -348,7 +348,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 				// plugins) can't resolve the generic specifier on its own.
 				const code = rewritePlatformCssImports(rawCode, path.dirname(appCssPath), opts.platform) ?? rawCode;
 				const result = await preprocessCSS(code, appCssPath, resolvedConfig);
-				const ast = parseCssToAst(result.code, { silent: true });
+				const ast = parseCssToAst(result.code, { silent: true, preserveLayers: opts.supportsCssLayers });
 				// `css` emits `position` metadata on every AST node. NS doesn't
 				// use it, and stripping it ~halves the inlined JSON size — same
 				// thing webpack's css2json-loader does.

@@ -11,6 +11,7 @@ import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
 import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../helpers/project.js';
 import { aliasCssTree } from '../helpers/css-tree.js';
+import { coreSupportsCssLayers } from '../helpers/css-ast.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
@@ -290,7 +291,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...(flavor === 'typescript' || flavor === 'javascript' ? [createUiRegistrationPlugin(flavor as 'typescript' | 'javascript')] : []),
 			// Ensure globals and Android activity are included early via virtual entry
 			mainEntrySideEffectsPlugin(),
-			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor }),
+			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor, supportsCssLayers: coreSupportsCssLayers(NS_CORE_ROOT) }),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
