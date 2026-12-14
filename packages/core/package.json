@@ -67,7 +67,7 @@
 		"@nativescript/hook": "~3.0.4",
 		"acorn": "^8.15.0",
 		"css-tree": "^3.1.0",
-		"css-what": "^7.0.0",
+		"css-what": "^8.1.0",
 		"emoji-regex": "^10.2.1",
 		"semver": "^7.0.0",
 		"source-map": "0.7.6",
