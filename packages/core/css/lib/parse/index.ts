@@ -397,7 +397,7 @@ export function parse(css, options) {
 		var m = match(/^@layer(?![-_\w\\\u0080-\uFFFF])((?:\/\*[\s\S]*?\*\/|\\[\s\S]|[^\/\\{;]|\/(?!\*))*)/i);
 		if (!m) return;
 
-		var name = trim(m[1]);
+		var name = trim(m[1].replace(commentre, ''));
 
 		if (match(/^;/)) {
 			return pos({

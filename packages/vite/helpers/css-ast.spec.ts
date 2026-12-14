@@ -1,6 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { joinEscapedSelectorCommas, normalizeCssAtRules, parseCssAst } from './css-ast.js';
+import { coreSupportsCssLayers, joinEscapedSelectorCommas, normalizeCssAtRules, parseCssAst } from './css-ast.js';
 
 describe('parseCssAst', () => {
 	it('keeps an escaped comma inside a class name', () => {
@@ -84,5 +85,12 @@ describe('joinEscapedSelectorCommas', () => {
 	it('does not join after an escaped backslash', () => {
 		// `.a\\` ends in an escaped backslash, so the comma after it is a real separator.
 		expect(joinEscapedSelectorCommas(['.a\\\\', '.b'])).toEqual(['.a\\\\', '.b']);
+	});
+});
+
+describe('coreSupportsCssLayers', () => {
+	it('detects a core that ranks cascade layers', () => {
+		expect(coreSupportsCssLayers(fileURLToPath(new URL('../../core', import.meta.url)))).toBe(true);
+		expect(coreSupportsCssLayers(fileURLToPath(new URL('..', import.meta.url)))).toBe(false);
 	});
 });

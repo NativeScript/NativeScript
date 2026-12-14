@@ -1,5 +1,4 @@
 import { vi } from 'vitest';
-import { parseCssAst } from '../../../vite/helpers/css-ast';
 import { rankLayers, type LayerDeclaration } from '../../css/cascade-layer';
 import { cssTreeParse } from '../../css/css-tree-parser';
 import { parse as reworkCssParse } from '../../css/reworkcss.js';
@@ -52,8 +51,7 @@ describe('cascade layers', () => {
 	});
 
 	it('orders layers by the statement form regardless of specificity and position', () => {
-		// #main outranks .login on both specificity and source order, but it sits in
-		// `low` — declared before `high` — so the layered .login rule still wins.
+		// Layer order beats #main's higher specificity and later position.
 		const winner = winningValue(
 			`
 			@layer low, high;
@@ -173,13 +171,14 @@ describe('cascade layers', () => {
 	});
 
 	it('applies rework layers in declared order with comments in the prelude', () => {
+		expect(reworkCssParse('@layer /* c */ d {}', {}).stylesheet.rules[0].layer).toBe(cssTreeParse('@layer /* c */ d {}', 'test').stylesheet.rules[0].layer);
 		const { selectorScope, layers } = createWith((css, source) => reworkCssParse(css, { source }), '@layer /* ;{ */ a, b;' + pairedRules);
 		expect(color(matchSelectorCandidates(view, selectorScope.collectCandidates(view), undefined, rankLayers(layers)).selectors)).toBe('green');
 	});
 
-	it('uses the same layer precedence for the Vite startup AST and live text', () => {
+	it('uses the same layer precedence for a startup AST and live text', () => {
 		const css = '@layer a, b;' + pairedRules;
-		const ast = JSON.parse(JSON.stringify(parseCssAst(css), (key, value) => (key === 'position' ? undefined : value)));
+		const ast = JSON.parse(JSON.stringify(reworkCssParse(css, {}), (key, value) => (key === 'position' ? undefined : value)));
 		const scope = new StyleScope();
 		addTaggedAdditionalCSS(ast, taggedCss);
 		expect(color(scope.query(view))).toBe('green');
@@ -265,8 +264,7 @@ describe('cascade layers', () => {
 		});
 
 		it('ranks the import layer before layers the importer declares later', () => {
-			// imp-shared inside the import is imp-vendor.imp-shared, a different layer
-			// from the importer's own imp-shared, which comes after imp-vendor.
+			// The import's imp-shared nests as imp-vendor.imp-shared, ranked first.
 			const winner = winningImportedValue(
 				{ vendor: '@layer imp-shared { #main { color: red; } }' },
 				`@import url("vendor.css") layer(imp-vendor);
@@ -276,8 +274,7 @@ describe('cascade layers', () => {
 		});
 
 		it("nests the imported sheet's layers so they cannot reorder the importer's layers", () => {
-			// The imported sheet declares imp-base before imp-theme; the importer's own
-			// statement puts imp-theme first, so its imp-base rule must still win.
+			// The import's own layer order must not reorder the importer's layers.
 			const winner = winningImportedValue(
 				{ library: '@layer imp-base { .q { color: red; } } @layer imp-theme { .q { color: red; } }' },
 				`@import url("library.css") layer(imp-library);

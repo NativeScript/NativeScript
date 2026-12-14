@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { parse } from 'css';
 
 /**
@@ -199,4 +201,9 @@ export function parseCssAst(code: string, options?: { silent?: boolean; source?:
 	const ast: any = parse(normalized, options);
 	repairRules(ast?.stylesheet?.rules, layers);
 	return ast;
+}
+
+/** Whether the `@nativescript/core` at `coreRoot` orders `@layer` rules itself. */
+export function coreSupportsCssLayers(coreRoot: string): boolean {
+	return ['css/cascade-layer.js', 'css/cascade-layer.ts'].some((file) => existsSync(path.join(coreRoot, file)));
 }
