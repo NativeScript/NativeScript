@@ -39,6 +39,32 @@ describe('isHmrProgressOverlayEnabled (NS_VITE_PROGRESS_OVERLAY)', () => {
 	});
 });
 
+describe('getGlobalDefines — platform flags', () => {
+	const flags = (platform: string) => {
+		const defines = getGlobalDefines({ platform, targetMode: 'development', verbose: false, flavor: 'typescript' });
+		return {
+			__ANDROID__: defines.__ANDROID__,
+			__IOS__: defines.__IOS__,
+			__VISIONOS__: defines.__VISIONOS__,
+			__TVOS__: defines.__TVOS__,
+			__APPLE__: defines.__APPLE__,
+			'global.isAndroid': defines['global.isAndroid'],
+			'global.isIOS': defines['global.isIOS'],
+			'global.isTvOS': defines['global.isTvOS'],
+		};
+	};
+
+	it('marks tvOS as an Apple platform that is not iOS', () => {
+		expect(flags('tvos')).toEqual({ __ANDROID__: 'false', __IOS__: 'false', __VISIONOS__: 'false', __TVOS__: 'true', __APPLE__: 'true', 'global.isAndroid': 'false', 'global.isIOS': 'true', 'global.isTvOS': 'true' });
+	});
+
+	it('leaves __TVOS__ off on the other platforms', () => {
+		expect(flags('ios')).toEqual({ __ANDROID__: 'false', __IOS__: 'true', __VISIONOS__: 'false', __TVOS__: 'false', __APPLE__: 'true', 'global.isAndroid': 'false', 'global.isIOS': 'true', 'global.isTvOS': 'false' });
+		expect(flags('visionos')).toEqual({ __ANDROID__: 'false', __IOS__: 'false', __VISIONOS__: 'true', __TVOS__: 'false', __APPLE__: 'true', 'global.isAndroid': 'false', 'global.isIOS': 'true', 'global.isTvOS': 'false' });
+		expect(flags('android')).toEqual({ __ANDROID__: 'true', __IOS__: 'false', __VISIONOS__: 'false', __TVOS__: 'false', __APPLE__: 'false', 'global.isAndroid': 'true', 'global.isIOS': 'false', 'global.isTvOS': 'false' });
+	});
+});
+
 describe('getGlobalDefines — webpack compatibility', () => {
 	it('leaves __non_webpack_require__ to nonWebpackRequirePlugin', () => {
 		const defines = getGlobalDefines({ platform: 'android', targetMode: 'development', verbose: false, flavor: 'angular' });

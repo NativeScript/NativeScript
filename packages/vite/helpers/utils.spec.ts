@@ -48,6 +48,15 @@ describe('resolveNativeScriptPlatformFile', () => {
 		expect(resolveNativeScriptPlatformFile(path.join(root, 'v/view.js'), 'visionos')).toBe(visionos);
 		expect(resolveNativeScriptPlatformFile(path.join(root, 'v/view.js'), 'ios')).toBe(ios);
 	});
+
+	it('on tvOS prefers the .tvos file, then the .ios file, over the plain one', () => {
+		write('t/view.js');
+		const ios = write('t/view.ios.js');
+		expect(resolveNativeScriptPlatformFile(path.join(root, 't/view.js'), 'tvos')).toBe(ios);
+		const tvos = write('t/view.tvos.js');
+		expect(resolveNativeScriptPlatformFile(path.join(root, 't/view.js'), 'tvos')).toBe(tvos);
+		expect(resolveNativeScriptPlatformFile(path.join(root, 't/view.js'), 'ios')).toBe(ios);
+	});
 });
 
 describe('resolveNativeScriptPlatformModule', () => {
@@ -78,6 +87,13 @@ describe('resolveNativeScriptPlatformModule', () => {
 		const visionos = write('c/application/index.visionos.js');
 		expect(resolveNativeScriptPlatformModule(path.join(root, 'c/application'), ['.ts', '.js'], 'visionos')).toBe(visionos);
 	});
+
+	it('on tvOS falls back to the .tvos barrel, then the .ios one', () => {
+		const ios = write('d/application/index.ios.js');
+		expect(resolveNativeScriptPlatformModule(path.join(root, 'd/application'), ['.ts', '.js'], 'tvos')).toBe(ios);
+		const tvos = write('d/application/index.tvos.js');
+		expect(resolveNativeScriptPlatformModule(path.join(root, 'd/application'), ['.ts', '.js'], 'tvos')).toBe(tvos);
+	});
 });
 
 describe('resolveProjectGlobalCssPath', () => {
@@ -100,8 +116,8 @@ describe('resolveProjectGlobalCssPath', () => {
 		expect(resolveProjectGlobalCssPath('ios', root)).toBeNull();
 	});
 
-	it.each(['ios', 'android', 'visionos'] as const)('picks the %s stylesheet over the other platforms', (platform) => {
-		write('app.ios.scss', 'app.android.scss', 'app.visionos.scss', 'app.scss');
+	it.each(['ios', 'android', 'visionos', 'tvos'] as const)('picks the %s stylesheet over the other platforms', (platform) => {
+		write('app.ios.scss', 'app.android.scss', 'app.visionos.scss', 'app.tvos.scss', 'app.scss');
 		expect(resolveProjectGlobalCssPath(platform, root)).toBe(path.join(root, 'src', `app.${platform}.scss`));
 	});
 

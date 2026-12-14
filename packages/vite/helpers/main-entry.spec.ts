@@ -23,7 +23,7 @@ describe('strict global require flag', () => {
 		for (const value of ['0', 'false', 'OFF', ' no ']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(false);
 	});
 
-	it.each(['ios', 'android', 'visionos'] as const)('makes the shadow the first import of the %s dev boot module by default', (platform) => {
+	it.each(['ios', 'android', 'visionos', 'tvos'] as const)('makes the shadow the first import of the %s dev boot module by default', (platform) => {
 		const opts = { platform, verbose: false, flavor: 'typescript' };
 		const code = generateDevBootCode(opts);
 		expect(code.split('\n').find((line) => line.startsWith('import '))).toBe(STRICT_IMPORT);

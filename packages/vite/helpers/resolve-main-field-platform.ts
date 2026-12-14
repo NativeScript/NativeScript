@@ -9,7 +9,7 @@ import { getPlatformSuffixes } from './platform-extensions.js';
  * absolute id), or `null` when normal resolution should handle it.
  *
  * Only a `main` with an extension whose file is missing is rewritten, to
- * `<base>.<platform><ext>` (on visionOS `.visionos`, then `.ios`). Vite's
+ * `<base>.<platform><ext>` (on visionOS / tvOS their own suffix, then `.ios`). Vite's
  * resolver can't reach that file. An extensionless `main` is left to Vite,
  * which tries `resolve.extensions` (platform variants first) and pre-bundles
  * the package in dev.

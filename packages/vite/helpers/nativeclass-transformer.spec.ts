@@ -399,6 +399,7 @@ export class FooImpl extends NSObject {
 			process.env.NS_NATIVE_ES_CLASSES = '1';
 			expect(isNativeESClassesEnabled('ios')).toBe(true);
 			expect(isNativeESClassesEnabled('visionos')).toBe(true);
+			expect(isNativeESClassesEnabled('tvos')).toBe(true);
 		});
 
 		it('never applies to Android targets (SBG requires the ES5 downlevel)', () => {

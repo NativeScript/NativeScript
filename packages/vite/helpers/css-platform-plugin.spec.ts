@@ -35,11 +35,21 @@ describe('platform stylesheet variants', () => {
 		expect(findPlatformCssVariant(path.join(dir, 'theme.css'), 'ios')).toBe(ios);
 	});
 
+	it('on tvOS finds the .tvos stylesheet, then the .ios one', () => {
+		const ios = file('theme.ios.css');
+		expect(findPlatformCssVariant(path.join(dir, 'theme.css'), 'tvos')).toBe(ios);
+		const tvos = file('theme.tvos.css');
+		expect(findPlatformCssVariant(path.join(dir, 'theme.css'), 'tvos')).toBe(tvos);
+		expect(findPlatformCssVariant(path.join(dir, 'theme.css'), 'ios')).toBe(ios);
+	});
+
 	it('rewrites an @import of a missing stylesheet to its platform variant', () => {
 		file('theme.ios.css');
 		file('theme.visionos.css');
+		file('theme.tvos.css');
 		const code = "@import './theme.css';";
 		expect(rewritePlatformCssImports(code, dir, 'visionos')).toBe("@import './theme.visionos.css';");
+		expect(rewritePlatformCssImports(code, dir, 'tvos')).toBe("@import './theme.tvos.css';");
 		expect(rewritePlatformCssImports(code, dir, 'ios')).toBe("@import './theme.ios.css';");
 		expect(rewritePlatformCssImports(code, dir, 'android')).toBeNull();
 	});

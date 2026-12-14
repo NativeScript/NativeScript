@@ -30,6 +30,7 @@ describe('baseConfig cache directory', () => {
 		expect(cacheDirFor({ ios: true })).toBe(path.join(projectRoot, 'node_modules', '.vite', 'ios'));
 		expect(cacheDirFor({ android: true })).toBe(path.join(projectRoot, 'node_modules', '.vite', 'android'));
 		expect(cacheDirFor({ visionos: true })).toBe(path.join(projectRoot, 'node_modules', '.vite', 'visionos'));
+		expect(cacheDirFor({ tvos: true })).toBe(path.join(projectRoot, 'node_modules', '.vite', 'tvos'));
 	});
 
 	it("leaves Vite's default without a platform, and yields to the app's own cacheDir", () => {

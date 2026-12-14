@@ -51,6 +51,10 @@ function getModuleSuffixes(platform: PlatformType | undefined): string[] {
 		return ['.visionos', '.ios', '.native', ''];
 	}
 
+	if (platform === 'tvos') {
+		return ['.tvos', '.ios', '.native', ''];
+	}
+
 	return ['.native', ''];
 }
 
@@ -108,6 +112,7 @@ function getTsrxPlatform(platform: PlatformType | undefined): 'ios' | 'android' 
 			return 'android';
 		case 'ios':
 		case 'visionos':
+		case 'tvos':
 			return 'ios';
 		default:
 			return undefined;
@@ -429,18 +434,22 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | undefined): boolean {
 	const normalized = fileName.replace(/\\/g, '/');
 	const isAndroidTagged = /\.android\./.test(normalized);
-	const isIosTagged = /\.(ios|visionos)\./.test(normalized);
+	const isIosTagged = /\.(ios|visionos|tvos)\./.test(normalized);
 
 	if (platform === 'android') {
 		return isIosTagged;
 	}
 
 	if (platform === 'ios') {
-		return isAndroidTagged || /\.visionos\./.test(normalized);
+		return isAndroidTagged || /\.(visionos|tvos)\./.test(normalized);
 	}
 
 	if (platform === 'visionos') {
-		return isAndroidTagged;
+		return isAndroidTagged || /\.tvos\./.test(normalized);
+	}
+
+	if (platform === 'tvos') {
+		return isAndroidTagged || /\.visionos\./.test(normalized);
 	}
 
 	return false;
