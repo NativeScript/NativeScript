@@ -164,3 +164,35 @@ export function test_DismissKeyboard_ClearsFocus_InPageNestedInModal() {
 		close();
 	}
 }
+
+export function test_DismissKeyboard_ClearsFocus_InFramelessModal() {
+	const hostPage = helper.navigate(() => new Page());
+
+	const textField = new TextField();
+	const container = new StackLayout();
+	container.addChild(textField);
+	let shown = false;
+	container.on(StackLayout.shownModallyEvent, () => (shown = true));
+	let closed = false;
+
+	hostPage.showModal(container, {
+		context: {},
+		closeCallback: () => (closed = true),
+		fullscreen: false,
+		animated: false,
+	});
+	TKUnit.waitUntilReady(() => shown);
+
+	try {
+		TKUnit.assertEqual(Frame.topmost(), hostPage.frame, 'A frameless modal should leave the host frame topmost');
+
+		textField.focus();
+		TKUnit.waitUntilReady(() => textField.android.hasFocus());
+
+		Utils.dismissKeyboard();
+		TKUnit.assertFalse(textField.android.hasFocus(), 'The text field inside the frameless modal should lose focus');
+	} finally {
+		container.closeModal();
+		TKUnit.waitUntilReady(() => closed);
+	}
+}

@@ -1,10 +1,11 @@
 import { Color } from '../color';
 import { numberHasDecimals, numberIs64Bit } from './types';
-import { getNativeApp } from '../application/helpers-common';
+import { getNativeApp, getRootView } from '../application/helpers-common';
 import { androidGetCurrentActivity } from '../application/helpers';
 import { Trace } from '../trace';
 import { topmost } from '../ui/frame/frame-stack';
 import type { ViewBase } from '../ui/core/view-base';
+import type { View } from '../ui/core/view';
 
 export function dataDeserialize(nativeData?: any) {
 	if (nativeData === null || typeof nativeData !== 'object') {
@@ -192,12 +193,26 @@ export function getClosestDialogFragment(view: ViewBase | undefined): androidx.f
 }
 
 /**
- * The dialog of the modal that holds the topmost frame, or `null` when it is in no modal.
+ * The dialog of the most recently shown modal in the topmost frame's window, or `null`
+ * when that window shows no modal. Covers modals presented without a frame of their own.
  */
 export function getTopmostModalDialog(): android.app.Dialog | null {
-	const frame = topmost();
-	// A modal the frame presented is above the one it sits in.
-	return (<any>frame?.modal)?._dialogFragment?.getDialog() ?? getClosestDialogFragment(frame)?.getDialog() ?? null;
+	const windowRoot: View | undefined = (<any>topmost())?._getRootModalHost() ?? getRootView();
+	if (!windowRoot) {
+		return null;
+	}
+
+	// The registry is process-wide and in show order, so keep only this window's modals.
+	const modalViews = windowRoot._getRootModalViews();
+	for (let i = modalViews.length - 1; i >= 0; i--) {
+		const modalView = <View>modalViews[i];
+		const dialog: android.app.Dialog | null | undefined = (<any>modalView)._dialogFragment?.getDialog();
+		if (dialog && modalView._getRootModalHost() === windowRoot) {
+			return dialog;
+		}
+	}
+
+	return null;
 }
 
 export function showSoftInput(nativeView: android.view.View): void {

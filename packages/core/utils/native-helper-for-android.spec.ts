@@ -1,10 +1,16 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { getClosestDialogFragment, getTopmostModalDialog, isRealDevice } from './native-helper-for-android';
 import { topmost } from '../ui/frame/frame-stack';
+import { getRootView } from '../application/helpers-common';
 
 vi.mock('../ui/frame/frame-stack', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../ui/frame/frame-stack')>()),
 	topmost: vi.fn(),
+}));
+
+vi.mock('../application/helpers-common', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../application/helpers-common')>()),
+	getRootView: vi.fn(),
 }));
 
 function setBuild(build: { FINGERPRINT?: string; HARDWARE?: string }) {
@@ -90,46 +96,103 @@ describe('getClosestDialogFragment', () => {
 });
 
 describe('getTopmostModalDialog', () => {
-	afterEach(() => {
-		vi.mocked(topmost).mockReset();
+	let registry: any[];
+
+	function view(props: Record<string, any> = {}): any {
+		return {
+			...props,
+			_getRootModalViews: () => registry,
+			_getRootModalHost() {
+				let v = this;
+				while (v.parent ?? v._modalParent) {
+					v = v.parent ?? v._modalParent;
+				}
+				return v;
+			},
+		};
+	}
+
+	function showModal(presenter: any, dialog: object | null): any {
+		const modalRoot = view({ _modalParent: presenter, _dialogFragment: dialogFragment(dialog) });
+		presenter.modal = modalRoot;
+		registry.push(modalRoot);
+		return modalRoot;
+	}
+
+	beforeEach(() => {
+		registry = [];
 	});
 
-	it('is null when there is no frame', () => {
+	afterEach(() => {
+		vi.mocked(topmost).mockReset();
+		vi.mocked(getRootView).mockReset();
+	});
+
+	it('is null when there is no frame and no root view', () => {
 		vi.mocked(topmost).mockReturnValue(undefined);
 		expect(getTopmostModalDialog()).toBeNull();
 	});
 
 	it('is null for a frame outside any modal', () => {
-		vi.mocked(topmost).mockReturnValue(chain({}, {}));
+		vi.mocked(topmost).mockReturnValue(chain(view(), view()));
 		expect(getTopmostModalDialog()).toBeNull();
 	});
 
 	it('returns the dialog of a frame that is the modal root', () => {
 		const dialog = {};
-		const presenter = chain({ _dialogFragment: dialogFragment({}) });
-		vi.mocked(topmost).mockReturnValue(chain({ _dialogFragment: dialogFragment(dialog), _modalParent: presenter }));
+		const frame = showModal(chain(view(), view()), dialog);
+		vi.mocked(topmost).mockReturnValue(frame);
 		expect(getTopmostModalDialog()).toBe(dialog);
 	});
 
 	it('returns the dialog of a modal the frame is nested in', () => {
 		const dialog = {};
-		vi.mocked(topmost).mockReturnValue(chain({ _dialogFragment: dialogFragment(dialog) }, {}, {}));
+		const modalRoot = showModal(chain(view(), view()), dialog);
+		vi.mocked(topmost).mockReturnValue(chain(modalRoot, view(), view()));
+		expect(getTopmostModalDialog()).toBe(dialog);
+	});
+
+	it('returns the dialog of a frameless modal shown over the topmost frame', () => {
+		const dialog = {};
+		const frame = view();
+		const page = chain(frame, view());
+		showModal(page, dialog);
+		vi.mocked(topmost).mockReturnValue(frame);
+		expect(getTopmostModalDialog()).toBe(dialog);
+	});
+
+	it('returns the dialog of a frameless modal shown over a frameless root view', () => {
+		const dialog = {};
+		const root = view();
+		showModal(chain(root, view()), dialog);
+		vi.mocked(topmost).mockReturnValue(undefined);
+		vi.mocked(getRootView).mockReturnValue(root);
 		expect(getTopmostModalDialog()).toBe(dialog);
 	});
 
 	it('prefers a modal the frame presented over the modal it is in', () => {
 		const presented = {};
-		const frame = chain({ _dialogFragment: dialogFragment({}) }, {});
-		frame.modal = { _dialogFragment: dialogFragment(presented) };
+		const enclosing = showModal(chain(view(), view()), {});
+		const frame = chain(enclosing, view());
+		showModal(frame, presented);
 		vi.mocked(topmost).mockReturnValue(frame);
 		expect(getTopmostModalDialog()).toBe(presented);
 	});
 
 	it('falls back to the enclosing modal when the presented one has no dialog', () => {
 		const enclosing = {};
-		const frame = chain({ _dialogFragment: dialogFragment(enclosing) }, {});
-		frame.modal = { _dialogFragment: dialogFragment(null) };
+		const frame = chain(showModal(chain(view(), view()), enclosing), view());
+		showModal(frame, null);
 		vi.mocked(topmost).mockReturnValue(frame);
 		expect(getTopmostModalDialog()).toBe(enclosing);
+	});
+
+	it('ignores modals shown over another window', () => {
+		const dialog = {};
+		const frame = view();
+		showModal(chain(frame, view()), dialog);
+		showModal(chain(view(), view()), {});
+		vi.mocked(topmost).mockReturnValue(frame);
+		expect(getTopmostModalDialog()).toBe(dialog);
 	});
 });
