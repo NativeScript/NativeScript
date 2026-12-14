@@ -121,6 +121,21 @@ exports[`angular configuration for android 1`] = `
           }
         ]
       },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
+          {
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              legacyInterop: false
+            }
+          }
+        ]
+      },
       /* config.module.rule('native-namespace-imports') */
       {
         enforce: 'post',
@@ -258,6 +273,21 @@ exports[`angular configuration for android 1`] = `
           /* config.module.rule('angular').use('@ngtools/webpack') */
           {
             loader: '@ngtools/webpack'
+          }
+        ]
+      },
+      /* config.module.rule('native-class-compiled') */
+      {
+        enforce: 'post',
+        test: /\\.(m?[jt]s|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class-compiled').use('native-class-loader') */
+          {
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              compiled: true
+            }
           }
         ]
       },
@@ -453,10 +483,7 @@ exports[`angular configuration for android 1`] = `
         tsConfigPath: '__jest__/tsconfig.json',
         mainPath: '__jest__/src/app.js',
         forkTypeChecker: false,
-        hostReplacementPaths: function () { /* omitted long function */ },
-        platformTransformers: [
-          function () { /* omitted long function */ }
-        ]
+        hostReplacementPaths: function () { /* omitted long function */ }
       }
     ),
     /* config.plugin('AngularWebpackPlugin') */
@@ -591,6 +618,21 @@ exports[`angular configuration for ios 1`] = `
           /* config.module.rule('workers').use('nativescript-worker-loader') */
           {
             loader: 'nativescript-worker-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
+          {
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -731,6 +773,21 @@ exports[`angular configuration for ios 1`] = `
           /* config.module.rule('angular').use('@ngtools/webpack') */
           {
             loader: '@ngtools/webpack'
+          }
+        ]
+      },
+      /* config.module.rule('native-class-compiled') */
+      {
+        enforce: 'post',
+        test: /\\.(m?[jt]s|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class-compiled').use('native-class-loader') */
+          {
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              compiled: true
+            }
           }
         ]
       },
@@ -926,10 +983,7 @@ exports[`angular configuration for ios 1`] = `
         tsConfigPath: '__jest__/tsconfig.json',
         mainPath: '__jest__/src/app.js',
         forkTypeChecker: false,
-        hostReplacementPaths: function () { /* omitted long function */ },
-        platformTransformers: [
-          function () { /* omitted long function */ }
-        ]
+        hostReplacementPaths: function () { /* omitted long function */ }
       }
     ),
     /* config.plugin('AngularWebpackPlugin') */

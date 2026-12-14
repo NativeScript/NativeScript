@@ -139,17 +139,23 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -524,17 +530,23 @@ exports[`react configuration > android > base config 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -918,17 +930,23 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -1304,17 +1322,23 @@ exports[`react configuration > ios > base config 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              legacyInterop: false
+            }
           }
         ]
       },
