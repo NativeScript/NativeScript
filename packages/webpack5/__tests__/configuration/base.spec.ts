@@ -267,6 +267,25 @@ describe('base configuration', () => {
 		).toEqual({ platform: 'ios', legacyInterop: false });
 	});
 
+	it.each(['ios', 'visionos', 'tvos'])(
+		'leaves @NativeClass to the runtime on %s with --env.nativeESClasses',
+		(platform) => {
+			init({ [platform]: true, nativeESClasses: true });
+			const config = base(new Config());
+
+			expect(config.module.rules.has('native-class')).toBe(false);
+		},
+	);
+
+	it('rejects --env.legacyInterop with --env.nativeESClasses', () => {
+		init({ ios: true, legacyInterop: true, nativeESClasses: true });
+		const message =
+			'--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.';
+
+		expect(() => base(new Config())).toThrow(message);
+		expect(message).toHaveBeenWarned();
+	});
+
 	it('includes inspector_modules on android when @nativescript/core version is >= 8.7.0', () => {
 		const getDependencyVersionSpy = jest.spyOn(
 			dependenciesHelpers,

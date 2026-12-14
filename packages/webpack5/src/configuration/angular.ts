@@ -8,6 +8,7 @@ import { getDependencyVersion } from '../helpers/dependencies';
 import { getProjectTSConfigPath } from '../helpers/project';
 import { env as _env, IWebpackEnv } from '../index';
 import { warnOnce } from '../helpers/log';
+import { isNativeESClassesEnabled } from '../helpers/nativeESClasses';
 import {
 	getEntryDirPath,
 	getEntryPath,
@@ -51,13 +52,15 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 
 	// @ngtools/webpack emits from its own program, ignoring what pre-loaders return,
 	// so @NativeClass classes are downleveled again in its output
-	config.module
-		.rule('native-class-compiled')
-		.post()
-		.test(/\.(m?[jt]s|[cm]ts)$/)
-		.use('native-class-loader')
-		.loader('native-class-loader')
-		.options({ platform, compiled: true });
+	config.when(!isNativeESClassesEnabled(platform, env), (config) => {
+		config.module
+			.rule('native-class-compiled')
+			.post()
+			.test(/\.(m?[jt]s|[cm]ts)$/)
+			.use('native-class-loader')
+			.loader('native-class-loader')
+			.options({ platform, compiled: true });
+	});
 
 	config.module
 		.rule('@angular/core')
