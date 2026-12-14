@@ -15,6 +15,7 @@ declare var gc: () => void;
 declare function __releaseNativeCounterpart(object: java.lang.Object): void;
 
 interface ArrayConstructor {
+    /** @deprecated Use `newJavaArray` from `ns:interop/android`, which returns a `JavaArray`. */
     create(type: any, count: number): any;
 }
 
