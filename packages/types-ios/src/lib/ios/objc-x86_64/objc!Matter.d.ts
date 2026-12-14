@@ -3954,10 +3954,6 @@ declare const enum MTRAttributeIDType {
 
 	AttributeIDTypeClusterOperationalStateAttributeClusterRevisionID = 65533,
 
-	AttributeIDTypeClusterOperationalStateAttributeAppleOperationCompletedID = 323551232,
-
-	AttributeIDTypeClusterOperationalStateAttributeAppleOperationStartTimeID = 323551233,
-
 	AttributeIDTypeClusterRVCOperationalStateAttributePhaseListID = 0,
 
 	AttributeIDTypeClusterRVCOperationalStateAttributeCurrentPhaseID = 1,
@@ -4251,6 +4247,10 @@ declare const enum MTRAttributeIDType {
 	AttributeIDTypeClusterMessagesAttributeMessagesID = 0,
 
 	AttributeIDTypeClusterMessagesAttributeActiveMessageIDsID = 1,
+
+	AttributeIDTypeClusterMessagesAttributeSupportedLanguageCodesID = 2,
+
+	AttributeIDTypeClusterMessagesAttributeSupportedMimeTypesID = 3,
 
 	AttributeIDTypeClusterMessagesAttributeGeneratedCommandListID = 65528,
 
@@ -5370,27 +5370,33 @@ declare const enum MTRAttributeIDType {
 
 	AttributeIDTypeClusterThermostatUserInterfaceConfigurationAttributeClusterRevisionID = 65533,
 
-	AttributeIDTypeClusterHumidistatAttributeModeID = 0,
+	AttributeIDTypeClusterHumidistatAttributeSupportedModesID = 0,
 
-	AttributeIDTypeClusterHumidistatAttributeSystemStateID = 1,
+	AttributeIDTypeClusterHumidistatAttributeModeID = 1,
 
-	AttributeIDTypeClusterHumidistatAttributeUserSetpointID = 2,
+	AttributeIDTypeClusterHumidistatAttributeSystemStateID = 2,
 
-	AttributeIDTypeClusterHumidistatAttributeMinSetpointID = 3,
+	AttributeIDTypeClusterHumidistatAttributeUserSetpointID = 3,
 
-	AttributeIDTypeClusterHumidistatAttributeMaxSetpointID = 4,
+	AttributeIDTypeClusterHumidistatAttributeMinSetpointID = 4,
 
-	AttributeIDTypeClusterHumidistatAttributeStepID = 5,
+	AttributeIDTypeClusterHumidistatAttributeMaxSetpointID = 5,
 
-	AttributeIDTypeClusterHumidistatAttributeTargetSetpointID = 6,
+	AttributeIDTypeClusterHumidistatAttributeStepID = 6,
 
-	AttributeIDTypeClusterHumidistatAttributeMistTypeID = 7,
+	AttributeIDTypeClusterHumidistatAttributeTargetSetpointID = 7,
 
-	AttributeIDTypeClusterHumidistatAttributeContinuousID = 8,
+	AttributeIDTypeClusterHumidistatAttributeMistTypeID = 8,
 
-	AttributeIDTypeClusterHumidistatAttributeSleepID = 9,
+	AttributeIDTypeClusterHumidistatAttributeContinuousID = 9,
 
-	AttributeIDTypeClusterHumidistatAttributeOptimalID = 10,
+	AttributeIDTypeClusterHumidistatAttributeSleepID = 10,
+
+	AttributeIDTypeClusterHumidistatAttributeOptimalID = 11,
+
+	AttributeIDTypeClusterHumidistatAttributeCondPumpEnabledID = 12,
+
+	AttributeIDTypeClusterHumidistatAttributeCondRunCountID = 13,
 
 	AttributeIDTypeClusterHumidistatAttributeGeneratedCommandListID = 65528,
 
@@ -6400,6 +6406,8 @@ declare const enum MTRAttributeIDType {
 
 	AttributeIDTypeClusterProximityRangingAttributeSessionIDListID = 6,
 
+	AttributeIDTypeClusterProximityRangingAttributeRangingConstraintsID = 7,
+
 	AttributeIDTypeClusterProximityRangingAttributeGeneratedCommandListID = 65528,
 
 	AttributeIDTypeClusterProximityRangingAttributeAcceptedCommandListID = 65529,
@@ -6900,6 +6908,8 @@ declare const enum MTRAttributeIDType {
 
 	ClusterAccountLoginAttributeClusterRevisionID = 65533,
 
+	AttributeIDTypeClusterAccountLoginAttributeOAuthLoggedInID = 0,
+
 	AttributeIDTypeClusterAccountLoginAttributeGeneratedCommandListID = 65528,
 
 	AttributeIDTypeClusterAccountLoginAttributeAcceptedCommandListID = 65529,
@@ -7193,6 +7203,8 @@ declare const enum MTRAttributeIDType {
 	AttributeIDTypeClusterPushAVStreamTransportAttributeSupportedFormatsID = 0,
 
 	AttributeIDTypeClusterPushAVStreamTransportAttributeCurrentConnectionsID = 1,
+
+	AttributeIDTypeClusterPushAVStreamTransportAttributeMaxZonesID = 2,
 
 	AttributeIDTypeClusterPushAVStreamTransportAttributeGeneratedCommandListID = 65528,
 
@@ -86760,6 +86772,10 @@ declare const enum MTRCommandIDType {
 
 	CommandIDTypeClusterAccountLoginCommandLogoutID = 3,
 
+	CommandIDTypeClusterAccountLoginCommandGetDeviceAuthURIID = 4,
+
+	CommandIDTypeClusterAccountLoginCommandGetDeviceAuthURIResponseID = 5,
+
 	CommandIDTypeClusterContentControlCommandUpdatePINID = 0,
 
 	CommandIDTypeClusterContentControlCommandResetPINID = 1,
@@ -86915,6 +86931,8 @@ declare const enum MTRCommandIDType {
 	CommandIDTypeClusterPushAVStreamTransportCommandFindTransportID = 6,
 
 	CommandIDTypeClusterPushAVStreamTransportCommandFindTransportResponseID = 7,
+
+	CommandIDTypeClusterPushAVStreamTransportCommandUpdateMotionZoneOptionsID = 8,
 
 	CommandIDTypeClusterChimeCommandPlayChimeSoundID = 0,
 
@@ -90476,6 +90494,8 @@ declare const enum MTRDeviceTypeIDType {
 
 	AirPurifierID = 45,
 
+	IrrigationSystemID = 64,
+
 	WaterFreezeDetectorID = 65,
 
 	WaterValveID = 66,
@@ -90566,6 +90586,8 @@ declare const enum MTRDeviceTypeIDType {
 
 	DoorbellID = 328,
 
+	AVAnalysisNodeID = 329,
+
 	AmbientContextSensorID = 336,
 
 	ProximityRangerID = 338,
@@ -90614,9 +90636,15 @@ declare const enum MTRDeviceTypeIDType {
 
 	ElectricalMeterID = 1300,
 
+	ArcFaultCircuitInterrupterID = 1301,
+
 	ElectricalCircuitBreakerID = 1302,
 
 	ElectricalDistributionEnclosureID = 1303,
+
+	ElectricalSurgeProtectorID = 1304,
+
+	ResidualCurrentCircuitBreakerID = 1305,
 
 	ControlBridgeID = 2112,
 
@@ -94903,6 +94931,8 @@ declare const enum MTREventIDType {
 	EventIDTypeClusterMessagesEventMessagePresentedID = 1,
 
 	EventIDTypeClusterMessagesEventMessageCompleteID = 2,
+
+	EventIDTypeClusterMessagesEventMessageNotPresentedID = 3,
 
 	EventIDTypeClusterDeviceEnergyManagementEventPowerAdjustStartID = 0,
 
@@ -99411,7 +99441,13 @@ declare const enum MTRMessagesFeature {
 
 	ConfirmationReply = 4,
 
-	ProtectedMessages = 8
+	ProtectedMessages = 8,
+
+	SpokenMessages = 16,
+
+	AudioMessages = 32,
+
+	MultiModalMessages = 64
 }
 
 /**
@@ -99443,7 +99479,11 @@ declare const enum MTRMessagesMessageControlBitmap {
 
 	MessageConfirmed = 8,
 
-	MessageProtected = 16
+	MessageProtected = 16,
+
+	SpokenMessage = 32,
+
+	AudioMessage = 64
 }
 
 /**
@@ -109269,7 +109309,9 @@ declare const enum MTRTransportType {
 
 	NFC = 5,
 
-	ThreadMeshcop = 6
+	ThreadMeshcop = 6,
+
+	Proxy = 7
 }
 
 /**

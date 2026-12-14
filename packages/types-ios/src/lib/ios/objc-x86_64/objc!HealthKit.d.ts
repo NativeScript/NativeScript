@@ -2475,7 +2475,9 @@ declare const enum HKHeartRateRecoveryTestType {
 
 	PredictionSubMaxExercise = 2,
 
-	PredictionNonExercise = 3
+	PredictionNonExercise = 3,
+
+	StepTest = 4
 }
 
 /**

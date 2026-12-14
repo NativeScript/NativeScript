@@ -7145,6 +7145,8 @@ interface ipsecstat {
 	out_ahhist: interop.Reference<number>;
 	out_comphist: interop.Reference<number>;
 	out_notmature: number;
+	out_iofail: number;
+	out_flowctl: number;
 }
 declare var ipsecstat: interop.StructType<ipsecstat>;
 

@@ -24,6 +24,7 @@ import { accessibilityEnabledProperty, accessibilityHiddenProperty, accessibilit
 import { AccessibilityLiveRegion, AccessibilityRole, AndroidAccessibilityEvent, AccessibilityState } from '../../../accessibility';
 import * as Utils from '../../../utils';
 import { SDK_VERSION } from '../../../utils/constants';
+import { getClosestDialogFragment } from '../../../utils/native-helper-for-android';
 import { BoxShadow } from '../../styling/box-shadow';
 import { NativeScriptAndroidView } from '../../utils';
 
@@ -822,7 +823,7 @@ export class View extends ViewCommon {
 		return false;
 	}
 
-	public handleGestureTouch(event: android.view.MotionEvent): any {
+	public handleGestureTouch(event: android.view.MotionEvent, origin: View = this): any {
 		// This keeps a copy of gesture observers from the map to ensure concurrency
 		const allObservers = Object.values(this._gestureObservers);
 
@@ -836,7 +837,7 @@ export class View extends ViewCommon {
 			if (length === 1) {
 				const entry = observers[0];
 				if (entry) {
-					entry.androidOnTouchEvent(event);
+					entry.androidOnTouchEvent(event, origin);
 				}
 			} else {
 				// This keeps a copy of gesture observers list to ensure concurrency
@@ -845,14 +846,14 @@ export class View extends ViewCommon {
 				for (let i = 0; i < length; i++) {
 					const entry = observersCp[i];
 					if (entry) {
-						entry.androidOnTouchEvent(event);
+						entry.androidOnTouchEvent(event, origin);
 					}
 				}
 			}
 		}
 
 		if (this.parent instanceof View) {
-			this.parent.handleGestureTouch(event);
+			this.parent.handleGestureTouch(event, origin);
 		}
 	}
 
@@ -1430,16 +1431,9 @@ export class View extends ViewCommon {
 	}
 
 	getClosestWindow(): android.view.Window {
-		// When it comes to modals, check parent as it may not be the modal root view itself
-		const view = this.parent ?? this;
-		const dialogFragment = (view as this)._dialogFragment;
-		if (dialogFragment) {
-			const dialog = dialogFragment.getDialog();
-			if (dialog) {
-				return dialog.getWindow();
-			}
-		}
-		return this._context.getWindow();
+		const dialog = getClosestDialogFragment(this)?.getDialog();
+
+		return dialog ? dialog.getWindow() : this._context.getWindow();
 	}
 
 	setAccessibilityIdentifier(view, value) {

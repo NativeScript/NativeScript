@@ -56,6 +56,9 @@ export interface IWebpackEnv {
 	// misc
 	replace?: string[] | string;
 	watchNodeModules?: boolean;
+
+	// compile ns:interop and ns:native for runtimes that don't provide them
+	legacyInterop?: boolean;
 }
 
 interface IChainEntry {

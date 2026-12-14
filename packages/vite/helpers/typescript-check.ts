@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import type { ConfigEnv, Plugin, UserConfig } from 'vite';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,7 +12,7 @@ import { loadTypeScript, type TypeScript } from './typescript.js';
 const require = createRequire(import.meta.url);
 
 export type PlatformType = Platform;
-export type TypeCheckFlavor = 'typescript' | 'react' | 'solid' | 'vue' | 'angular' | 'javascript';
+export type TypeCheckFlavor = 'typescript' | 'react' | 'solid' | 'vue' | 'javascript';
 
 export type TypeCheckMode = 'off' | 'warn' | 'error';
 
@@ -38,7 +38,7 @@ type ResolvedTypeCheckOptions = {
 	logDiagnostics: boolean;
 };
 
-function getModuleSuffixes(platform: PlatformType | undefined): string[] {
+function getPlatformModuleSuffixes(platform: PlatformType | undefined): string[] {
 	if (platform === 'android') {
 		return ['.android', '.native', ''];
 	}
@@ -51,7 +51,20 @@ function getModuleSuffixes(platform: PlatformType | undefined): string[] {
 		return ['.visionos', '.ios', '.native', ''];
 	}
 
+	if (platform === 'tvos') {
+		return ['.tvos', '.ios', '.native', ''];
+	}
+
 	return ['.native', ''];
+}
+
+const PLATFORM_QUALIFIERS = new Set(['.android', '.ios', '.visionos', '.tvos']);
+
+// The build target owns the platform qualifiers; a project chain can only add tiers after them.
+function getModuleSuffixes(platform: PlatformType | undefined, projectSuffixes?: readonly string[]): string[] {
+	const platformSuffixes = getPlatformModuleSuffixes(platform).filter((suffix) => suffix !== '');
+	const extra = (projectSuffixes ?? []).filter((suffix) => suffix !== '' && !PLATFORM_QUALIFIERS.has(suffix) && !platformSuffixes.includes(suffix));
+	return [...new Set([...platformSuffixes, ...extra]), ''];
 }
 
 function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
@@ -62,9 +75,13 @@ function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
 	};
 }
 
-function getVueTscBinPath(): string {
-	const pkgPath = require.resolve('vue-tsc/package.json');
-	return path.resolve(path.dirname(pkgPath), 'bin/vue-tsc.js');
+function getVueTscBinPath(): string | undefined {
+	try {
+		const pkgPath = require.resolve('vue-tsc/package.json');
+		return path.resolve(path.dirname(pkgPath), 'bin/vue-tsc.js');
+	} catch {
+		return undefined;
+	}
 }
 
 function getTsrxTscBinPath(): string | undefined {
@@ -104,6 +121,7 @@ function getTsrxPlatform(platform: PlatformType | undefined): 'ios' | 'android' 
 			return 'android';
 		case 'ios':
 		case 'visionos':
+		case 'tvos':
 			return 'ios';
 		default:
 			return undefined;
@@ -124,12 +142,12 @@ function createTsrxCheckConfig(tsConfigPath: string, parsedConfig: TS.ParsedComm
 		compilerOptions: {
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: parsedConfig.options.moduleSuffixes ?? getModuleSuffixes(platform),
+			moduleSuffixes: parsedConfig.options.moduleSuffixes,
 		},
 	};
 }
 
-function runTsrxTypeCheck(binPath: string, opts: { platform?: PlatformType; verbose?: boolean; logDiagnostics?: boolean }, tsConfigPath: string, parsedConfig: TS.ParsedCommandLine, rootNames: readonly string[], failOnError: boolean): void {
+function runTsrxTypeCheck(binPath: string, opts: { platform?: PlatformType; verbose?: boolean; logDiagnostics?: boolean }, tsConfigPath: string, parsedConfig: TS.ParsedCommandLine, rootNames: readonly string[], failure: TypeCheckFailure): void {
 	// TypeScript resolves typeRoots and `types` entries from the config's directory.
 	const scratchRoot = path.join(getProjectRootPath(), 'node_modules', '.ns-vite');
 	fs.mkdirSync(scratchRoot, { recursive: true });
@@ -137,13 +155,13 @@ function runTsrxTypeCheck(binPath: string, opts: { platform?: PlatformType; verb
 	try {
 		const configPath = path.join(tempDir, 'tsconfig.json');
 		fs.writeFileSync(configPath, JSON.stringify(createTsrxCheckConfig(tsConfigPath, parsedConfig, rootNames, opts.platform)));
-		runTscBinary('tsrx-tsc', [binPath, '--pretty', '-p', configPath], opts, failOnError);
+		runTscBinary('tsrx-tsc', [binPath, '--pretty', '-p', configPath], opts, failure);
 	} finally {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	}
 }
 
-function runTscBinary(tool: string, args: string[], opts: { verbose?: boolean; logDiagnostics?: boolean }, failOnError: boolean): void {
+function runTscBinary(tool: string, args: string[], opts: { verbose?: boolean; logDiagnostics?: boolean }, failure: TypeCheckFailure): void {
 	const result = spawnSync(process.execPath, args, {
 		cwd: process.cwd(),
 		env: { ...process.env, FORCE_COLOR: '1' },
@@ -163,11 +181,11 @@ function runTscBinary(tool: string, args: string[], opts: { verbose?: boolean; l
 
 	const output = `${result.stdout || ''}${result.stderr || ''}`.trim();
 	if (output && opts.logDiagnostics !== false) {
-		(failOnError ? console.error : console.warn)(output);
+		(failure.failOnError ? console.error : console.warn)(output);
 	}
 
-	if (!failOnError) {
-		console.warn(`[ns-vite] ${tool} reported type errors; continuing build because tsconfig does not require failing on type errors.`);
+	if (!failure.failOnError) {
+		console.warn(`[ns-vite] ${tool} reported type errors; continuing build because ${failure.continueReason}.`);
 		return;
 	}
 
@@ -232,12 +250,20 @@ function applyTypeCheckMode(base: ResolvedTypeCheckOptions, mode: TypeCheckMode)
 	}
 }
 
-function shouldFailOnTypeCheckError(opts: { failOnError?: boolean }, parsedConfig: TS.ParsedCommandLine): boolean {
+type TypeCheckFailure = { failOnError: boolean; continueReason: string };
+
+function resolveTypeCheckFailure(opts: { failOnError?: boolean }, parsedConfig: TS.ParsedCommandLine): TypeCheckFailure {
+	const continueReason = 'tsconfig does not require failing on type errors';
 	if (typeof opts.failOnError === 'boolean') {
-		return opts.failOnError;
+		return { failOnError: opts.failOnError, continueReason };
 	}
 
-	return parsedConfig.options.noEmitOnError === true;
+	return { failOnError: parsedConfig.options.noEmitOnError === true, continueReason };
+}
+
+// Under HMR the only build is the dev server's in-process Android `Application` chunk.
+function appliesToBuild(_config: UserConfig, env: ConfigEnv): boolean {
+	return env.command === 'build' && !(env.mode === 'development' && !!getCliFlags().hmr);
 }
 
 function normalizeTypeCheckSetting(base: ResolvedTypeCheckOptions, setting?: TypeCheckSetting): ResolvedTypeCheckOptions {
@@ -278,12 +304,19 @@ function normalizeTypeCheckSetting(base: ResolvedTypeCheckOptions, setting?: Typ
 	return next;
 }
 
+// An absent or unrecognized value comes back undefined, so it never overrides anything.
+function readTypeCheckOverrides(flags: Record<string, string | boolean> = getCliFlags()): { cliMode?: TypeCheckMode; envMode?: TypeCheckMode } {
+	return {
+		cliMode: coerceTypeCheckMode(flags.typecheck ?? flags['type-check'] ?? flags.typeCheck),
+		envMode: coerceTypeCheckMode(process.env.NS_VITE_TYPECHECK),
+	};
+}
+
 function getTypeCheckOptions(setting?: TypeCheckSetting): ResolvedTypeCheckOptions {
 	const flags = getCliFlags();
 	const platform: PlatformType | undefined = resolvePlatform(flags);
 	const verbose = process.env.DEBUG === '1' || process.env.DEBUG === 'true';
-	const envMode = coerceTypeCheckMode(process.env.NS_VITE_TYPECHECK);
-	const cliMode = coerceTypeCheckMode(flags.typecheck ?? flags['type-check'] ?? flags.typeCheck);
+	const { cliMode, envMode } = readTypeCheckOverrides(flags);
 
 	let resolved: ResolvedTypeCheckOptions = {
 		platform,
@@ -308,8 +341,102 @@ function getTypeCheckOptions(setting?: TypeCheckSetting): ResolvedTypeCheckOptio
 	return resolved;
 }
 
-function collectDiagnostics(ts: TypeScript, program: TS.Program, parsedConfig: TS.ParsedCommandLine): readonly TS.Diagnostic[] {
+function typeCheckModeOfSetting(setting: TypeCheckSetting | undefined): TypeCheckMode | undefined {
+	if (typeof setting === 'undefined') {
+		return undefined;
+	}
+	const resolved = normalizeTypeCheckSetting({ enabled: true, failOnError: true, logDiagnostics: true }, setting);
+	if (!resolved.enabled) {
+		return 'off';
+	}
+	return resolved.failOnError === false ? 'warn' : 'error';
+}
+
+/**
+ * Resolves the type-check switch for a framework flavor's own checker, with
+ * the vocabulary and precedence @nativescript/vite's checks use.
+ *
+ * Precedence: the CLI flag (`--env.typecheck`, `--env.type-check` or
+ * `--env.typeCheck`), then `NS_VITE_TYPECHECK`, then `option`, then `'error'`.
+ * A flag or env value is read case-insensitively: `off`/`false`/`disabled`
+ * mean `'off'`, `warn`/`warning`/`log` mean `'warn'`, `error`/`strict`/`true`
+ * mean `'error'`. Any other value, a bare `--env.typecheck` included, is ignored
+ * and the next source decides.
+ *
+ * `option` takes the `typeCheck` config option: `true`/`false`, a mode string
+ * as above, or the object form, whose `enabled: false` means `'off'` and
+ * `failOnError: false` means `'warn'`.
+ *
+ * The `'error'` default differs from `getTypeCheckPlugins`, whose check fails by
+ * default only when the tsconfig sets `noEmitOnError`.
+ *
+ * @returns `'error'` checks and fails the build on a type error, `'warn'` checks
+ * and reports without failing, `'off'` skips the check.
+ */
+export function resolveTypeCheckMode(option?: TypeCheckSetting): TypeCheckMode {
+	const { cliMode, envMode } = readTypeCheckOverrides();
+	return cliMode ?? envMode ?? typeCheckModeOfSetting(option) ?? 'error';
+}
+
+function collectDiagnostics(ts: TypeScript, program: TS.Program | TS.BuilderProgram, parsedConfig: TS.ParsedCommandLine): readonly TS.Diagnostic[] {
 	return ts.sortAndDeduplicateDiagnostics([...parsedConfig.errors, ...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics(), ...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()]);
+}
+
+interface CachedSourceFile {
+	mtime: number | undefined;
+	impliedNodeFormat: TS.ResolutionMode;
+	sourceFile: TS.SourceFile;
+}
+
+/** Parsed sources and semantic results kept by one plugin instance across `vite build --watch` rebuilds. */
+interface TypeCheckCache {
+	optionsKey?: string;
+	sourceFiles: Map<string, CachedSourceFile>;
+	builder?: TS.SemanticDiagnosticsBuilderProgram;
+}
+
+function createTypeCheckCache(): TypeCheckCache {
+	return { sourceFiles: new Map() };
+}
+
+/**
+ * A fresh host per check so its fileExists/readFile memoization never hides an
+ * added or deleted file; only parsed SourceFiles carry over, keyed on mtime.
+ * The incremental host stamps each SourceFile with a content hash, which the
+ * builder compares to decide which files to re-check.
+ */
+function createCachingCompilerHost(ts: TypeScript, options: TS.CompilerOptions, cache: TypeCheckCache): TS.CompilerHost {
+	const host = ts.createIncrementalCompilerHost(options);
+	const getSourceFile = host.getSourceFile;
+	host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
+		const mtime = ts.sys.getModifiedTime?.(fileName)?.getTime();
+		const impliedNodeFormat = typeof languageVersionOrOptions === 'object' ? languageVersionOrOptions.impliedNodeFormat : undefined;
+		const cached = cache.sourceFiles.get(fileName);
+		if (cached && !shouldCreateNewSourceFile && cached.mtime === mtime && cached.impliedNodeFormat === impliedNodeFormat) {
+			return cached.sourceFile;
+		}
+		const sourceFile = getSourceFile.call(host, fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+		if (sourceFile) {
+			cache.sourceFiles.set(fileName, { mtime, impliedNodeFormat, sourceFile });
+		} else {
+			cache.sourceFiles.delete(fileName);
+		}
+		return sourceFile;
+	};
+	return host;
+}
+
+function createTypeCheckProgram(ts: TypeScript, parsedConfig: TS.ParsedCommandLine, rootNames: readonly string[], cache: TypeCheckCache): TS.SemanticDiagnosticsBuilderProgram {
+	// Parsing depends on the compiler options (target, module detection), so cached SourceFiles only outlive a check under identical options.
+	const optionsKey = JSON.stringify(parsedConfig.options);
+	if (cache.optionsKey !== optionsKey) {
+		cache.optionsKey = optionsKey;
+		cache.sourceFiles.clear();
+		cache.builder = undefined;
+	}
+	const host = createCachingCompilerHost(ts, parsedConfig.options, cache);
+	cache.builder = ts.createSemanticDiagnosticsBuilderProgram(rootNames, parsedConfig.options, host, cache.builder, undefined, parsedConfig.projectReferences);
+	return cache.builder;
 }
 
 function isProjectDiagnostic(diagnostic: TS.Diagnostic, projectRoot: string): boolean {
@@ -330,8 +457,8 @@ function isPlatformRelevantDiagnostic(diagnostic: TS.Diagnostic, platform: Platf
 	return !shouldSkipFileForPlatform(diagnostic.file.fileName, platform);
 }
 
-function warnTypeCheckSkipped(): void {
-	console.warn("[ns-vite] Skipping type check: the 'typescript' package is not installed.");
+function warnTypeCheckSkipped(packageName = 'typescript'): void {
+	console.warn(`[ns-vite] Skipping type check: the '${packageName}' package is not installed.`);
 }
 
 function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: PlatformType | undefined): TS.ParsedCommandLine {
@@ -353,9 +480,7 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 		throw new Error('[ns-vite] Failed to read TypeScript configuration.');
 	}
 
-	if (!parsedConfig.options.moduleSuffixes) {
-		parsedConfig.options.moduleSuffixes = getModuleSuffixes(platform);
-	}
+	parsedConfig.options.moduleSuffixes = getModuleSuffixes(platform, parsedConfig.options.moduleSuffixes);
 
 	return parsedConfig;
 }
@@ -363,27 +488,40 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | undefined): boolean {
 	const normalized = fileName.replace(/\\/g, '/');
 	const isAndroidTagged = /\.android\./.test(normalized);
-	const isIosTagged = /\.(ios|visionos)\./.test(normalized);
+	const isIosTagged = /\.(ios|visionos|tvos)\./.test(normalized);
 
 	if (platform === 'android') {
 		return isIosTagged;
 	}
 
 	if (platform === 'ios') {
-		return isAndroidTagged || /\.visionos\./.test(normalized);
+		return isAndroidTagged || /\.(visionos|tvos)\./.test(normalized);
 	}
 
 	if (platform === 'visionos') {
-		return isAndroidTagged;
+		return isAndroidTagged || /\.tvos\./.test(normalized);
+	}
+
+	if (platform === 'tvos') {
+		return isAndroidTagged || /\.visionos\./.test(normalized);
 	}
 
 	return false;
 }
 
+// A check that fails in buildStart fails the build before any module loads,
+// leaving `build --watch` nothing to watch; registering the checked files lets
+// the fix trigger the next build.
+function watchCheckedFiles(ctx: { addWatchFile(id: string): void; meta?: { watchMode?: boolean } } | undefined, tsConfigPath: string, fileNames: readonly string[]): void {
+	if (!ctx?.meta?.watchMode) return;
+	for (const file of [tsConfigPath, ...fileNames]) ctx.addWatchFile(file);
+}
+
 export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
+	const cache = createTypeCheckCache();
 	return {
 		name: 'ns-typescript-check',
-		apply: 'build',
+		apply: appliesToBuild,
 		async buildStart() {
 			const tsConfigPath = getProjectTSConfigPath();
 			if (!tsConfigPath) {
@@ -397,19 +535,16 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 
 			const projectRoot = path.resolve(process.cwd());
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
-			const failOnError = shouldFailOnTypeCheckError(opts, parsedConfig);
+			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 			const rootNames = parsedConfig.fileNames.filter((fileName) => !shouldSkipFileForPlatform(fileName, opts.platform));
+			watchCheckedFiles(this, tsConfigPath, rootNames);
 			const tsrxTscBinPath = getTsrxTscBinPath();
 			if (tsrxTscBinPath && hasTsrxImports(ts, rootNames)) {
-				runTsrxTypeCheck(tsrxTscBinPath, opts, tsConfigPath, parsedConfig, rootNames, failOnError);
+				runTsrxTypeCheck(tsrxTscBinPath, opts, tsConfigPath, parsedConfig, rootNames, failure);
 				return;
 			}
 
-			const program = ts.createProgram({
-				rootNames,
-				options: parsedConfig.options,
-				projectReferences: parsedConfig.projectReferences,
-			});
+			const program = createTypeCheckProgram(ts, parsedConfig, rootNames, cache);
 			const diagnostics = collectDiagnostics(ts, program, parsedConfig).filter((diagnostic) => isProjectDiagnostic(diagnostic, projectRoot) && isPlatformRelevantDiagnostic(diagnostic, opts.platform));
 
 			if (!diagnostics.length) {
@@ -424,11 +559,11 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 					console.warn('[ns-vite] Unresolved .tsrx imports: install @tsrx/typescript-plugin so the type check can run through tsrx-tsc.');
 				}
 				const output = ts.formatDiagnosticsWithColorAndContext(diagnostics, getFormatHost(ts));
-				(failOnError ? console.error : console.warn)(output);
+				(failure.failOnError ? console.error : console.warn)(output);
 			}
 			const errorCount = diagnostics.length;
-			if (!failOnError) {
-				console.warn(`[ns-vite] TypeScript found ${errorCount} error${errorCount === 1 ? '' : 's'}; continuing build because tsconfig does not require failing on type errors.`);
+			if (!failure.failOnError) {
+				console.warn(`[ns-vite] TypeScript found ${errorCount} error${errorCount === 1 ? '' : 's'}; continuing build because ${failure.continueReason}.`);
 				return;
 			}
 
@@ -440,7 +575,7 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
 	return {
 		name: 'ns-vue-tsc-check',
-		apply: 'build',
+		apply: appliesToBuild,
 		buildStart() {
 			const tsConfigPath = getProjectTSConfigPath();
 			if (!tsConfigPath) {
@@ -453,11 +588,16 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 			}
 
 			const parsedConfig = getParsedConfig(ts, tsConfigPath, opts.platform);
-			const failOnError = shouldFailOnTypeCheckError(opts, parsedConfig);
+			const failure = resolveTypeCheckFailure(opts, parsedConfig);
+			watchCheckedFiles(this, tsConfigPath, parsedConfig.fileNames);
 
 			const vueTscBinPath = getVueTscBinPath();
-			const moduleSuffixes = (parsedConfig.options.moduleSuffixes ?? getModuleSuffixes(opts.platform)).join(',');
-			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failOnError);
+			if (!vueTscBinPath) {
+				warnTypeCheckSkipped('vue-tsc');
+				return;
+			}
+			const moduleSuffixes = getModuleSuffixes(opts.platform, parsedConfig.options.moduleSuffixes).join(',');
+			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
 		},
 	};
 }
@@ -475,7 +615,6 @@ export function getTypeCheckPlugins(flavor: TypeCheckFlavor, setting?: TypeCheck
 			return [typescriptCheckPlugin(options)];
 		case 'vue':
 			return [vueTypeCheckPlugin(options)];
-		case 'angular':
 		case 'javascript':
 		default:
 			return [];

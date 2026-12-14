@@ -143,6 +143,27 @@ export class ActionItem extends ViewBase {
 	icon: string;
 
 	/**
+	 * Gets or sets the accessibility label of the action item, used by screen readers and UI automation when the item has no text.
+	 *
+	 * @nsProperty
+	 */
+	accessibilityLabel: string;
+
+	/**
+	 * Gets or sets the accessibility identifier of the action item, used by UI automation.
+	 *
+	 * @nsProperty
+	 */
+	accessibilityIdentifier: string;
+
+	/**
+	 * Gets or sets the automation text of the action item. Alias for accessibilityIdentifier.
+	 *
+	 * @nsProperty
+	 */
+	automationText: string;
+
+	/**
 	 * Gets or sets the custom action view of the action item.
 	 *
 	 * @nsProperty
@@ -183,6 +204,10 @@ export class ActionItem extends ViewBase {
 	 * @private
 	 */
 	_raiseTap(): void;
+	/**
+	 * @private
+	 */
+	_getAccessibilityDescription(): string | undefined;
 	//@endprivate
 
 	/**

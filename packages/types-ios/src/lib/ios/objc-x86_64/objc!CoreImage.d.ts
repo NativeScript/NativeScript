@@ -4820,8 +4820,14 @@ declare var CIRAWDecoderVersion8: string;
 
 declare var CIRAWDecoderVersion8DNG: string;
 
+/**
+ * @since 27.0
+ */
 declare var CIRAWDecoderVersion9: string;
 
+/**
+ * @since 27.0
+ */
 declare var CIRAWDecoderVersion9DNG: string;
 
 declare var CIRAWDecoderVersionNone: string;
@@ -4832,6 +4838,11 @@ declare var CIRAWDecoderVersionNone: string;
 declare class CIRAWFilter extends CIFilter {
 
 	static alloc(): CIRAWFilter; // inherited from NSObject
+
+	/**
+	 * @since 27.2
+	 */
+	static downloadAllResourcesWithTimeoutCompletionHandler(timeout: number, completionHandler: (p1: NSError | null) => void): NSProgress;
 
 	static filterWithCVPixelBufferProperties(buffer: any, properties: NSDictionary<any, any>): CIRAWFilter;
 

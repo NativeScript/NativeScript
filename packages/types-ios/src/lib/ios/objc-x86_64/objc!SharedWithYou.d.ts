@@ -182,6 +182,11 @@ declare class SWCollaborationView extends UIView {
 	 */
 	pendingAccessRequestsCount: number;
 
+	/**
+	 * @since 27.2
+	 */
+	showsParticipantCount: boolean;
+
 	constructor(o: { itemProvider: NSItemProvider; });
 
 	dismissPopover(completion: () => void | null): void;
