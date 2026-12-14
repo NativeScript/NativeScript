@@ -98,6 +98,25 @@ describe('Builder.createViewFromEntry host forwarding', () => {
 		expect(spy).toHaveBeenCalledWith(expect.objectContaining({ moduleName: 'reloaded-page' }), backgroundFrame);
 	});
 
+	it('passes the Frame as host to entry.create during livesync without a module context', () => {
+		const frame = new FrameBase();
+		const created = new ViewCommon() as unknown as View;
+		const create = vi.fn((_host?: ViewBase) => created);
+		frame['_currentEntry'] = {
+			entry: { create },
+			resolvedPage: undefined,
+			navDepth: 0,
+			fragmentTag: 'frag-0',
+			frameId: frame._domId,
+		} as BackstackEntry;
+		vi.spyOn(frame as any, '_processNavigationQueue').mockImplementation(() => {});
+
+		frame['_onLivesyncWithoutContext']();
+
+		expect(create).toHaveBeenCalledTimes(2);
+		expect(create.mock.calls.every(([host]) => host === frame)).toBe(true);
+	});
+
 	it('passes the calling View instance as host from ViewCommon.showModal', () => {
 		const ownerView = new ViewCommon();
 		const modalView = new ViewCommon();

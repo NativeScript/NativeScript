@@ -2,6 +2,7 @@ import type { NavigationType, FrameBase } from './frame-common';
 import type { NavigatedData, Page } from '../page';
 import type { Observable, EventData } from '../../data/observable';
 import type { Property, View } from '../core/view';
+import type { ViewBase } from '../core/view-base';
 import type { Transition } from '../transition';
 import type { BackstackEntry, NavigationData } from './frame-interfaces';
 import type { WindowBase } from '../../native-window';
@@ -105,15 +106,15 @@ export class Frame extends FrameBase {
 
 	/**
 	 * Creates a new Page instance using the provided callback and navigates to that Page.
-	 * @param create The function to be used to create the new Page instance.
+	 * @param create The function to be used to create the new Page instance. Receives this Frame as its host.
 	 */
-	navigate(create: () => Page);
+	navigate(create: (host?: ViewBase) => Page);
 
 	/**
 	 * Navigates to a Page resolved by the provided NavigationEntry object.
 	 * Since there are a couple of  ways to specify a Page instance through an entry, there is a resolution priority:
 	 *     1. entry.moduleName
-	 *     2. entry.create()
+	 *     2. entry.create(host), called with this Frame as host
 	 * @param entry The NavigationEntry instance.
 	 */
 	navigate(entry: NavigationEntry);
@@ -363,8 +364,9 @@ export interface ViewEntry {
 
 	/**
 	 * A function used to create the View instance. Optional.
+	 * Receives the Frame or View that initiated creation, or undefined when there is none (e.g. the app root).
 	 */
-	create?: () => View;
+	create?: (host?: ViewBase) => View;
 }
 /**
  * Represents an entry in passed to navigate method.
