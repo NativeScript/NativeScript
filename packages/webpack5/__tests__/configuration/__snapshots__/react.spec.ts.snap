@@ -318,7 +318,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos).(w+)$/
+      /.(ios|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -334,10 +334,12 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -701,7 +703,7 @@ exports[`react configuration > android > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos).(w+)$/
+      /.(ios|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -717,10 +719,12 @@ exports[`react configuration > android > base config 1`] = `
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -1093,7 +1097,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos).(w+)$/
+      /.(android|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1109,10 +1113,12 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -1477,7 +1483,7 @@ exports[`react configuration > ios > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos).(w+)$/
+      /.(android|visionos|tvos).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1493,10 +1499,12 @@ exports[`react configuration > ios > base config 1`] = `
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'

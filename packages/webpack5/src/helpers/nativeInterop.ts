@@ -5,7 +5,7 @@ import type * as TS from 'typescript';
 /**
  * The platform a build targets; Apple platforms share the iOS globals.
  */
-export type NativeInteropPlatform = 'ios' | 'visionos' | 'macos' | 'android';
+export type NativeInteropPlatform = 'ios' | 'visionos' | 'tvos' | 'macos' | 'android';
 
 /**
  * A replacement of `code.slice(start, end)` with `text`; an insertion when start equals end.
@@ -35,7 +35,7 @@ const BUILTIN_SPECIFIER = /^ns:(interop|native)(\/|$)/;
 const INTEROP_IMPORT = /import\s+(?!type\b)([^;]*?)\s+from\s*(['"])ns:interop\2/g;
 
 function canonicalPlatform(platform: string): string {
-	return platform === 'visionos' || platform === 'macos' ? 'ios' : platform;
+	return platform === 'visionos' || platform === 'tvos' || platform === 'macos' ? 'ios' : platform;
 }
 
 /**
