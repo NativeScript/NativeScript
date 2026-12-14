@@ -105,6 +105,14 @@ describe('angular configuration', () => {
 		});
 	});
 
+	it('leaves native classes to the runtime with --env.nativeESClasses', () => {
+		init({ ios: true, nativeESClasses: true });
+		const config = angular(new Config());
+
+		expect(config.module.rules.has('native-class')).toBe(false);
+		expect(config.module.rules.has('native-class-compiled')).toBe(false);
+	});
+
 	describe('@angular-devkit/build-angular backwards compatible', () => {
 		it('sets scriptTarget for version <15', () => {
 			getDependencyVersionSpy.withImplementation(
