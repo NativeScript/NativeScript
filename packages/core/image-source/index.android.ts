@@ -1,8 +1,7 @@
 import { ImageSource as ImageSourceDefinition, iosSymbolScaleType } from '.';
 import { ImageAsset } from '../image-asset';
-import { path as fsPath, knownFolders } from '../file-system';
 import { requestInternal as httpRequest } from '../http/http-request-internal';
-import { isFileOrResourcePath, RESOURCE_PREFIX, layout } from '../utils';
+import { isFileOrResourcePath, resolveFilePath, RESOURCE_PREFIX, layout } from '../utils';
 import { getNativeApp } from '../application/helpers-common';
 import { Font } from '../ui/styling/font';
 import { Color } from '../color';
@@ -88,10 +87,8 @@ export class ImageSource implements ImageSourceDefinition {
 	}
 
 	static fromFileSync(path: string): ImageSource {
-		let fileName = typeof path === 'string' ? path.trim() : '';
-		if (fileName.indexOf('~/') === 0) {
-			fileName = fsPath.join(knownFolders.currentApp().path, fileName.replace('~/', ''));
-		}
+		const trimmed = typeof path === 'string' ? path.trim() : '';
+		const fileName = resolveFilePath(trimmed) ?? trimmed;
 
 		const bitmap = android.graphics.BitmapFactory.decodeFile(fileName, null);
 		if (bitmap) {

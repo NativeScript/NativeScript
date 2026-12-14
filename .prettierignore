@@ -26,3 +26,8 @@ package.json
 !packages/webpack/templates/*.js
 
 /.nx
+/.nx/cache
+/.nx/workspace-data
+# Shared verbatim by webpack5 and vite (a vite spec compares them)
+packages/webpack5/src/helpers/nativeInterop.ts
+packages/vite/helpers/native-interop.ts

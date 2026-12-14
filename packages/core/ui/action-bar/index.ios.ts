@@ -43,34 +43,24 @@ function loadActionIcon(item: ActionItemDefinition): any /* UIImage */ {
 	return img;
 }
 
-// iOS 27.1 API, not yet in the iOS typings.
-declare const UIBarButtonItemVisibilityPriorityHigh: number;
-declare const UIBarButtonItemVisibilityPriorityLow: number;
-const enum BarButtonItemAxisBehavior {
-	Automatic = 0,
-	HorizontalOnly = 1,
-	VerticalPreferred = 2,
-}
-
 function applyBarPlacement(barButtonItem: UIBarButtonItem, settings: IOSActionItemSettings): void {
 	if (!barButtonItem || !settings || !barButtonItem.respondsToSelector('setVisibilityPriority:')) {
 		return;
 	}
-	const placement = barButtonItem as UIBarButtonItem & { visibilityPriority: number; axisBehavior: number };
 
 	const priority = settings.visibilityPriority;
 	if (priority === 'high') {
-		placement.visibilityPriority = UIBarButtonItemVisibilityPriorityHigh;
+		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityHigh;
 	} else if (priority === 'low') {
-		placement.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
+		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
 	} else if (priority !== undefined && priority !== 'standard' && !isNaN(+priority)) {
-		placement.visibilityPriority = +priority;
+		barButtonItem.visibilityPriority = +priority;
 	}
 
 	if (settings.axisBehavior === 'horizontalOnly') {
-		placement.axisBehavior = BarButtonItemAxisBehavior.HorizontalOnly;
+		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.HorizontalOnly;
 	} else if (settings.axisBehavior === 'verticalPreferred') {
-		placement.axisBehavior = BarButtonItemAxisBehavior.VerticalPreferred;
+		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.VerticalPreferred;
 	}
 }
 

@@ -1,5 +1,6 @@
 import { encoding as textEncoding } from '../text';
-import { getFileExtension, ios as IOSUtils } from '../utils';
+import { getFileExtension } from '../utils/utils-shared';
+import { iOSNativeHelper as IOSUtils } from '../utils/native-helper';
 
 // TODO: Implement all the APIs receiving callback using async blocks
 // TODO: Check whether we need try/catch blocks for the iOS implementation

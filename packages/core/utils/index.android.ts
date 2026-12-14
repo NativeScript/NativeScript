@@ -10,6 +10,7 @@ export * from './animation-helpers';
 export * from './common';
 export * from './constants';
 export * from './debug';
+export { resolveFilePath } from './file-path';
 export * from './layout-helper';
 export * from './macrotask-scheduler';
 export * from './mainthread-helper';

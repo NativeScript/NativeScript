@@ -1,3 +1,14 @@
+## 5.0.43 (2026-12-02)
+
+### 🩹 Fixes
+
+- **webpack:** keep a newline before downleveled native classes ([#11683](https://github.com/NativeScript/NativeScript/pull/11683), [#11681](https://github.com/NativeScript/NativeScript/issues/11681))
+
+### ❤️ Thank You
+
+- Martin Richtsfeld @mrichtsfeld
+- Nathan Walker
+
 ## 5.0.42 (2026-11-21)
 
 ### 🩹 Fixes

@@ -13,8 +13,8 @@
  * its DecorView) is recreated, and fall back to the in-tree host when there is no
  * Activity to attach to (tests, web, early boot).
  */
-import { type HmrOverlayPosition, type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
-import { type AndroidOverlayRefs, formatStatusText, getHmrDevOverlayPosition, getOverlayGlobal, type HmrOverlayRuntimeState, resolveCoreExport } from './dev-overlay-shared.js';
+import { type HmrOverlaySnapshot } from './dev-overlay-snapshots.js';
+import { type AndroidOverlayRefs, formatStatusText, getOverlayGlobal, type HmrOverlayRuntimeState, MAX_CODE_LINES, resolveCoreExport, runOverlayAction } from './dev-overlay-shared.js';
 import { type AndroidSafeAreaInsets, computeAndroidToastMargin, readAndroidSafeAreaInsets } from './dev-overlay-tree.js';
 
 export type AndroidOverlayHost = {
@@ -24,7 +24,6 @@ export type AndroidOverlayHost = {
 };
 
 export type AndroidPanelLayout = {
-	position: HmrOverlayPosition;
 	widthPx: number;
 	marginPx: { top: number; right: number; bottom: number; left: number };
 };
@@ -34,6 +33,8 @@ const PANEL_PADDING_DP = 16;
 const PANEL_RADIUS_DP = 12;
 const PANEL_ELEVATION_DP = 8;
 const LABEL_SPACING_DP = 10;
+const BUTTON_RADIUS_DP = 8;
+const ACTION_BACKGROUND = '#b41810ff';
 const SLIDE_DISTANCE_DP = 80;
 
 const MATCH_PARENT = -1;
@@ -71,9 +72,9 @@ export function hexRgbaToAndroidArgb(value: string): number {
  * the in-tree host's safe-area math (dp) scaled by density; the width is capped by
  * whatever horizontal room the host leaves after those margins.
  */
-export function computeAndroidPanelLayout(input: { position: HmrOverlayPosition; density: number; hostWidthPx?: number; safeInsets?: AndroidSafeAreaInsets | null; maxPanelWidthDp?: number }): AndroidPanelLayout {
+export function computeAndroidPanelLayout(input: { density: number; hostWidthPx?: number; safeInsets?: AndroidSafeAreaInsets | null; maxPanelWidthDp?: number }): AndroidPanelLayout {
 	const density = Number.isFinite(input.density) && input.density > 0 ? input.density : 1;
-	const margin = computeAndroidToastMargin({ position: input.position, safeInsets: input.safeInsets });
+	const margin = computeAndroidToastMargin({ safeInsets: input.safeInsets });
 	const marginPx = {
 		top: Math.round(margin.top * density),
 		right: Math.round(margin.right * density),
@@ -83,7 +84,7 @@ export function computeAndroidPanelLayout(input: { position: HmrOverlayPosition;
 	const maxWidthPx = Math.round((input.maxPanelWidthDp ?? PANEL_MAX_WIDTH_DP) * density);
 	const hostWidthPx = Math.max(0, Number(input.hostWidthPx) || 0);
 	const available = hostWidthPx > 0 ? Math.max(0, hostWidthPx - marginPx.left - marginPx.right) : maxWidthPx;
-	return { position: input.position, widthPx: Math.min(maxWidthPx, available), marginPx };
+	return { widthPx: Math.min(maxWidthPx, available), marginPx };
 }
 
 export function getAndroidOverlayHost(): AndroidOverlayHost | null {
@@ -127,13 +128,6 @@ function sameJavaObject(a: any, b: any): boolean {
 	}
 }
 
-function gravityFor(android: any, position: HmrOverlayPosition): number {
-	const Gravity = android.view.Gravity;
-	if (position === 'top') return Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-	if (position === 'bottom') return Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-	return Gravity.CENTER;
-}
-
 function detachRoot(refs: AndroidOverlayRefs | null): void {
 	if (!refs?.root) return;
 	try {
@@ -142,6 +136,32 @@ function detachRoot(refs: AndroidOverlayRefs | null): void {
 			parent.removeView(refs.root);
 		}
 	} catch {}
+}
+
+// The root stays non-clickable, so only the button takes
+// touches and the app keeps receiving the rest.
+function buildActionButton(android: any, activity: any, dp: (value: number) => number, onTap: () => void): any {
+	const Button = android.widget.Button;
+	const OnClickListener = android.view.View.OnClickListener;
+	if (!Button || !OnClickListener) return null;
+	try {
+		const button = new Button(activity);
+		button.setVisibility(android.view.View.GONE);
+		try {
+			button.setAllCaps(false);
+			button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+			button.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+			button.setTextColor(hexRgbaToAndroidArgb('#FFFFFFFF'));
+			const background = new android.graphics.drawable.GradientDrawable();
+			background.setCornerRadius(dp(BUTTON_RADIUS_DP));
+			background.setColor(hexRgbaToAndroidArgb(ACTION_BACKGROUND));
+			button.setBackground(background);
+		} catch {}
+		button.setOnClickListener(new OnClickListener({ onClick: () => onTap() }));
+		return button;
+	} catch {
+		return null;
+	}
 }
 
 function buildAndroidOverlayRefs(host: AndroidOverlayHost, state: HmrOverlayRuntimeState): AndroidOverlayRefs | null {
@@ -188,27 +208,45 @@ function buildAndroidOverlayRefs(host: AndroidOverlayHost, state: HmrOverlayRunt
 			statusLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
 		} catch {}
 
-		panel.addView(titleLabel, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
-		const statusParams = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+		const codeLabel = new TextView(activity);
+		codeLabel.setVisibility(android.view.View.GONE);
 		try {
-			statusParams.topMargin = dp(LABEL_SPACING_DP);
+			codeLabel.setGravity(android.view.Gravity.LEFT);
+			codeLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+			codeLabel.setTypeface(android.graphics.Typeface.MONOSPACE);
+			codeLabel.setMaxLines(MAX_CODE_LINES);
 		} catch {}
-		panel.addView(statusLabel, statusParams);
 
-		root.addView(panel, new FrameLayout.LayoutParams(dp(PANEL_MAX_WIDTH_DP), WRAP_CONTENT));
-		decor.addView(root, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+		const spaced = () => {
+			const params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+			try {
+				params.topMargin = dp(LABEL_SPACING_DP);
+			} catch {}
+			return params;
+		};
+		panel.addView(titleLabel, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+		panel.addView(statusLabel, spaced());
+		panel.addView(codeLabel, spaced());
 
-		return {
+		const refs: AndroidOverlayRefs = {
 			decor,
 			root,
 			panel,
 			panelBackground,
 			titleLabel,
 			statusLabel,
+			codeLabel,
+			actionButton: null,
 			density,
 			wasVisible: false,
-			currentPosition: getHmrDevOverlayPosition(),
 		};
+		refs.actionButton = buildActionButton(android, activity, dp, () => runOverlayAction(refs.currentAction));
+		if (refs.actionButton) panel.addView(refs.actionButton, spaced());
+
+		root.addView(panel, new FrameLayout.LayoutParams(dp(PANEL_MAX_WIDTH_DP), WRAP_CONTENT));
+		decor.addView(root, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+
+		return refs;
 	} catch (err) {
 		if (state.verbose) {
 			console.warn('[ns-hmr-overlay] Android overlay construction failed:', (err as any)?.message || err);
@@ -241,15 +279,14 @@ export function ensureAndroidOverlayRefs(state: HmrOverlayRuntimeState): Android
 	return state.androidRefs;
 }
 
-function slideDistancePx(refs: AndroidOverlayRefs, position: HmrOverlayPosition): number {
-	const px = Math.round(SLIDE_DISTANCE_DP * (refs.density || 1));
-	return position === 'bottom' ? px : -px;
+function slideDistancePx(refs: AndroidOverlayRefs): number {
+	return -Math.round(SLIDE_DISTANCE_DP * (refs.density || 1));
 }
 
-function animateAndroidPanelIn(refs: AndroidOverlayRefs, position: HmrOverlayPosition): void {
+function animateAndroidPanelIn(refs: AndroidOverlayRefs): void {
 	const { panel } = refs;
 	try {
-		panel.setTranslationY(slideDistancePx(refs, position));
+		panel.setTranslationY(slideDistancePx(refs));
 		panel.setAlpha(0);
 		const android = getOverlayGlobal().android;
 		const animator = panel.animate().translationY(0).alpha(1).setDuration(320);
@@ -265,7 +302,7 @@ function animateAndroidPanelIn(refs: AndroidOverlayRefs, position: HmrOverlayPos
 	}
 }
 
-function animateAndroidPanelOut(refs: AndroidOverlayRefs, position: HmrOverlayPosition, onComplete: () => void): void {
+function animateAndroidPanelOut(refs: AndroidOverlayRefs, onComplete: () => void): void {
 	const { panel } = refs;
 	const finish = () => {
 		try {
@@ -284,7 +321,7 @@ function animateAndroidPanelOut(refs: AndroidOverlayRefs, position: HmrOverlayPo
 			finish();
 			return;
 		}
-		const animator = panel.animate().translationY(slideDistancePx(refs, position)).alpha(0).setDuration(220);
+		const animator = panel.animate().translationY(slideDistancePx(refs)).alpha(0).setDuration(220);
 		try {
 			animator.setInterpolator(new android.view.animation.AccelerateInterpolator());
 		} catch {}
@@ -301,18 +338,15 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		const View = android.view.View;
 		const visible = snapshot.visible && (snapshot.mode === 'connection' || snapshot.mode === 'update');
 		const wasVisible = !!refs.wasVisible;
-		const position = getHmrDevOverlayPosition();
-		const previousPosition = refs.currentPosition || position;
-		const isToast = position !== 'center';
 
 		if (!visible) {
-			if (wasVisible && isToast) {
-				animateAndroidPanelOut(refs, previousPosition, () => refs.root.setVisibility(View.GONE));
+			refs.currentAction = undefined;
+			if (wasVisible) {
+				animateAndroidPanelOut(refs, () => refs.root.setVisibility(View.GONE));
 			} else {
 				refs.root.setVisibility(View.GONE);
 			}
 			refs.wasVisible = false;
-			refs.currentPosition = position;
 			return true;
 		}
 
@@ -324,24 +358,32 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		const textColor = hexRgbaToAndroidArgb(isError ? '#b41810e6' : isSuccess ? '#0e6e2fff' : '#563e3fb1');
 		refs.titleLabel.setTextColor(textColor);
 		refs.statusLabel.setTextColor(textColor);
+		if (refs.codeLabel) {
+			refs.codeLabel.setText(snapshot.code || '');
+			refs.codeLabel.setTextColor(textColor);
+			refs.codeLabel.setVisibility(snapshot.code ? View.VISIBLE : View.GONE);
+		}
+		refs.currentAction = snapshot.action;
+		if (refs.actionButton) {
+			refs.actionButton.setText(snapshot.action?.label || '');
+			refs.actionButton.setVisibility(snapshot.action ? View.VISIBLE : View.GONE);
+		}
 		try {
 			refs.panelBackground?.setColor(hexRgbaToAndroidArgb(isSuccess ? '#E6F8E9FF' : '#FFFFFFFF'));
 		} catch {}
-		// Toast positions keep the app visible and reachable: transparent, touches
-		// pass through. The centered connection overlay behaves like a scrim.
-		const wash = isToast ? '#00000000' : isError ? '#b4181068' : isSuccess ? '#1f883d80' : '#a1771683';
-		refs.root.setBackgroundColor(hexRgbaToAndroidArgb(wash));
-		refs.root.setClickable(!isToast);
+		// The app stays visible and reachable: transparent, touches pass through.
+		refs.root.setBackgroundColor(hexRgbaToAndroidArgb('#00000000'));
+		refs.root.setClickable(false);
 
 		let hostWidthPx = 0;
 		try {
 			hostWidthPx = Number(refs.decor.getWidth?.()) || 0;
 		} catch {}
-		const layout = computeAndroidPanelLayout({ position, density: refs.density, hostWidthPx, safeInsets: readAndroidSafeAreaInsets() });
+		const layout = computeAndroidPanelLayout({ density: refs.density, hostWidthPx, safeInsets: readAndroidSafeAreaInsets() });
 		try {
 			const FrameLayout = android.widget.FrameLayout;
 			const params = new FrameLayout.LayoutParams(layout.widthPx, WRAP_CONTENT);
-			params.gravity = gravityFor(android, position);
+			params.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
 			params.setMargins(layout.marginPx.left, layout.marginPx.top, layout.marginPx.right, layout.marginPx.bottom);
 			refs.panel.setLayoutParams(params);
 		} catch {}
@@ -351,9 +393,8 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 			refs.root.bringToFront();
 		} catch {}
 
-		const justAppeared = !wasVisible || previousPosition !== position;
-		if (justAppeared && isToast) {
-			animateAndroidPanelIn(refs, position);
+		if (!wasVisible) {
+			animateAndroidPanelIn(refs);
 		} else {
 			try {
 				refs.panel.setTranslationY(0);
@@ -362,7 +403,6 @@ export function applySnapshotToAndroidRefs(refs: AndroidOverlayRefs | null, snap
 		}
 
 		refs.wasVisible = true;
-		refs.currentPosition = position;
 		return true;
 	} catch (err) {
 		console.warn('[ns-hmr-overlay] Android overlay apply failed:', (err as any)?.message || err);

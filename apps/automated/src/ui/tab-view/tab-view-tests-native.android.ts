@@ -19,7 +19,7 @@ export function getNativeSelectedIndex(tabView: TabView): number {
 	return viewPager ? viewPager.getCurrentItem() : -1;
 }
 
-export function getNativeProminentTabIdentifier(tabView: TabView): string | null | undefined {
+export function getNativeProminentTabIndex(tabView: TabView): number | null | undefined {
 	return undefined;
 }
 
@@ -42,4 +42,12 @@ export function getOriginalFont(tabView: TabView): any {
 		typeface: tv.getTypeface(),
 		size: tv.getTextSize(),
 	};
+}
+
+export function getMoreControllers(tabView: TabView): { tabBarController: any; controllers: Array<any> } {
+	return { tabBarController: null, controllers: [] };
+}
+
+export function countControllersParentedTo(tabBarController: any, controllers: Array<any>): number {
+	return 0;
 }

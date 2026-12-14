@@ -13,7 +13,7 @@ export function createPage() {
 	const vAligns: CoreTypes.VerticalAlignmentType[] = ['stretch', 'top', 'middle', 'bottom'];
 	//var hAligns = ["stretch", "left", "center", "right"];
 	let count = 0;
-	btn.on(buttons.tapEvent, function () {
+	btn.on(buttons.Button.tapEvent, function () {
 		//page.css = "button { vertical-align:" + vAligns[(count++) % 4] + " }";
 		btn.verticalAlignment = vAligns[count++ % 4];
 	});

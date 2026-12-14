@@ -11,7 +11,8 @@
 		"./globals/index.js",
 		"./inspector_modules.js",
 		"./debugger/webinspector-*.js",
-		"./globals"
+		"./globals",
+		"./ui/frame/activity.android.js"
 	],
 	"files": [
 		"**/*.d.ts",
@@ -53,7 +54,7 @@
 	"bugs": {
 		"url": "https://github.com/Akylas/NativeScript/issues"
 	},
-	"license": "Apache-2.0",
+	"license": "MIT",
 	"scripts": {
 		"postinstall": "node cli-hooks/postinstall.mjs",
 		"preuninstall": "node cli-hooks/preuninstall.mjs"
@@ -66,7 +67,7 @@
 		"@nativescript/hook": "~3.0.4",
 		"acorn": "^8.15.0",
 		"css-tree": "^3.1.0",
-		"css-what": "^6.1.0",
+		"css-what": "^8.1.0",
 		"emoji-regex": "^10.2.1",
 		"semver": "^7.0.0",
 		"source-map": "0.7.6",

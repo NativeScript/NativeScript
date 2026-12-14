@@ -270,8 +270,9 @@ export class Style extends Observable {
 	public viewRef: WeakRef<ViewBase>;
 
 	/**
-	 * Bumped on every local write. A local value takes the slot of the css value it
-	 * shadows, so this is what tells the css state its recorded values may be stale.
+	 * Bumped on every local write, once its value converted. A local value takes the slot
+	 * of the css value it shadows, so this is what tells the css state its recorded values
+	 * may be stale.
 	 */
 	public _localValueVersion: number;
 

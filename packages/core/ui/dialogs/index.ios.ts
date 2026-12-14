@@ -116,7 +116,6 @@ function showUIAlertController(alertController: UIAlertController, options: Canc
 	} else {
 		block();
 	}
-	viewController.presentModalViewControllerAnimated(alertController, true);
 }
 
 export function alert(arg: any): Promise<void> {

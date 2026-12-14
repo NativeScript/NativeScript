@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { getPlatformExtensions, getPlatformSuffixes } from './platform-extensions.js';
+
+describe('getPlatformExtensions', () => {
+	it('puts every platform variant ahead of every generic extension', () => {
+		expect(getPlatformExtensions('ios')).toEqual(['.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+		expect(getPlatformExtensions('android')).toEqual(['.android.tsx', '.android.jsx', '.android.ts', '.android.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+	});
+
+	it('resolves .visionos files, then .ios files, then generic files on visionOS', () => {
+		expect(getPlatformExtensions('visionos')).toEqual(['.visionos.tsx', '.visionos.jsx', '.visionos.ts', '.visionos.js', '.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+	});
+
+	it('has no platform variants for an unknown platform', () => {
+		expect(getPlatformExtensions('web')).toEqual(['.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+	});
+});
+
+describe('getPlatformSuffixes', () => {
+	it('lists the file-variant suffixes of each platform, most specific first', () => {
+		expect(getPlatformSuffixes('ios')).toEqual(['ios']);
+		expect(getPlatformSuffixes('android')).toEqual(['android']);
+		expect(getPlatformSuffixes('visionos')).toEqual(['visionos', 'ios']);
+		expect(getPlatformSuffixes(undefined)).toEqual([]);
+	});
+});
