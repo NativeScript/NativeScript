@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConfigEnv, Plugin, UserConfig } from 'vite';
-import { getTypeCheckPlugins, typescriptCheckPlugin, type TypeCheckSetting } from './typescript-check.js';
+import { getTypeCheckPlugins, resolveTypeCheckMode, typescriptCheckPlugin, type TypeCheckSetting } from './typescript-check.js';
 
 const cliFlags = vi.hoisted(() => ({ current: {} as Record<string, string | boolean> }));
 vi.mock('./cli-flags.js', () => ({ getCliFlags: () => cliFlags.current, resolvePlatform: () => 'ios' }));
@@ -218,6 +218,22 @@ describe('type check failure policy', () => {
 
 		expect(output(warn)).toContain('TypeScript found 1 error; continuing build');
 		expect(output(warn)).not.toContain('HMR');
+	});
+
+	it("agrees with resolveTypeCheckMode: 'warn' reports and continues, 'error' fails, 'off' skips", async () => {
+		process.env.NS_VITE_TYPECHECK = 'warn';
+		expect(resolveTypeCheckMode()).toBe('warn');
+		await runBuild({ mode: 'production' }, 'error');
+		expect(output(warn)).toContain("Type 'string' is not assignable to type 'number'");
+		expect(output(warn)).toContain('TypeScript found 1 error; continuing build');
+
+		process.env.NS_VITE_TYPECHECK = 'error';
+		expect(resolveTypeCheckMode('warn')).toBe('error');
+		await expect(runBuild({ mode: 'production' }, 'warn')).rejects.toThrow('TypeScript found 1 error.');
+
+		process.env.NS_VITE_TYPECHECK = 'off';
+		expect(resolveTypeCheckMode('error')).toBe('off');
+		expect(getTypeCheckPlugins('typescript', 'error')).toEqual([]);
 	});
 
 	it('watches the checked files in watch mode, so fixing a failed build rebuilds it', async () => {
