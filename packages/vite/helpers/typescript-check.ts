@@ -38,7 +38,7 @@ type ResolvedTypeCheckOptions = {
 	logDiagnostics: boolean;
 };
 
-function getModuleSuffixes(platform: PlatformType | undefined): string[] {
+function getPlatformModuleSuffixes(platform: PlatformType | undefined): string[] {
 	if (platform === 'android') {
 		return ['.android', '.native', ''];
 	}
@@ -56,6 +56,15 @@ function getModuleSuffixes(platform: PlatformType | undefined): string[] {
 	}
 
 	return ['.native', ''];
+}
+
+const PLATFORM_QUALIFIERS = new Set(['.android', '.ios', '.visionos', '.tvos']);
+
+// The build target owns the platform qualifiers; a project chain can only add tiers after them.
+function getModuleSuffixes(platform: PlatformType | undefined, projectSuffixes?: readonly string[]): string[] {
+	const platformSuffixes = getPlatformModuleSuffixes(platform).filter((suffix) => suffix !== '');
+	const extra = (projectSuffixes ?? []).filter((suffix) => suffix !== '' && !PLATFORM_QUALIFIERS.has(suffix) && !platformSuffixes.includes(suffix));
+	return [...new Set([...platformSuffixes, ...extra]), ''];
 }
 
 function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
@@ -133,7 +142,7 @@ function createTsrxCheckConfig(tsConfigPath: string, parsedConfig: TS.ParsedComm
 		compilerOptions: {
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
+			moduleSuffixes: parsedConfig.options.moduleSuffixes,
 		},
 	};
 }
@@ -458,7 +467,6 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 		{
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
 		},
 		{
 			...ts.sys,
@@ -471,6 +479,8 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 	if (!parsedConfig) {
 		throw new Error('[ns-vite] Failed to read TypeScript configuration.');
 	}
+
+	parsedConfig.options.moduleSuffixes = getModuleSuffixes(platform, parsedConfig.options.moduleSuffixes);
 
 	return parsedConfig;
 }
@@ -586,7 +596,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 				warnTypeCheckSkipped('vue-tsc');
 				return;
 			}
-			const moduleSuffixes = getModuleSuffixes(opts.platform).join(',');
+			const moduleSuffixes = getModuleSuffixes(opts.platform, parsedConfig.options.moduleSuffixes).join(',');
 			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
 		},
 	};

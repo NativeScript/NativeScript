@@ -98,6 +98,23 @@ describe('typescriptCheckPlugin with .tsrx imports', () => {
 		expect(fs.existsSync(path.dirname(run.configPath))).toBe(false);
 	});
 
+	it('adds the project tsconfig module suffix tiers after the platform chain', async () => {
+		installFakeTsrxPlugin(root);
+		const configPath = path.join(root, 'tsconfig.json');
+		const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+		config.compilerOptions.moduleSuffixes = ['.ios', '.android', '.mobile', ''];
+		fs.writeFileSync(configPath, JSON.stringify(config));
+
+		await runCheck({ platform: 'ios' });
+		expect(readRun(outFile).config.compilerOptions.moduleSuffixes).toEqual(['.ios', '.native', '.mobile', '']);
+
+		await runCheck({ platform: 'android' });
+		expect(readRun(outFile).config.compilerOptions.moduleSuffixes).toEqual(['.android', '.native', '.mobile', '']);
+
+		await runCheck({ platform: 'tvos' });
+		expect(readRun(outFile).config.compilerOptions.moduleSuffixes).toEqual(['.tvos', '.ios', '.native', '.mobile', '']);
+	});
+
 	it('selects the android files and maps visionOS and tvOS onto the ios tsrx platform', async () => {
 		installFakeTsrxPlugin(root);
 
