@@ -478,7 +478,7 @@ export abstract class ViewCommon extends ViewBase {
 			const firstArgument = args[0];
 			const view = firstArgument instanceof ViewCommon ? firstArgument : <ViewCommon>Builder.createViewFromEntry({
 							moduleName: firstArgument,
-						});
+						}, this);
 
 			return { view, options };
 		}

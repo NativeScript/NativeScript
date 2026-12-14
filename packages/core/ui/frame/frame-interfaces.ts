@@ -1,4 +1,5 @@
 import type { View } from '../core/view';
+import type { ViewBase } from '../core/view-base';
 import type { Page } from '../page';
 import type { Transition } from '../transition';
 import type { Observable, EventData } from '../../data/observable';
@@ -11,7 +12,7 @@ export enum NavigationType {
 
 export interface ViewEntry {
 	moduleName?: string;
-	create?: () => View;
+	create?: (host?: ViewBase) => View;
 }
 
 export interface NavigationEntry extends ViewEntry {

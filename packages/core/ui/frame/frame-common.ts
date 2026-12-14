@@ -258,7 +258,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 		this._pushInFrameStack();
 
 		const entry = buildEntryFromArgs(param);
-		const page = Builder.createViewFromEntry(entry) as Page;
+		const page = Builder.createViewFromEntry(entry, this) as Page;
 
 		const backstackEntry: BackstackEntry = {
 			entry: entry,
@@ -782,7 +782,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 			entry = { moduleName: contextModuleName };
 		}
 
-		const newPage = Builder.createViewFromEntry(entry) as Page;
+		const newPage = Builder.createViewFromEntry(entry, this) as Page;
 
 		const newBackstackEntry: BackstackEntry = {
 			entry: Object.assign({}, currentBackstackEntry.entry, entry),
