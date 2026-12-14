@@ -13,4 +13,12 @@ describe('@nativescript/vite package exports', () => {
 			expect(exportsMap).toHaveProperty([subpath]);
 		}
 	});
+
+	it('exports the svelte config helper', () => {
+		expect(packageJson.exports?.['./svelte']).toEqual({
+			types: './configuration/svelte.d.ts',
+			import: './configuration/svelte.js',
+			default: './configuration/svelte.js',
+		});
+	});
 });

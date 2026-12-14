@@ -79,6 +79,28 @@ describe('init helper', () => {
 		}
 	});
 
+	it('scaffolds svelteConfig for a svelte project', async () => {
+		const root = createTempProject();
+		tempRoot = root;
+		const pkgPath = path.join(root, 'package.json');
+		const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+		pkg.dependencies['@nativescript-community/svelte-native'] = '^5.0.0';
+		fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
+		process.chdir(root);
+		try {
+			vi.resetModules();
+			await (await import('./init.js')).runInit();
+
+			const viteConfig = fs.readFileSync(path.join(root, 'vite.config.mts'), 'utf8');
+			expect(viteConfig).toContain("import { svelteConfig } from '@nativescript/vite/svelte';");
+			expect(viteConfig).toContain('svelteConfig({ mode })');
+			expect(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).devDependencies['@sveltejs/vite-plugin-svelte']).toBe('^7.0.0');
+		} finally {
+			process.chdir(cwd);
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	describe('angular apps', () => {
 		function angularProject(withFlavorPackage: boolean) {
 			const root = createTempProject();

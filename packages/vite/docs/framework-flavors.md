@@ -5,7 +5,7 @@ description: How a JS framework ships NativeScript Vite support as its own packa
 
 # Framework flavors
 
-`@nativescript/vite` has built-in flavors for Vue, React, Solid, TypeScript and JavaScript. Any other framework can register a flavor from its own package, under its own npm scope, with no change to `@nativescript/vite`. This page is how. The worked examples are [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), the Angular flavor, and [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane), the Octane flavor.
+`@nativescript/vite` has built-in flavors for Vue, React, Solid, TypeScript and JavaScript. Svelte has a build-only config helper (`@nativescript/vite/svelte`) but no HMR strategy; a package can supply one by registering the `svelte` flavor. Any other framework can register a flavor from its own package, under its own npm scope, with no change to `@nativescript/vite`. This page is how. The worked examples are [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), the Angular flavor, and [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane), the Octane flavor.
 
 [[toc]]
 
