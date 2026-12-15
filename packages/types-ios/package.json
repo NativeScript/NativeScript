@@ -8,7 +8,7 @@
 		"url": "https://github.com/NativeScript/NativeScript"
 	},
 	"license": "MIT",
-	"peerDependencies": {
+	"dependencies": {
 		"@nativescript/runtime-types": "^9.2.0"
 	}
 }
