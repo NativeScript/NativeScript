@@ -1,10 +1,23 @@
 import * as TKUnit from '../../tk-unit';
 import * as helper from '../../ui-helper';
-import { AnimationPromise, AnimationDefinition, Animation, CoreTypes, PercentLength, Label, StackLayout, View, Color } from '@nativescript/core';
+import { AnimationPromise, AnimationDefinition, Animation, CoreTypes, PercentLength, Label, StackLayout, View, Color, KeyframeAnimation, KeyframeAnimationInfo } from '@nativescript/core';
 
 // >> animation-require
 // import * as animation from '@nativescript/core/ui/animation';
 // << animation-require
+
+export function tearDown() {
+	Animation.rejectOnCancel = false;
+}
+
+function rejectingOnCancel(done: (e?: any) => void): (e?: any) => void {
+	Animation.rejectOnCancel = true;
+
+	return (e?: any) => {
+		Animation.rejectOnCancel = false;
+		done(e);
+	};
+}
 
 function prepareTest(parentHeight?: number, parentWidth?: number): Label {
 	const mainPage = helper.getCurrentPage();
@@ -87,6 +100,9 @@ export function test_CancelIgnoredWhenNotPlayingAnimation() {
 }
 
 export function test_CancellingAnimation(done) {
+	// >> (hide)
+	done = rejectingOnCancel(done);
+	// << (hide)
 	const label = prepareTest();
 
 	// >> animation-cancel
@@ -117,6 +133,9 @@ export function test_CancellingAnimation(done) {
 }
 
 export function test_CancellingAnimate(done) {
+	// >> (hide)
+	done = rejectingOnCancel(done);
+	// << (hide)
 	const label = prepareTest();
 
 	// >> animation-cancel2
@@ -610,6 +629,7 @@ export function test_PlayPromiseIsResolvedWhenAnimationFinishes(done) {
 }
 
 export function test_PlayPromiseIsRejectedWhenAnimationIsCancelled(done) {
+	done = rejectingOnCancel(done);
 	const label = prepareTest();
 
 	const animation = label.createAnimation({ opacity: 0, duration: 5 });
@@ -753,6 +773,102 @@ export function test_PlaySequentiallyResolvesOnAViewWithBoxShadow(done) {
 			done();
 		})
 		.catch(done);
+}
+
+export function test_TearDownRejectsWhenRejectOnCancelIsSet(done) {
+	done = rejectingOnCancel(done);
+	const label = prepareTest();
+	const animation = label.createAnimation({ opacity: 0.2, duration: 5000 });
+
+	animation
+		.play()
+		.then(() => done(new Error('Tear down should reject the animation promise.')))
+		.catch((e) => {
+			try {
+				TKUnit.assertEqual(e?.message, 'Animation cancelled.', 'rejection message');
+				TKUnit.assertEqual(label.opacity, 0.2, 'label.opacity');
+				done();
+			} catch (err) {
+				done(err);
+			}
+		});
+
+	(<StackLayout>label.parent).removeChild(label);
+}
+
+export function test_ReplacedAnimationStopsPlaying(done) {
+	// Android runs both animators side by side instead of replacing the first
+	if (!__APPLE__) {
+		done();
+
+		return;
+	}
+
+	const label = prepareTest();
+	const first = label.createAnimation({ translate: { x: 100, y: 0 }, duration: 1000 });
+	const second = label.createAnimation({ translate: { x: 50, y: 0 }, duration: 20 });
+
+	first.play().catch(() => {});
+	second
+		.play()
+		.then(() => {
+			setTimeout(() => {
+				try {
+					TKUnit.assertFalse(first.isPlaying, 'first.isPlaying after being replaced');
+					done();
+				} catch (e) {
+					done(e);
+				}
+			}, 50);
+		})
+		.catch(done);
+}
+
+export function test_CancelKeepsOtherAnimationsOnTheView() {
+	if (!__APPLE__) {
+		return;
+	}
+
+	const label = prepareTest();
+	const fade = label.createAnimation({ opacity: 0.2, duration: 5000 });
+	const move = label.createAnimation({ translate: { x: 100, y: 0 }, duration: 5000 });
+	fade.play().catch(() => {});
+	move.play().catch(() => {});
+
+	fade.cancel();
+
+	const keys: NSArray<string> = label.ios.layer.animationKeys();
+	const remaining = [];
+	for (let i = 0; i < (keys?.count ?? 0); i++) {
+		remaining.push(keys.objectAtIndex(i));
+	}
+	move.cancel();
+
+	TKUnit.assert(remaining.indexOf('transform') >= 0, `Translate animation should keep running, found: ${remaining}`);
+	TKUnit.assert(remaining.indexOf('opacity') < 0, `Opacity animation should be removed, found: ${remaining}`);
+}
+
+export function test_KeyframeAnimationCancelRejectsWhenRejectOnCancelIsSet(done) {
+	done = rejectingOnCancel(done);
+	const label = prepareTest();
+	const info = new KeyframeAnimationInfo();
+	info.duration = 5000;
+	info.keyframes = [<any>{ duration: 0, declarations: [{ property: 'opacity', value: 1 }] }, <any>{ duration: 1, declarations: [{ property: 'opacity', value: 0 }] }];
+	const animation = KeyframeAnimation.keyframeAnimationFromInfo(info);
+
+	animation
+		.play(label)
+		.then(() => done(new Error('Cancel should reject the keyframe animation promise.')))
+		.catch((e) => {
+			try {
+				TKUnit.assertEqual(e?.message, 'Animation cancelled.', 'rejection message');
+				done();
+			} catch (err) {
+				done(err);
+			}
+		});
+
+	setTimeout(() => animation.cancel(), 50);
 }
 
 function assertIOSNativeTransformIsCorrect(view: View) {

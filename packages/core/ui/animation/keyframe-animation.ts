@@ -89,6 +89,8 @@ export class KeyframeAnimation {
 	public iterations = 1;
 
 	private _resolve;
+	private _reject;
+	private _finishedPromise: Promise<void>;
 	private _isPlaying: boolean;
 	private _runId = 0;
 	private _isForwards: boolean;
@@ -188,7 +190,7 @@ export class KeyframeAnimation {
 
 	public cancel() {
 		if (!this.isPlaying) {
-			Trace.write('Keyframe animation is already playing.', Trace.categories.Animation, Trace.messageType.warn);
+			Trace.write('Keyframe animation is not currently playing.', Trace.categories.Animation, Trace.messageType.warn);
 
 			return;
 		}
@@ -205,6 +207,14 @@ export class KeyframeAnimation {
 			this._resetAnimationValues(this._target, animation);
 		}
 		this._resetAnimations();
+		this._settleCancelled();
+	}
+
+	private _settleCancelled() {
+		if (Animation.rejectOnCancel) {
+			this._finishedPromise.catch(() => {});
+			this._reject(new Error('Animation cancelled.'));
+		}
 	}
 
 	public play(view: View): Promise<void> {
@@ -216,9 +226,11 @@ export class KeyframeAnimation {
 			});
 		}
 
-		const animationFinishedPromise = new Promise<void>((resolve) => {
+		const animationFinishedPromise = new Promise<void>((resolve, reject) => {
 			this._resolve = resolve;
+			this._reject = reject;
 		});
+		this._finishedPromise = animationFinishedPromise;
 
 		this._isPlaying = true;
 		this._nativeAnimations = new Array<Animation>();
@@ -303,6 +315,11 @@ export class KeyframeAnimation {
 					},
 					(error: any) => {
 						Trace.write(typeof error === 'string' ? error : error.message, Trace.categories.Animation, Trace.messageType.warn);
+						// A step cancelled from outside, e.g. by tearing down the view
+						if (this._isPlaying && runId === this._runId && error instanceof Error && Animation.rejectOnCancel) {
+							this._resetAnimations();
+							this._settleCancelled();
+						}
 					},
 				)
 				.catch((error: any) => {
