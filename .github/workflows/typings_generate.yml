@@ -4,10 +4,6 @@ name: 'Platform typings'
 # uploads each package's src/lib as an artifact (types-android, types-ios). It only runs when
 # dispatched from the Actions tab.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/typings_generate.yml
-      - tools/scripts/typings-**
   workflow_dispatch:
     inputs:
       variant:
@@ -47,9 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      VARIANT: ${{ inputs.variant || 'modules' }}
-      RUNTIME: ${{ inputs.android-runtime || 'next' }}
-      PLATFORMS: ${{ inputs.android-platforms || 'android-21 android-22 android-23 android-24 android-25 android-26 android-27 android-28 android-29 android-30 android-31 android-32 android-33 android-34 android-35 android-36 android-36.1 android-37.0 android-37.1' }}
+      VARIANT: ${{ inputs.variant }}
+      RUNTIME: ${{ inputs.android-runtime }}
+      PLATFORMS: ${{ inputs.android-platforms }}
       # The merged run holds every platform's classes at once.
       DTS_JAVA_OPTS: -Xmx10g
     steps:
@@ -99,16 +95,16 @@ jobs:
 
   ios:
     name: iOS
-    runs-on: ${{ inputs.ios-runner || 'xcode-27' }}
+    runs-on: ${{ inputs.ios-runner }}
     timeout-minutes: 60
     env:
-      VARIANT: ${{ inputs.variant || 'modules' }}
-      RUNTIME: ${{ inputs.ios-runtime || 'next' }}
-      RUNTIME_TYPES: ${{ inputs.runtime-types || 'alpha' }}
+      VARIANT: ${{ inputs.variant }}
+      RUNTIME: ${{ inputs.ios-runtime }}
+      RUNTIME_TYPES: ${{ inputs.runtime-types }}
     steps:
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: ${{ inputs.xcode-version || 'latest-stable' }}
+          xcode-version: ${{ inputs.xcode-version }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
