@@ -1,0 +1,22 @@
+/// <reference path="./ns!Compression.d.ts" />
+declare var compression_algorithm: typeof import("ns:native/ios/Compression").compression_algorithm;
+type compression_algorithm = import("ns:native/ios/Compression").compression_algorithm;
+declare namespace compression_algorithm { type COMPRESSION_LZ4 = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZ4; type COMPRESSION_ZLIB = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_ZLIB; type COMPRESSION_LZMA = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZMA; type COMPRESSION_LZ4_RAW = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZ4_RAW; type COMPRESSION_BROTLI = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_BROTLI; type COMPRESSION_LZFSE = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZFSE; type COMPRESSION_LZBITMAP = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZBITMAP; type COMPRESSION_LZRAVEN = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZRAVEN; type COMPRESSION_LZMESH = import("ns:native/ios/Compression").compression_algorithm.COMPRESSION_LZMESH; }
+declare function compression_decode_buffer(...args: Parameters<typeof import("ns:native/ios/Compression").compression_decode_buffer>): ReturnType<typeof import("ns:native/ios/Compression").compression_decode_buffer>;
+declare function compression_decode_scratch_buffer_size(...args: Parameters<typeof import("ns:native/ios/Compression").compression_decode_scratch_buffer_size>): ReturnType<typeof import("ns:native/ios/Compression").compression_decode_scratch_buffer_size>;
+declare function compression_encode_buffer(...args: Parameters<typeof import("ns:native/ios/Compression").compression_encode_buffer>): ReturnType<typeof import("ns:native/ios/Compression").compression_encode_buffer>;
+declare function compression_encode_scratch_buffer_size(...args: Parameters<typeof import("ns:native/ios/Compression").compression_encode_scratch_buffer_size>): ReturnType<typeof import("ns:native/ios/Compression").compression_encode_scratch_buffer_size>;
+declare var compression_status: typeof import("ns:native/ios/Compression").compression_status;
+type compression_status = import("ns:native/ios/Compression").compression_status;
+declare namespace compression_status { type COMPRESSION_STATUS_OK = import("ns:native/ios/Compression").compression_status.COMPRESSION_STATUS_OK; type COMPRESSION_STATUS_ERROR = import("ns:native/ios/Compression").compression_status.COMPRESSION_STATUS_ERROR; type COMPRESSION_STATUS_END = import("ns:native/ios/Compression").compression_status.COMPRESSION_STATUS_END; }
+declare var compression_stream: typeof import("ns:native/ios/Compression").compression_stream;
+type compression_stream = import("ns:native/ios/Compression").compression_stream;
+declare function compression_stream_destroy(...args: Parameters<typeof import("ns:native/ios/Compression").compression_stream_destroy>): ReturnType<typeof import("ns:native/ios/Compression").compression_stream_destroy>;
+declare var compression_stream_flags: typeof import("ns:native/ios/Compression").compression_stream_flags;
+type compression_stream_flags = import("ns:native/ios/Compression").compression_stream_flags;
+declare namespace compression_stream_flags { type COMPRESSION_STREAM_FINALIZE = import("ns:native/ios/Compression").compression_stream_flags.COMPRESSION_STREAM_FINALIZE; }
+declare function compression_stream_init(...args: Parameters<typeof import("ns:native/ios/Compression").compression_stream_init>): ReturnType<typeof import("ns:native/ios/Compression").compression_stream_init>;
+declare var compression_stream_operation: typeof import("ns:native/ios/Compression").compression_stream_operation;
+type compression_stream_operation = import("ns:native/ios/Compression").compression_stream_operation;
+declare namespace compression_stream_operation { type COMPRESSION_STREAM_ENCODE = import("ns:native/ios/Compression").compression_stream_operation.COMPRESSION_STREAM_ENCODE; type COMPRESSION_STREAM_DECODE = import("ns:native/ios/Compression").compression_stream_operation.COMPRESSION_STREAM_DECODE; }
+declare function compression_stream_process(...args: Parameters<typeof import("ns:native/ios/Compression").compression_stream_process>): ReturnType<typeof import("ns:native/ios/Compression").compression_stream_process>;

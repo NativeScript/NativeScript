@@ -1,4 +1,1 @@
-
-declare var ContactProviderVersionNumber: number;
-
-declare var ContactProviderVersionString: interop.Reference<number>;
+/// <reference path="../ns-native/global!ContactProvider.d.ts" />

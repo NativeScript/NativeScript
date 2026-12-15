@@ -162,6 +162,21 @@ else
         name=$(basename "$file")
         printf '/// <reference path="../ns-native/%s" />\n' "$name" > "objc-x86_64/objc!${name#global!}"
     done
+
+    # A module that only adds categories to another module's classes (e.g.
+    # UIViewNativeScript) has no globals of its own, so no global! file. Its
+    # stub points at the module itself so ios.d.ts still carries the members.
+    for file in ns-native/ns\!*.d.ts
+    do
+        name=$(basename "$file")
+        module=${name#ns!}
+        module=${module%.d.ts}
+        case " $PRUNED " in *" $module "*) continue ;; esac
+        if [ ! -f "ns-native/global!$module.d.ts" ]
+        then
+            printf '/// <reference path="../ns-native/%s" />\n' "$name" > "objc-x86_64/objc!$module.d.ts"
+        fi
+    done
 fi
 
 popd

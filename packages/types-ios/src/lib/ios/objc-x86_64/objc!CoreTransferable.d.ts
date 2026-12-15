@@ -1,2 +1,1 @@
-
-declare var CoreTransferableVersionNumber: number;
+/// <reference path="../ns-native/global!CoreTransferable.d.ts" />
