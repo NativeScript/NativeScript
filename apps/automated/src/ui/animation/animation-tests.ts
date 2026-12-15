@@ -628,6 +628,133 @@ export function test_PlayPromiseIsRejectedWhenAnimationIsCancelled(done) {
 	animation.cancel();
 }
 
+export function test_AnimateOnViewWithoutNativeView_StartsWhenLoaded(done) {
+	const label = new Label();
+	label.text = 'label';
+	let settled = false;
+
+	label
+		.animate({ opacity: 0.5, duration: 5 })
+		.then(() => {
+			settled = true;
+			TKUnit.assert(label.isLoaded, 'Animation should only finish once the view is loaded.');
+			TKUnit.assertEqual(label.opacity, 0.5, 'label.opacity');
+			done();
+		})
+		.catch(done);
+
+	setTimeout(() => {
+		try {
+			TKUnit.assertFalse(settled, 'Animation should wait for the view to be loaded.');
+			const stackLayout = new StackLayout();
+			stackLayout.addChild(label);
+			helper.getCurrentPage().content = stackLayout;
+		} catch (e) {
+			done(e);
+		}
+	}, 50);
+}
+
+export function test_TearDownStopsRunningAnimationAtEndValues() {
+	const label = prepareTest();
+	const animation = label.createAnimation({ opacity: 0.2, translate: { x: 30, y: 40 }, duration: 5000 });
+	animation.play().catch(() => {});
+
+	(<StackLayout>label.parent).removeChild(label);
+
+	TKUnit.assertFalse(animation.isPlaying, 'animation.isPlaying');
+	TKUnit.assertEqual(label.opacity, 0.2, 'label.opacity');
+	TKUnit.assertEqual(label.translateX, 30, 'label.translateX');
+	TKUnit.assertEqual(label.translateY, 40, 'label.translateY');
+}
+
+export function test_AnimationLoopStopsWhenViewIsTornDown(done) {
+	const label = prepareTest();
+	let iterations = 0;
+	const loop = (up: boolean) => {
+		iterations++;
+		label
+			.animate({ scale: up ? { x: 1.5, y: 1.5 } : { x: 1, y: 1 }, duration: 20 })
+			.then(() => loop(!up))
+			.catch(() => {});
+	};
+	loop(true);
+
+	setTimeout(() => {
+		(<StackLayout>label.parent).removeChild(label);
+		const iterationsAtTearDown = iterations;
+		setTimeout(() => {
+			try {
+				TKUnit.assert(iterations - iterationsAtTearDown <= 1, `Loop kept running after tear down: ${iterations - iterationsAtTearDown} iterations`);
+				done();
+			} catch (e) {
+				done(e);
+			}
+		}, 200);
+	}, 100);
+}
+
+export function test_AnimationCanBePlayedAgainAfterCancel(done) {
+	const label = prepareTest();
+	const animation = label.createAnimation({ opacity: 0.3, duration: 1000 });
+
+	animation.play().catch(() => {});
+	animation.cancel();
+	TKUnit.assertFalse(animation.isPlaying, 'animation.isPlaying after cancel');
+
+	animation
+		.play()
+		.then(() => {
+			TKUnit.assertEqual(label.opacity, 0.3, 'label.opacity');
+			done();
+		})
+		.catch(done);
+}
+
+export function test_PlaySequentiallyResolvesAfterTheLastStep(done) {
+	const label = prepareTest();
+	const animation = new Animation(
+		[
+			{ target: label, opacity: 0.4, duration: 50 },
+			{ target: label, translate: { x: 60, y: 0 }, duration: 50 },
+			{ target: label, backgroundColor: new Color('red'), duration: 50 },
+		],
+		true,
+	);
+
+	animation
+		.play()
+		.then(() => {
+			TKUnit.assertEqual(label.opacity, 0.4, 'label.opacity');
+			TKUnit.assertEqual(label.translateX, 60, 'label.translateX');
+			TKUnit.assert((<Color>label.backgroundColor).equals(new Color('red')), 'label.backgroundColor');
+			TKUnit.assertFalse(animation.isPlaying, 'animation.isPlaying');
+			done();
+		})
+		.catch(done);
+}
+
+export function test_PlaySequentiallyResolvesOnAViewWithBoxShadow(done) {
+	const label = prepareTest();
+	label.style.boxShadow = '0 2 4 rgba(0, 0, 0, 0.5)';
+	const animation = new Animation(
+		[
+			{ target: label, opacity: 0.4, duration: 50 },
+			{ target: label, translate: { x: 60, y: 0 }, duration: 50 },
+		],
+		true,
+	);
+
+	animation
+		.play()
+		.then(() => {
+			TKUnit.assertEqual(label.opacity, 0.4, 'label.opacity');
+			TKUnit.assertEqual(label.translateX, 60, 'label.translateX');
+			done();
+		})
+		.catch(done);
+}
+
 function assertIOSNativeTransformIsCorrect(view: View) {
 	if (__APPLE__) {
 		const errorMessage = (<any>require('@nativescript/core/ui/animation'))._getTransformMismatchErrorMessage(view);
