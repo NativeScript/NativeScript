@@ -21,7 +21,7 @@ if (platform !== 'ios' && platform !== 'android') {
 const otherPlatform = platform === 'ios' ? 'android' : 'ios';
 
 // Never affect a build or a test run.
-const IGNORED = [/\.md$/i, /(^|\/)LICENSE$/, /^\.(agent|claude|husky|vscode)\//, /^\.github\/(?!workflows\/)/, /^\.(editorconfig|gitignore|prettierignore|prettierrc\.json|npsrc)$/, /^(AGENTS\.md|eslint\.config\.mjs|migrations\.json|osv-scanner\.toml|tsconfig\.eslint\.json)$/, /^apps\/(?!automated\/)/, /^packages\/(devtools|types|types-android|types-ios|types-minimal|vite)\//, /^tools\/(graphics|notes|vite-server-env-spike)\//, /^\.github\/workflows\/(?!apps_automated_)/];
+const IGNORED = [/\.md$/i, /(^|\/)LICENSE$/, /^\.(agent|claude|husky|vscode)\//, /^\.github\/(?!workflows\/)/, /^\.(editorconfig|gitignore|prettierignore|prettierrc\.json|npsrc)$/, /^(AGENTS\.md|eslint\.config\.mjs|migrations\.json|osv-scanner\.toml|tsconfig\.eslint\.json)$/, /^apps\/(?!automated\/)/, /^packages\/(devtools|types|types-android|types-ios|vite)\//, /^tools\/(graphics|notes|vite-server-env-spike)\//, /^\.github\/workflows\/(?!apps_automated_)/];
 
 // Only the unit tests read these.
 const UNIT_ONLY = [/^packages\/core\/.*\.spec\.ts$/, /^packages\/core\/__tests__\//, /^packages\/core\/(vite\.config\.ts|vitest\.setup\.ts|tsconfig\.spec\.json)$/, /^vitest\.config\.ts$/, /^tools\/testing\//];
