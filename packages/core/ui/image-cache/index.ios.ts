@@ -5,10 +5,6 @@ import { GC } from '../../utils';
 
 @NativeClass
 class MemoryWarningHandler extends NSObject {
-	static new(): MemoryWarningHandler {
-		return <MemoryWarningHandler>super.new();
-	}
-
 	private _cache: NSCache<any, any>;
 
 	public initWithCache(cache: NSCache<any, any>): MemoryWarningHandler {
