@@ -17,3 +17,6 @@ export { nativescriptBuiltinModules, type NativeScriptBuiltinModulesOptions } fr
 
 // Compile ns:interop / ns:native for runtimes without those builtin modules.
 export { nativescriptLegacyInterop, nativescriptNativeNamespaceImports, type NativeScriptLegacyInteropOptions } from './helpers/native-interop-plugin.js';
+
+// HMR dev server settings, such as what the app boots when the dev server is unreachable.
+export { nativescriptDevServer, type NativeScriptDevServerOptions, type OfflineFallback } from './helpers/dev-server-options.js';

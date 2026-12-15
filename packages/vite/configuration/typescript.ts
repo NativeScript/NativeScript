@@ -7,6 +7,7 @@ import { getPackageJson, getProjectFilePath, getProjectRootPath } from '../helpe
 import { getProjectAppPath, resolveProjectGlobalCssPath } from '../helpers/utils.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { BUNDLER_CONTEXT_VIRTUAL_ID, type BundlerPlatform, createContextUnregisterCode, createEntryBundlerContextImportPlugin, createXmlLoaderPlugin, listBundlerContextCodeFiles, shouldExcludePlatformFile, toContextImportSpecifier, walkAppFiles } from '../helpers/bundler-context.js';
+import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
 /**
  * TypeScript + XML NativeScript Vite configuration.
@@ -81,12 +82,12 @@ function createBundlerContextPlugin(opts: { excludeGlobalStylesheet?: boolean } 
 	};
 }
 
-export const typescriptConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
+export const typescriptConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
 	// Note: the virtual:ns-ui-registration plugin is registered by baseConfig
 	// from the declared flavor, paired with the entry import emission.
 	const hmrActive = mode === 'development' && !!getCliFlags().hmr;
 	const config = mergeConfig(baseConfig({ mode, flavor: 'typescript', dependencyConfigs: 'last' }), {
-		plugins: [...getTypeCheckPlugins('typescript', options.typeCheck), createXmlLoaderPlugin('ns-xml-loader-ts'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-ts')],
+		plugins: [...getTypeCheckPlugins('typescript', options.typeCheck), createXmlLoaderPlugin('ns-xml-loader-ts'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-ts'), ...devServerOptionPlugins(options)],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'typescript', dependencyConfigs: options.dependencyConfigs });
 };

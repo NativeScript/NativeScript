@@ -4,8 +4,9 @@ import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
 import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
+import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
-export const vueConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
+export const vueConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
 	const config = mergeConfig(baseConfig({ mode, flavor: 'vue', dependencyConfigs: 'last' }), {
 		resolve: {
 			// Compiled SFCs import from 'vue'; the real package would add runtime-dom and
@@ -15,6 +16,7 @@ export const vueConfig = ({ mode }, options: TypeCheckControlOptions & Dependenc
 		},
 		plugins: [
 			...getTypeCheckPlugins('vue', options.typeCheck),
+			...devServerOptionPlugins(options),
 			// Enable Vue Single File Component support
 			vue({
 				// NativeScript projects often use <script setup lang="ts">

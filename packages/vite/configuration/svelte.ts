@@ -5,6 +5,7 @@ import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helper
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getMajorVersion, getProjectSvelteVersion } from '../helpers/svelte-version.js';
 import { getFrameworkFlavor } from '../hmr/framework-flavors.js';
+import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
 // Svelte 5 serves its server runtime unless a client condition matches.
 // esm-env reads `process.env` at runtime without development/production.
@@ -40,7 +41,7 @@ function svelteExtensions(): string[] {
  * @param env Vite config env; `mode` selects development or production.
  * @returns The merged Vite user config.
  */
-export const svelteConfig = ({ mode }: { mode: string }, options: DependencyConfigsOptions = {}): UserConfig => {
+export const svelteConfig = ({ mode }: { mode: string }, options: DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
 	assertSupportedSvelte();
 	assertHmrSupported(mode);
 
@@ -49,7 +50,7 @@ export const svelteConfig = ({ mode }: { mode: string }, options: DependencyConf
 			conditions: SVELTE_5_CONDITIONS,
 			extensions: svelteExtensions(),
 		},
-		plugins: [svelte()],
+		plugins: [svelte(), ...devServerOptionPlugins(options)],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'svelte', dependencyConfigs: options.dependencyConfigs });
 };

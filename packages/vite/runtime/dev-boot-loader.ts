@@ -41,8 +41,13 @@ export const OFFLINE_SNAPSHOT_DIR = 'ns-vite-dev-snapshot';
 export const OFFLINE_SNAPSHOT_MANIFEST = 'manifest.json';
 
 export interface OfflineSnapshotManifest {
-	/** Files in {@link OFFLINE_SNAPSHOT_DIR} to import in order: `/@vite/env`, the dev boot module, the app entry. */
+	/**
+	 * Files in {@link OFFLINE_SNAPSHOT_DIR} to import in order: `/@vite/env`, the
+	 * dev boot module and the app entry, or a full build's `bundle.mjs`.
+	 */
 	modules: string[];
+	/** `build` for a full development build; otherwise the modules the device last loaded. */
+	kind?: 'build';
 	writtenAt?: string;
 }
 
@@ -193,7 +198,7 @@ function readOfflineSnapshotManifest(module: { default: any }): OfflineSnapshotM
 	if (!data || !Array.isArray(data.modules) || !data.modules.length || !data.modules.every((file: unknown) => typeof file === 'string' && /^[\w.-]+$/.test(file))) {
 		throw new Error(`${OFFLINE_SNAPSHOT_MANIFEST} names no modules`);
 	}
-	return { modules: data.modules, writtenAt: typeof data.writtenAt === 'string' ? data.writtenAt : undefined };
+	return { modules: data.modules, kind: data.kind === 'build' ? 'build' : undefined, writtenAt: typeof data.writtenAt === 'string' ? data.writtenAt : undefined };
 }
 
 /**
@@ -209,10 +214,11 @@ async function bootFromOfflineSnapshot(server: DevServerFile, failure: DevBootFa
 		return false;
 	}
 	const written = manifest.writtenAt ? ` from ${new Date(manifest.writtenAt).toLocaleString()}` : '';
-	console.warn(`[ns-entry] the dev server at ${server.origin} is unreachable (${failure.message}); booting the offline snapshot${written}`);
+	console.warn(`[ns-entry] the dev server at ${server.origin} is unreachable (${failure.message}); booting the offline ${manifest.kind === 'build' ? 'build' : 'snapshot'}${written}`);
+	const runs = manifest.kind === 'build' ? `the last build of the app${written}` : `the version it last loaded${written}. Code it hadn't loaded by then, such as a route never opened, is missing`;
 	const cancelNotice = showOfflineNotice(platform, {
 		title: 'Dev server unreachable',
-		text: `The app can't reach the dev server at ${server.origin}, so it runs the version it last loaded${written}. Code it hadn't loaded by then, such as a route never opened, is missing.\n\nThe app restarts once the server answers.`,
+		text: `The app can't reach the dev server at ${server.origin}, so it runs ${runs}.\n\nThe app restarts once the server answers.`,
 	});
 	reconnectWhenReachable(server, startedAt, platform);
 	try {
@@ -222,7 +228,7 @@ async function bootFromOfflineSnapshot(server: DevServerFile, failure: DevBootFa
 		const details = describe(error);
 		console.error('[ns-entry] the offline snapshot failed to boot', details.stack || details.message);
 		cancelNotice();
-		showFallback(platform, { title: 'Dev server unreachable', text: `The app can't reach the dev server at ${server.origin} (${failure.message}), and the version it last loaded failed to boot: ${details.message}\n\nThe app restarts once the server answers.` });
+		showFallback(platform, { title: 'Dev server unreachable', text: `The app can't reach the dev server at ${server.origin} (${failure.message}), and ${manifest.kind === 'build' ? 'its last build' : 'the version it last loaded'} failed to boot: ${details.message}\n\nThe app restarts once the server answers.` });
 	}
 	return true;
 }

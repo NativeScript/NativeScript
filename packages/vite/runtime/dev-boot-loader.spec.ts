@@ -451,6 +451,33 @@ describe('bootFromDevServer', () => {
 			expect(presented).toEqual([]);
 		});
 
+		it("boots a full build's bundle.mjs and says the app runs its last build", async () => {
+			vi.useFakeTimers();
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const { UIApplicationMain } = stubIos();
+			const { presented } = stubIosScreen();
+			const bundle = `./${OFFLINE_SNAPSHOT_DIR}/bundle.mjs`;
+			const imported: string[] = [];
+			const importModule = vi.fn(async (url: string, _options?: ImportCallOptions): Promise<any> => {
+				imported.push(url);
+				if (url === DEV_SERVER_FILE) return { default: SERVER };
+				if (url === SNAPSHOT_MANIFEST) return { default: { modules: ['bundle.mjs'], kind: 'build', writtenAt: '2026-12-01T10:00:00.000Z' } };
+				if (url === bundle) return {};
+				throw new Error(`fetch failed: ${url}`);
+			});
+
+			await (
+				await freshLoader()
+			)(OPTIONS, importModule);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(imported.slice(-2)).toEqual([SNAPSHOT_MANIFEST, bundle]);
+			expect(UIApplicationMain).not.toHaveBeenCalled();
+			expect(warn.mock.calls[0][0]).toContain('booting the offline build');
+			expect(presented[0].message).toContain('runs the last build of the app');
+			expect(presented[0].message).not.toContain('is missing');
+		});
+
 		it('shows the unreachable screen when the manifest names no modules or names one outside the snapshot', async () => {
 			vi.spyOn(console, 'error').mockImplementation(() => {});
 			for (const manifest of [null, {}, { modules: [] }, { modules: ['../bundle.mjs'] }, { modules: ['nested/main.mjs'] }, { modules: [42] }]) {

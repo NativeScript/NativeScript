@@ -22,3 +22,6 @@ export { getMonorepoWorkspaceRoot, getPackageJson, getProjectTSConfigPath } from
 export { getProjectAppPath, getProjectAppRelativePath } from './helpers/utils.js';
 export { resolveProjectMainEntryPath } from './hmr/server/vite-plugin.js';
 export { viteUrlForFile } from './hmr/server/vite-url.js';
+
+// HMR dev server settings, such as what the app boots when the dev server is unreachable.
+export { nativescriptDevServer, type NativeScriptDevServerOptions, type OfflineFallback } from './helpers/dev-server-options.js';
