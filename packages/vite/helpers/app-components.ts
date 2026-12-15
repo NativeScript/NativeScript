@@ -225,13 +225,14 @@ export function appComponentsPlugin(options: AppComponentsOptions): Plugin {
 			buildsApplicationOnly = platform === 'android' && env.mode === 'development' && !!getCliFlags()?.hmr;
 			if (buildInputs().length === 0) return null;
 
-			// We need to modify the output.entryFileNames to handle multiple entries
+			// The other entries keep the configured names.
+			const output = userConfig.build?.rolldownOptions?.output;
+			const configured = Array.isArray(output) ? undefined : output?.entryFileNames;
 			return {
 				build: {
 					rolldownOptions: {
 						output: {
-							// Use a function to determine entry file names
-							entryFileNames: (chunkInfo: { name: string }) => {
+							entryFileNames: (chunkInfo: any) => {
 								// App components should output as .mjs files
 								// This is required because SBG (Static Binding Generator) only parses
 								// .mjs files as ES modules. If we output as .js, SBG will try to parse
@@ -239,8 +240,7 @@ export function appComponentsPlugin(options: AppComponentsOptions): Plugin {
 								if (componentOutputNames.has(chunkInfo.name)) {
 									return `${chunkInfo.name}.mjs`;
 								}
-								// Default: main bundle
-								return 'bundle.mjs';
+								return typeof configured === 'function' ? configured(chunkInfo) : (configured ?? 'bundle.mjs');
 							},
 						},
 					},

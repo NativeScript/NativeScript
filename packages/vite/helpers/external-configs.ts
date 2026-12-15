@@ -1,106 +1,67 @@
-import type { Plugin, PluginOption, UserConfig } from 'vite';
+import type { PluginOption, UserConfig } from 'vite';
 import { mergeConfig } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
-import { pathToFileURL } from 'url';
 
 import { getAllDependencies, getDependencyPath } from './utils.js';
 import { resolveVerboseFlag } from './logging.js';
 const require = createRequire(import.meta.url);
 
-let cached: Promise<UserConfig[]> | null = null;
+let cached: UserConfig[] | null = null;
 
 /**
- * Discover each dependency's optional `nativescript.vite.mjs` and collect the
- * config object every one returns.
+ * The config each dependency's optional `nativescript.vite.mjs` returns, in
+ * dependency order, loaded once per process.
  *
- * `require()` handles plain CommonJS configs and — on Node 22+ — most ESM `.mjs`
- * configs too (via require-of-ESM). A config that genuinely can't be loaded
- * synchronously (older Node, or a config that uses top-level await, which
- * require-of-ESM rejects) is loaded with `await import()` instead, so it is
- * still applied rather than silently dropped.
+ * Loaded synchronously, so that the flavor configs return the merged config
+ * and the app's own config can change any of it. `require()` loads ES modules
+ * on every Node version Vite supports, except ones with a top-level await.
  */
-async function collectExternalConfigs(): Promise<UserConfig[]> {
-	const merges: UserConfig[] = [];
+export function loadExternalConfigs(): UserConfig[] {
+	if (cached) return cached;
+	const configs: UserConfig[] = [];
 	const verbose = resolveVerboseFlag();
 
 	for (const dependency of getAllDependencies()) {
 		const packagePath = getDependencyPath(dependency);
-
-		if (!packagePath) {
-			continue;
-		}
+		if (!packagePath) continue;
 
 		const configPath = path.join(packagePath, 'nativescript.vite.mjs');
+		if (!fs.existsSync(configPath)) continue;
 
-		if (!fs.existsSync(configPath)) {
+		let externalModule: any;
+		try {
+			externalModule = require(configPath);
+		} catch (err: any) {
+			if (err?.code === 'ERR_REQUIRE_ASYNC_MODULE') {
+				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead.`);
+			}
+			if (err?.code === 'ERR_REQUIRE_ESM') {
+				throw new Error(`${configPath} (from ${dependency}) is an ES module, which this Node.js version can't load synchronously. Use the Node.js version Vite requires (^20.19.0 or >=22.12.0).`);
+			}
+			console.warn(`Unable to apply external config ${configPath}: ${err}`);
 			continue;
 		}
-
 		try {
-			const externalModule = require(configPath);
 			const externalConfig = externalModule?.default ?? externalModule;
-			merges.push(externalConfig());
+			configs.push(externalConfig());
 			if (verbose) console.log(`Merged external config: ${configPath}`);
-		} catch (err: any) {
-			if (err?.code === 'ERR_REQUIRE_ESM' || err?.code === 'ERR_REQUIRE_ASYNC_MODULE' || /require.*ES Module/i.test(String(err))) {
-				try {
-					const mod = await import(pathToFileURL(configPath).href);
-					const externalConfig = mod?.default ?? mod;
-					merges.push(externalConfig());
-					if (verbose) console.log(`Merged external config: ${configPath}`);
-				} catch (importErr) {
-					console.warn(`Unable to apply external config ${configPath}: ${importErr}`);
-				}
-			} else {
-				console.warn(`Unable to apply external config ${configPath}: ${err}`);
-			}
+		} catch (err) {
+			console.warn(`Unable to apply external config ${configPath}: ${err}`);
 		}
 	}
 
-	return merges;
+	cached = configs;
+	return configs;
 }
 
-function loadExternalConfigs(): Promise<UserConfig[]> {
-	cached ??= collectExternalConfigs();
-	return cached;
+/** The plugins the dependency configs add. */
+export function externalConfigPlugins(configs: UserConfig[]): PluginOption[] {
+	return configs.flatMap((config) => config.plugins ?? []);
 }
 
-/**
- * Vite plugins that apply every dependency's optional `nativescript.vite.mjs`
- * config to the build.
- *
- * Discovery runs only once Vite resolves the config — which it awaits — rather
- * than synchronously while assembling the base config. That is what lets ESM
- * configs (including ones using top-level await, which can't be `require()`d)
- * load via `import()` and still apply, without forcing the config factory or
- * any app's `vite.config.ts` to become async.
- *
- * Vite ignores `plugins` returned from a `config` hook, so each config's
- * `plugins` are contributed through a thenable entry that Vite flattens into
- * the plugin list; everything else is merged by the `config` hook.
- */
-export function externalConfigsPlugin(): PluginOption[] {
-	const configPlugin: Plugin = {
-		name: 'ns-external-configs',
-		async config() {
-			const merges = await loadExternalConfigs();
-			if (!merges.length) {
-				return undefined;
-			}
-			return merges.reduce<UserConfig>((acc, { plugins: _plugins, ...config }) => mergeConfig(acc, config), {});
-		},
-	};
-
-	// Vite only calls `.then` on plugin entries, so a thenable keeps discovery
-	// lazy instead of starting it whenever the base config is built.
-	const externalPlugins: PromiseLike<PluginOption[]> = {
-		then: (onfulfilled, onrejected) =>
-			loadExternalConfigs()
-				.then((configs) => configs.map((config) => config.plugins ?? []))
-				.then(onfulfilled, onrejected),
-	};
-
-	return [configPlugin, externalPlugins as Promise<PluginOption[]>];
+/** `config` with each dependency config merged over it, except their plugins (see {@link externalConfigPlugins}). */
+export function mergeExternalConfigs(config: UserConfig, configs: UserConfig[]): UserConfig {
+	return configs.reduce<UserConfig>((merged, { plugins: _plugins, ...external }) => mergeConfig(merged, external), config);
 }

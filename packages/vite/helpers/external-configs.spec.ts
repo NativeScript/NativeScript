@@ -1,59 +1,86 @@
-import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { resolveConfig, type Plugin } from 'vite';
+import { mergeConfig } from 'vite';
 
-// Fixture dependency shipping an ESM `nativescript.vite.mjs` that uses a
-// top-level await. `require()` (even Node's require-of-ESM) cannot load a module
-// with top-level await, so this exercises the async `import()` fallback.
-const depDir = mkdtempSync(path.join(tmpdir(), 'ns-ext-cfg-'));
-writeFileSync(
-	path.join(depDir, 'nativescript.vite.mjs'),
-	`await Promise.resolve();
-export default () => {
+const root = mkdtempSync(path.join(tmpdir(), 'ns-ext-cfg-'));
+function fixture(name: string, source: string): string {
+	const dir = path.join(root, name);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(path.join(dir, 'nativescript.vite.mjs'), source);
+	return dir;
+}
+
+const esmDir = fixture(
+	'esm-dep',
+	`export default () => {
 	globalThis.__nsExternalConfigCalls = (globalThis.__nsExternalConfigCalls ?? 0) + 1;
 	return {
-		define: { __EXTERNAL_ESM_OK__: '"true"' },
-		plugins: [
-			{
-				name: 'fixture-external-plugin',
-				configResolved() {
-					globalThis.__nsExternalPluginRan = true;
-				},
-			},
-		],
+		define: { __EXTERNAL__: '"dep"' },
+		build: { sourcemap: 'hidden' },
+		plugins: [{ name: 'fixture-external-plugin' }],
 	};
 };
 `,
 );
+const tlaDir = fixture('tla-dep', `await Promise.resolve();\nexport default () => ({});\n`);
+const throwingDir = fixture('throwing-dep', `export default () => {\n\tthrow new Error('broken');\n};\n`);
 
+const dependencies = vi.hoisted(() => ({ list: [] as Array<[string, string]> }));
 vi.mock('./utils.js', () => ({
-	getAllDependencies: () => ['fixture-dep'],
-	getDependencyPath: () => depDir,
+	getAllDependencies: () => dependencies.list.map(([name]) => name),
+	getDependencyPath: (name: string) => dependencies.list.find(([dep]) => dep === name)?.[1],
 }));
 
-import { externalConfigsPlugin } from './external-configs.js';
+const globals = globalThis as { __nsExternalConfigCalls?: number };
 
-const globals = globalThis as { __nsExternalConfigCalls?: number; __nsExternalPluginRan?: boolean };
+async function load() {
+	vi.resetModules();
+	return import('./external-configs.js');
+}
 
-describe('externalConfigsPlugin', () => {
-	it('merges an ESM (top-level-await) external config via the awaited config hook, without its plugins', async () => {
-		const plugin = externalConfigsPlugin().find((entry): entry is Plugin => (entry as Plugin)?.name === 'ns-external-configs');
-		const hook = plugin!.config as (config: unknown, env: unknown) => unknown;
-		const result = (await hook.call(plugin, {}, { command: 'serve', mode: 'development' })) as Record<string, any> | undefined;
-		expect(result?.define?.__EXTERNAL_ESM_OK__).toBe('"true"');
-		expect(result).not.toHaveProperty('plugins');
+describe('external configs', () => {
+	beforeEach(() => {
+		globals.__nsExternalConfigCalls = 0;
 	});
 
-	it('registers plugins returned by an external config with Vite', async () => {
-		const resolved = await resolveConfig({ configFile: false, root: depDir, logLevel: 'silent', plugins: externalConfigsPlugin() }, 'serve');
-		expect(resolved.plugins.map((p) => p.name)).toContain('fixture-external-plugin');
-		expect(globals.__nsExternalPluginRan).toBe(true);
-		expect(resolved.define?.__EXTERNAL_ESM_OK__).toBe('"true"');
-	});
-
-	it('loads each external config once per process', () => {
+	it('loads an ES module config synchronously, once per process', async () => {
+		dependencies.list = [['esm-dep', esmDir]];
+		const { loadExternalConfigs } = await load();
+		const configs = loadExternalConfigs();
+		expect(configs).toHaveLength(1);
+		expect(configs[0].define).toEqual({ __EXTERNAL__: '"dep"' });
+		expect(loadExternalConfigs()).toBe(configs);
 		expect(globals.__nsExternalConfigCalls).toBe(1);
+	});
+
+	it('merges the configs over the base config, apart from their plugins, and the app config over both', async () => {
+		dependencies.list = [['esm-dep', esmDir]];
+		const { externalConfigPlugins, loadExternalConfigs, mergeExternalConfigs } = await load();
+		const configs = loadExternalConfigs();
+		const merged = mergeExternalConfigs({ build: { sourcemap: true, target: 'esnext' }, plugins: [{ name: 'base' }] }, configs);
+		expect(merged.build).toEqual({ sourcemap: 'hidden', target: 'esnext' });
+		expect(merged.plugins).toEqual([{ name: 'base' }]);
+		expect(externalConfigPlugins(configs)).toEqual([{ name: 'fixture-external-plugin' }]);
+		expect(mergeConfig(merged, { build: { sourcemap: true } }).build?.sourcemap).toBe(true);
+	});
+
+	it('skips a config that throws, with a warning, and applies the others', async () => {
+		dependencies.list = [
+			['throwing-dep', throwingDir],
+			['esm-dep', esmDir],
+		];
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { loadExternalConfigs } = await load();
+		expect(loadExternalConfigs().map((config) => config.define)).toEqual([{ __EXTERNAL__: '"dep"' }]);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(path.join(throwingDir, 'nativescript.vite.mjs')));
+		warn.mockRestore();
+	});
+
+	it('names the dependency whose config uses a top-level await', async () => {
+		dependencies.list = [['tla-dep', tlaDir]];
+		const { loadExternalConfigs } = await load();
+		expect(() => loadExternalConfigs()).toThrow(/tla-dep.*top-level await/);
 	});
 });

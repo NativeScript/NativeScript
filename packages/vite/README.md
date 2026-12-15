@@ -201,6 +201,32 @@ export default {
 
 3) Enjoy Vite.
 
+### Dependency configs (`nativescript.vite.mjs`)
+
+A dependency can ship a `nativescript.vite.mjs` whose default export returns a Vite config
+(`@nativescript/tailwind` does, for its PostCSS chain). The flavor configs merge every
+such config over `@nativescript/vite`'s defaults and return the result, dependency plugins
+included, so your `vite.config` gets the final config and has the last word on all of it:
+
+```ts
+import { defineConfig, type PluginOption } from 'vite';
+import { typescriptConfig } from '@nativescript/vite/typescript';
+
+export default defineConfig(({ mode }) => {
+	const config = typescriptConfig({ mode });
+	config.define = { ...config.define, __MY_FLAG__: 'true' };
+	// Drop a plugin a dependency adds:
+	config.plugins = (config.plugins as PluginOption[]).flat(Infinity as 1).filter((plugin: any) => plugin?.name !== 'some-dependency-plugin');
+	return config;
+});
+```
+
+`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
+
+These configs are loaded synchronously while the flavor config runs, so a
+`nativescript.vite.mjs` can't use a top-level `await`; the build stops with an error naming
+the dependency. Async work belongs in a plugin hook.
+
 ### Runtime builtin modules (`ns:` / `node:`)
 
 The NativeScript runtimes provide builtin modules under the `ns:` scheme (`ns:util`, `ns:module`, `ns:worker_threads`, …) and resolve them themselves. Every `ns:` import is left as-is in the output, including modules added in future runtime versions, and so is `node:module`. This covers `vite build`, workers and HMR dev sessions.
