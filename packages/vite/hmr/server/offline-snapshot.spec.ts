@@ -168,6 +168,24 @@ describe('createOfflineSnapshotWriter', () => {
 		expect(sent).toEqual([{ type: 'nativescript:sync-files', files: [rel('/src/main.ts'), MANIFEST], removedFiles: [rel('/src/app.ts'), `${OFFLINE_SNAPSHOT_DIR}/stray.mjs`].sort() }]);
 	});
 
+	it("deletes a full build's nested chunks left from an earlier session, and has the CLI remove each file", async () => {
+		const { source } = graph({ '/@vite/env': '', '/src/main.ts': '' });
+		fs.mkdirSync(path.join(dir(), 'chunks'), { recursive: true });
+		fs.writeFileSync(path.join(dir(), 'bundle.mjs'), '');
+		fs.writeFileSync(path.join(dir(), 'chunks/page-abc.mjs'), '');
+
+		await writer(source).write();
+
+		expect(fs.readdirSync(dir()).sort()).toEqual([offlineFileName('/@vite/env'), offlineFileName('/src/main.ts'), OFFLINE_SNAPSHOT_MANIFEST, OFFLINE_SNAPSHOT_PACKAGE_JSON].sort());
+		expect(sent).toEqual([
+			{
+				type: 'nativescript:sync-files',
+				files: [PACKAGE_JSON, rel('/@vite/env'), rel('/src/main.ts'), MANIFEST],
+				removedFiles: [`${OFFLINE_SNAPSHOT_DIR}/bundle.mjs`, `${OFFLINE_SNAPSHOT_DIR}/chunks/page-abc.mjs`],
+			},
+		]);
+	});
+
 	it('rewrites a module again once a device loads a lazy target it imports, and adds that target', async () => {
 		const { source, served } = graph({ '/@vite/env': '', '/src/main.ts': `import('/src/lazy.ts');`, '/src/lazy.ts': 'lazy' }, ['/@vite/env', '/src/main.ts']);
 		const snapshot = writer(source);

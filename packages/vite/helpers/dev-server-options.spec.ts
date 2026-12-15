@@ -1,5 +1,7 @@
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { devServerOptionPlugins, isOfflineFallbackBuild, nativescriptDevServer, readDevServerOptions, resolveOfflineFallback } from './dev-server-options.js';
+import { devServerOptionPlugins, isOfflineFallbackBuild, nativescriptDevServer, offlineFallbackBuildOutputPlugin, readDevServerOptions, resolveOfflineFallback } from './dev-server-options.js';
 
 describe('nativescriptDevServer', () => {
 	it('carries its options to the HMR plugins through the resolved config, the last plugin winning', () => {
@@ -32,5 +34,15 @@ describe('isOfflineFallbackBuild', () => {
 	it('is set only in the build the dev server runs', () => {
 		expect(isOfflineFallbackBuild({ NS_VITE_OFFLINE_FALLBACK_BUILD: '1' })).toBe(true);
 		expect(isOfflineFallbackBuild({})).toBe(false);
+	});
+});
+
+describe('offlineFallbackBuildOutputPlugin', () => {
+	it("keeps the fallback build in its directory, unemptied, over the app config's own build options", async () => {
+		const { resolveConfig } = await import('vite');
+		const outDir = path.join(os.tmpdir(), 'ns-vite-dev-snapshot');
+		const config = await resolveConfig({ configFile: false, logLevel: 'silent', build: { outDir: 'dist', emptyOutDir: true }, plugins: [offlineFallbackBuildOutputPlugin(outDir), { name: 'app', config: () => ({ build: { outDir: 'app-dist' } }) }] }, 'build');
+		expect(config.build.outDir).toBe(outDir);
+		expect(config.build.emptyOutDir).toBe(false);
 	});
 });
