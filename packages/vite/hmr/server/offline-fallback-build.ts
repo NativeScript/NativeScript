@@ -8,7 +8,7 @@ import path from 'node:path';
 import { OFFLINE_SNAPSHOT_DIR, OFFLINE_SNAPSHOT_MANIFEST, type OfflineSnapshotManifest } from '../../runtime/dev-boot-loader.js';
 import { BOOT_BUNDLE_FILE, type CliBuildErrorMessage, type CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
 import { OFFLINE_FALLBACK_BUILD_ENV } from '../../helpers/dev-server-options.js';
-import { OFFLINE_SNAPSHOT_PACKAGE_JSON, writeOfflineSnapshotPackageJson, type CliSyncFilesMessage } from './offline-snapshot.js';
+import { listFiles, OFFLINE_SNAPSHOT_PACKAGE_JSON, writeOfflineSnapshotPackageJson, type CliSyncFilesMessage } from './offline-snapshot.js';
 import { getServedModules } from './served-modules.js';
 
 /** Flags that make a build an HMR one, or that the fallback build overrides. */
@@ -18,25 +18,6 @@ const DEV_SERVER_ONLY_FLAG = /^--env\.(hmr|typecheck|type-check|typeCheck|offlin
 export function fallbackBuildFlags(argv: string[]): string[] {
 	const separator = argv.indexOf('--');
 	return separator === -1 ? [] : argv.slice(separator + 1).filter((flag) => !DEV_SERVER_ONLY_FLAG.test(flag));
-}
-
-function listFiles(dir: string): string[] {
-	const out: string[] = [];
-	const walk = (current: string, relative: string) => {
-		let entries: fs.Dirent[];
-		try {
-			entries = fs.readdirSync(current, { withFileTypes: true });
-		} catch {
-			return;
-		}
-		for (const entry of entries) {
-			const rel = relative ? `${relative}/${entry.name}` : entry.name;
-			if (entry.isDirectory()) walk(path.join(current, entry.name), rel);
-			else out.push(rel);
-		}
-	};
-	walk(dir, '');
-	return out;
 }
 
 // Source maps stay on the host: the device never reads them. The dev server writes the other two.

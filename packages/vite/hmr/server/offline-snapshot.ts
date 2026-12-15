@@ -102,6 +102,26 @@ function writeIfChanged(file: string, content: string): boolean {
 	return true;
 }
 
+/** The files under `dir`, as `/`-separated paths relative to it. */
+export function listFiles(dir: string): string[] {
+	const out: string[] = [];
+	const walk = (current: string, relative: string) => {
+		let entries: fs.Dirent[];
+		try {
+			entries = fs.readdirSync(current, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const entry of entries) {
+			const rel = relative ? `${relative}/${entry.name}` : entry.name;
+			if (entry.isDirectory()) walk(path.join(current, entry.name), rel);
+			else out.push(rel);
+		}
+	};
+	walk(dir, '');
+	return out;
+}
+
 export const OFFLINE_SNAPSHOT_PACKAGE_JSON = 'package.json';
 
 /**
@@ -160,10 +180,14 @@ export function createOfflineSnapshotWriter(options: OfflineSnapshotWriterOption
 				if (writeIfChanged(path.join(dir, name), entry.code)) changed.push(`${OFFLINE_SNAPSHOT_DIR}/${name}`);
 			}
 			const removed: string[] = [];
-			for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+			for (const name of listFiles(dir)) {
 				if (keep.has(name)) continue;
 				fs.rmSync(path.join(dir, name), { force: true });
 				removed.push(`${OFFLINE_SNAPSHOT_DIR}/${name}`);
+			}
+			// A fallback build's chunk directories: the snapshot's files are all at the top.
+			for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+				if (entry.isDirectory()) fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
 			}
 			const manifest: OfflineSnapshotManifest = { modules: roots.map(offlineFileName) };
 			const manifestJson = JSON.stringify(manifest);
