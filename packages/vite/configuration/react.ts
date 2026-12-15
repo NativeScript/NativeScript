@@ -6,6 +6,7 @@ import { baseConfig } from './base.js';
 import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
+import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -19,10 +20,11 @@ const jsxRuntimeShimPath = resolve(dirname(__dirname), 'shims', 'react-jsx-runti
 // So, unlike the native-element `react-nativescript` path, there is NO
 // `react-dom -> react-nativescript` aliasing here: the web markup renders as-is
 // through dominative + masonkit, exactly like the Solid flavor.
-export const reactConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
+export const reactConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
 	const config = mergeConfig(baseConfig({ mode, flavor: 'react', dependencyConfigs: 'last' }), {
 		plugins: [
 			...getTypeCheckPlugins('react', options.typeCheck),
+			...devServerOptionPlugins(options),
 			rendererWrapperPlugin('@nativescript-community/react', '@nativescript/vite/hmr/frameworks/react/client/renderer.js'),
 			{
 				...alias({

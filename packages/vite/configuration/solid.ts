@@ -7,6 +7,7 @@ import { baseConfig } from './base.js';
 import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
+import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -39,10 +40,10 @@ const buildSolidPlugins = (prod: boolean) => [
 	}),
 ];
 
-export const solidConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
+export const solidConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
 	const prod = mode !== 'development';
 	const config = mergeConfig(baseConfig({ mode, flavor: 'solid', dependencyConfigs: 'last' }), {
-		plugins: [...getTypeCheckPlugins('solid', options.typeCheck), ...buildSolidPlugins(prod)],
+		plugins: [...getTypeCheckPlugins('solid', options.typeCheck), ...buildSolidPlugins(prod), ...devServerOptionPlugins(options)],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'solid', dependencyConfigs: options.dependencyConfigs });
 };

@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { TransformResult } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OFFLINE_SNAPSHOT_DIR, OFFLINE_SNAPSHOT_MANIFEST } from '../../runtime/dev-boot-loader.js';
-import { createOfflineSnapshotWriter, offlineFileName, rewriteForSnapshot, type CliSyncFilesMessage, type OfflineSnapshotSource } from './offline-snapshot.js';
+import { createOfflineSnapshotWriter, OFFLINE_SNAPSHOT_PACKAGE_JSON, offlineFileName, rewriteForSnapshot, type CliSyncFilesMessage, type OfflineSnapshotSource } from './offline-snapshot.js';
 
 /** A module graph keyed by URL, with `/@id/` specifiers resolving to the id behind them. */
 function graph(modules: Record<string, string>, served: Iterable<string> = Object.keys(modules)) {
@@ -79,6 +79,7 @@ describe('createOfflineSnapshotWriter', () => {
 	const manifest = () => JSON.parse(read(OFFLINE_SNAPSHOT_MANIFEST));
 	const rel = (url: string) => `${OFFLINE_SNAPSHOT_DIR}/${offlineFileName(url)}`;
 	const MANIFEST = `${OFFLINE_SNAPSHOT_DIR}/${OFFLINE_SNAPSHOT_MANIFEST}`;
+	const PACKAGE_JSON = `${OFFLINE_SNAPSHOT_DIR}/${OFFLINE_SNAPSHOT_PACKAGE_JSON}`;
 
 	function writer(source: OfflineSnapshotSource, roots = ['/@vite/env', '/src/main.ts']) {
 		return createOfflineSnapshotWriter({ outDir, roots: () => roots, source, send: (message) => sent.push(message), now: () => new Date('2026-12-01T10:00:00.000Z') });
@@ -107,8 +108,10 @@ describe('createOfflineSnapshotWriter', () => {
 
 		const changed = await writer(source).write();
 
-		expect(changed).toEqual([rel('/@vite/env'), rel('/src/main.ts'), rel('/src/app.ts'), MANIFEST]);
-		expect(fs.readdirSync(dir()).sort()).toEqual([offlineFileName('/@vite/env'), offlineFileName('/src/app.ts'), offlineFileName('/src/main.ts'), OFFLINE_SNAPSHOT_MANIFEST].sort());
+		expect(changed).toEqual([PACKAGE_JSON, rel('/@vite/env'), rel('/src/main.ts'), rel('/src/app.ts'), MANIFEST]);
+		expect(fs.readdirSync(dir()).sort()).toEqual([offlineFileName('/@vite/env'), offlineFileName('/src/app.ts'), offlineFileName('/src/main.ts'), OFFLINE_SNAPSHOT_MANIFEST, OFFLINE_SNAPSHOT_PACKAGE_JSON].sort());
+		// Android's static binding generator skips a directory whose package.json has no `nativescript` key.
+		expect(JSON.parse(read(OFFLINE_SNAPSHOT_PACKAGE_JSON))).not.toHaveProperty('nativescript');
 		expect(read(offlineFileName('/src/main.ts'))).toBe(`import '${file('/src/app.ts')}';\nimport('/src/lazy.ts');`);
 		expect(manifest()).toEqual({ modules: [offlineFileName('/@vite/env'), offlineFileName('/src/main.ts')], writtenAt: '2026-12-01T10:00:00.000Z' });
 		expect(sent).toEqual([{ type: 'nativescript:sync-files', files: changed }]);

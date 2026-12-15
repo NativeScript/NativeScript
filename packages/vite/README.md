@@ -78,6 +78,36 @@ server itself knows no device address. Relevant settings:
 - `NS_HMR_HOST=<host[:port]>` — point every device at an explicit host (CI / tunnels).
 - `NS_HMR_NO_ADB_REVERSE=1` — don't tunnel Android devices with `adb reverse`.
 
+### When the dev server is unreachable
+
+An HMR app launched while its dev server is down, or out of the device's reach,
+boots an offline copy of the app instead, says so in a dismissable notice, and
+restarts into a live session once the server answers. The dev server keeps that
+copy on the device (in `ns-vite-dev-snapshot/`) as you work, without restarting
+the app. What the copy holds is the `offlineFallback` setting:
+
+| Value | Offline, the app runs |
+| --- | --- |
+| `'snapshot'` (default) | The modules the device last loaded from the dev server. Code it never loaded, such as a lazy route never opened, is missing. |
+| `'build'` | A full development build, the one `--no-hmr` builds, which the dev server keeps current with `vite build --watch` alongside itself. Each save rebuilds it. |
+| `'off'` | Nothing: the app shows that the dev server is unreachable. |
+
+Set it with the `nativescriptDevServer` plugin in any Vite config:
+
+```ts
+import { defineConfig, mergeConfig } from 'vite';
+import { nativescriptDevServer, typescriptConfig } from '@nativescript/vite';
+
+export default defineConfig(({ mode }) =>
+	mergeConfig(typescriptConfig({ mode }), {
+		plugins: [nativescriptDevServer({ offlineFallback: 'build' })],
+	}),
+);
+```
+
+The flavor configs take it as an option too (`typescriptConfig({ mode }, { offlineFallback: 'build' })`),
+and `--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
+
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:

@@ -102,6 +102,18 @@ function writeIfChanged(file: string, content: string): boolean {
 	return true;
 }
 
+export const OFFLINE_SNAPSHOT_PACKAGE_JSON = 'package.json';
+
+/**
+ * Writes the directory's package.json, without a `nativescript` key, so that
+ * Android's static binding generator skips the directory. Otherwise it can bind
+ * the app's Java classes, such as its activity, to a module in it, and the app
+ * fails to start once a sync deletes that module. Resolves whether it changed.
+ */
+export function writeOfflineSnapshotPackageJson(dir: string): boolean {
+	return writeIfChanged(path.join(dir, OFFLINE_SNAPSHOT_PACKAGE_JSON), JSON.stringify({ name: OFFLINE_SNAPSHOT_DIR, private: true }, null, 2));
+}
+
 export function createOfflineSnapshotWriter(options: OfflineSnapshotWriterOptions): OfflineSnapshotWriter {
 	const dir = path.join(options.outDir, OFFLINE_SNAPSHOT_DIR);
 	// Keyed by Vite's cached transform result, which Vite replaces whenever the module changes.
@@ -140,7 +152,8 @@ export function createOfflineSnapshotWriter(options: OfflineSnapshotWriterOption
 			}
 
 			const changed: string[] = [];
-			const keep = new Set<string>([OFFLINE_SNAPSHOT_MANIFEST]);
+			if (writeOfflineSnapshotPackageJson(dir)) changed.push(`${OFFLINE_SNAPSHOT_DIR}/${OFFLINE_SNAPSHOT_PACKAGE_JSON}`);
+			const keep = new Set<string>([OFFLINE_SNAPSHOT_MANIFEST, OFFLINE_SNAPSHOT_PACKAGE_JSON]);
 			for (const [url, entry] of modules) {
 				const name = offlineFileName(url);
 				keep.add(name);

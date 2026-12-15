@@ -7,6 +7,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 // Plain JavaScript apps load this file without `typescript` installed: never import
 // it here or in anything this file pulls in; go through helpers/typescript.ts.
 import { getCliFlags } from '../helpers/cli-flags.js';
+import { isOfflineFallbackBuild, offlineFallbackBuildOutputPlugin } from '../helpers/dev-server-options.js';
 import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
 import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../helpers/project.js';
@@ -94,6 +95,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 	const isDevMode = targetMode === 'development';
 	const debug = !!process.env.DEBUG || isDevMode;
 	const hmrActive = isDevMode && !!cliFlags.hmr;
+	// The `vite build --watch` the HMR dev server runs for `offlineFallback: 'build'`.
+	const offlineFallbackBuild = !hmrActive && isOfflineFallbackBuild();
 	let platform = cliFlags.platform as Platform;
 	if (cliFlags.android) {
 		platform = 'android';
@@ -283,7 +286,9 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			// Stub legacy webpack `nativescript-worker-loader!` imports so they don't
 			// fail static resolution under Rolldown (see helper for full rationale).
 			nativescriptWorkerLoaderStubPlugin(),
-			nsConfigAsJsonPlugin(),
+			// The fallback build's directory holds the dev server's own package.json.
+			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
+			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder))] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same
@@ -308,7 +313,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			// Under HMR the dev output copies them, and the CLI restarts the app on
 			// its message; this plugin's serve half would answer the same change
 			// with a `full-reload`, i.e. a second restart.
-			...(staticCopyTargets.length && !hmrActive
+			...(staticCopyTargets.length && !hmrActive && !offlineFallbackBuild
 				? viteStaticCopy({
 						targets: staticCopyTargets,
 						watch: { reloadPageOnChange: true },

@@ -10,6 +10,8 @@ import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
 import { startDevOutput, type DevOutputOptions } from './dev-output.js';
 import { startOfflineSnapshot } from './offline-snapshot.js';
+import { removeOfflineFallback, startOfflineFallbackBuild } from './offline-fallback-build.js';
+import { readDevServerOptions, resolveOfflineFallback } from '../../helpers/dev-server-options.js';
 import { fileURLToPath } from 'node:url';
 
 const runtimeFile = (relToHmrServer: string) => fileURLToPath(new URL(relToHmrServer, import.meta.url));
@@ -296,11 +298,18 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 			});
 			if (opts.devOutput) {
 				startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp);
-				startOfflineSnapshot(server, {
-					outDir: opts.devOutput.outDir,
-					// What the device's offline boot imports, in order (`runtime/dev-boot-loader.ts`).
-					roots: () => ['/@vite/env', DEV_BOOT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
-				});
+				const offlineFallback = resolveOfflineFallback(readDevServerOptions(server.config).offlineFallback);
+				if (offlineFallback === 'build') {
+					startOfflineFallbackBuild(server, { outDir: opts.devOutput.outDir, verbose: opts.verbose });
+				} else if (offlineFallback === 'snapshot') {
+					startOfflineSnapshot(server, {
+						outDir: opts.devOutput.outDir,
+						// What the device's offline boot imports, in order (`runtime/dev-boot-loader.ts`).
+						roots: () => ['/@vite/env', DEV_BOOT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
+					});
+				} else {
+					removeOfflineFallback(server, opts.devOutput.outDir);
+				}
 			}
 			// After Vite's own middlewares, ahead of its error handler.
 			return () => {
