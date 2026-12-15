@@ -25892,6 +25892,7 @@ declare module "ns:native/android/androidx.emoji2.text" {
 	import * as ns_android_view_inputmethod from "ns:native/android/android.view.inputmethod";
 	import * as ns_androidx_core_provider from "ns:native/android/androidx.core.provider";
 	import * as ns_androidx_emoji2_text from "ns:native/android/androidx.emoji2.text";
+	import * as ns_androidx_emoji2_text_flatbuffer from "ns:native/android/androidx.emoji2.text.flatbuffer";
 	import * as ns_androidx_startup from "ns:native/android/androidx.startup";
 	import * as ns_java_io from "ns:native/android/java.io";
 	import * as ns_java_lang from "ns:native/android/java.lang";
@@ -26194,7 +26195,7 @@ declare module "ns:native/android/androidx.emoji2.text" {
 		public static create(typeface: ns_android_graphics.Typeface, byteBuffer: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text.MetadataRepo;
 		public static create(assetManager: ns_android_content_res.AssetManager, assetPath: string): ns_androidx_emoji2_text.MetadataRepo;
 		public getEmojiCharArray(): import("ns:interop/android").JavaArray<string>;
-		public getMetadataList(): ns_androidx_emoji2_text.flatbuffer.MetadataList;
+		public getMetadataList(): ns_androidx_emoji2_text_flatbuffer.MetadataList;
 	}
 	export namespace MetadataRepo {
 		export class Node extends ns_java_lang.Object {
@@ -26309,6 +26310,679 @@ declare module "ns:native/android/androidx.emoji2.text" {
 		public static compare(cs1: string, cs2: string): number;
 		public getChars(srcBegin: number, srcEnd: number, dst: import("ns:interop/android").JavaArray<string>, dstBegin: number): void;
 		public isEmpty(): boolean;
+	}
+}
+
+declare module "ns:native/android/androidx.emoji2.text.flatbuffer" {
+	import * as ns_androidx_emoji2_text_flatbuffer from "ns:native/android/androidx.emoji2.text.flatbuffer";
+	import * as ns_java_io from "ns:native/android/java.io";
+	import * as ns_java_lang from "ns:native/android/java.lang";
+	import * as ns_java_math from "ns:native/android/java.math";
+	import * as ns_java_nio from "ns:native/android/java.nio";
+	export class ArrayReadWriteBuf extends ns_java_lang.Object implements ns_androidx_emoji2_text_flatbuffer.ReadWriteBuf {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ArrayReadWriteBuf>;
+		public constructor();
+		public constructor(initialCapacity: number);
+		public constructor(buffer: import("ns:interop/android").JavaArray<number>);
+		public constructor(buffer: import("ns:interop/android").JavaArray<number>, startPos: number);
+		public constructor(options: import("ns:interop").ClassOptions);
+		public getBoolean(index: number): boolean;
+		public get(index: number): number;
+		public getShort(index: number): number;
+		public getInt(index: number): number;
+		public getLong(index: number): number;
+		public getFloat(index: number): number;
+		public getDouble(index: number): number;
+		public getString(start: number, size: number): string;
+		public data(): import("ns:interop/android").JavaArray<number>;
+		public putBoolean(value: boolean): void;
+		public put(value: import("ns:interop/android").JavaArray<number>, start: number, length: number): void;
+		public put(value: number): void;
+		public putShort(value: number): void;
+		public putInt(value: number): void;
+		public putLong(value: number): void;
+		public putFloat(value: number): void;
+		public putDouble(value: number): void;
+		public setBoolean(index: number, value: boolean): void;
+		public set(index: number, value: number): void;
+		public set(index: number, toCopy: import("ns:interop/android").JavaArray<number>, start: number, length: number): void;
+		public setShort(index: number, value: number): void;
+		public setInt(index: number, value: number): void;
+		public setLong(index: number, value: number): void;
+		public setFloat(index: number, value: number): void;
+		public setDouble(index: number, value: number): void;
+		public limit(): number;
+		public writePosition(): number;
+		public requestCapacity(capacity: number): boolean;
+	}
+	export class BaseVector extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.BaseVector>;
+		public bb: ns_java_nio.ByteBuffer;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public __vector(): number;
+		public __element(j: number): number;
+		public __reset(_vector: number, _element_size: number, _bb: ns_java_nio.ByteBuffer): void;
+		public reset(): void;
+		public length(): number;
+	}
+	export class BooleanVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.BooleanVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.BooleanVector;
+		public get(j: number): boolean;
+	}
+	export class ByteBufferReadWriteBuf extends ns_java_lang.Object implements ns_androidx_emoji2_text_flatbuffer.ReadWriteBuf {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ByteBufferReadWriteBuf>;
+		public constructor(bb: ns_java_nio.ByteBuffer);
+		public constructor(options: import("ns:interop").NativeOptions);
+		public getBoolean(index: number): boolean;
+		public get(index: number): number;
+		public getShort(index: number): number;
+		public getInt(index: number): number;
+		public getLong(index: number): number;
+		public getFloat(index: number): number;
+		public getDouble(index: number): number;
+		public getString(start: number, size: number): string;
+		public data(): import("ns:interop/android").JavaArray<number>;
+		public putBoolean(value: boolean): void;
+		public put(value: import("ns:interop/android").JavaArray<number>, start: number, length: number): void;
+		public put(value: number): void;
+		public putShort(value: number): void;
+		public putInt(value: number): void;
+		public putLong(value: number): void;
+		public putFloat(value: number): void;
+		public putDouble(value: number): void;
+		public setBoolean(index: number, value: boolean): void;
+		public set(index: number, value: number): void;
+		public set(index: number, value: import("ns:interop/android").JavaArray<number>, start: number, length: number): void;
+		public setShort(index: number, value: number): void;
+		public setInt(index: number, value: number): void;
+		public setLong(index: number, value: number): void;
+		public setFloat(index: number, value: number): void;
+		public setDouble(index: number, value: number): void;
+		public writePosition(): number;
+		public limit(): number;
+		public requestCapacity(capacity: number): boolean;
+	}
+	export class ByteBufferUtil extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ByteBufferUtil>;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public static getSizePrefix(bb: ns_java_nio.ByteBuffer): number;
+		public static removeSizePrefix(bb: ns_java_nio.ByteBuffer): ns_java_nio.ByteBuffer;
+	}
+	export class ByteVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ByteVector>;
+		public constructor();
+		public __assign(vector: number, bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.ByteVector;
+		public get(j: number): number;
+		public getAsUnsigned(j: number): number;
+	}
+	export class Constants extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Constants>;
+		public static readonly SIZE_PREFIX_LENGTH = 4;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public static FLATBUFFERS_1_12_0(): void;
+	}
+	export class DoubleVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.DoubleVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.DoubleVector;
+		public get(j: number): number;
+	}
+	export class FlatBufferBuilder extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder>;
+		public constructor(initial_size: number, bb_factory: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory);
+		public constructor(initial_size: number, bb_factory: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory, existing_bb: ns_java_nio.ByteBuffer, utf8: ns_androidx_emoji2_text_flatbuffer.Utf8);
+		public constructor(initial_size: number);
+		public constructor();
+		public constructor(existing_bb: ns_java_nio.ByteBuffer, bb_factory: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory);
+		public constructor(existing_bb: ns_java_nio.ByteBuffer);
+		public constructor(options: import("ns:interop").ClassOptions);
+		public init(existing_bb: ns_java_nio.ByteBuffer, bb_factory: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory): ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder;
+		public static isFieldPresent(table: ns_androidx_emoji2_text_flatbuffer.Table, offset: number): boolean;
+		public clear(): void;
+		public offset(): number;
+		public pad(byte_size: number): void;
+		public prep(size: number, additional_bytes: number): void;
+		public putBoolean(x: boolean): void;
+		public putByte(x: number): void;
+		public putShort(x: number): void;
+		public putInt(x: number): void;
+		public putLong(x: number): void;
+		public putFloat(x: number): void;
+		public putDouble(x: number): void;
+		public addBoolean(x: boolean): void;
+		public addByte(x: number): void;
+		public addShort(x: number): void;
+		public addInt(x: number): void;
+		public addLong(x: number): void;
+		public addFloat(x: number): void;
+		public addDouble(x: number): void;
+		public addOffset(off: number): void;
+		public startVector(elem_size: number, num_elems: number, alignment: number): void;
+		public endVector(): number;
+		public createUnintializedVector(elem_size: number, num_elems: number, alignment: number): ns_java_nio.ByteBuffer;
+		public createVectorOfTables(offsets: import("ns:interop/android").JavaArray<number>): number;
+		public createSortedVectorOfTables(obj: ns_androidx_emoji2_text_flatbuffer.Table, offsets: import("ns:interop/android").JavaArray<number>): number;
+		public createString(s: string): number;
+		public createString(s: ns_java_nio.ByteBuffer): number;
+		public createByteVector(arr: import("ns:interop/android").JavaArray<number>): number;
+		public createByteVector(arr: import("ns:interop/android").JavaArray<number>, offset: number, length: number): number;
+		public createByteVector(byteBuffer: ns_java_nio.ByteBuffer): number;
+		public finished(): void;
+		public notNested(): void;
+		public Nested(obj: number): void;
+		public startTable(numfields: number): void;
+		public addBoolean(o: number, x: boolean, d: boolean): void;
+		public addByte(o: number, x: number, d: number): void;
+		public addShort(o: number, x: number, d: number): void;
+		public addInt(o: number, x: number, d: number): void;
+		public addLong(o: number, x: number, d: number): void;
+		public addFloat(o: number, x: number, d: number): void;
+		public addDouble(o: number, x: number, d: number): void;
+		public addOffset(o: number, x: number, d: number): void;
+		public addStruct(voffset: number, x: number, d: number): void;
+		public slot(voffset: number): void;
+		public endTable(): number;
+		public required(table: number, field: number): void;
+		public finish(root_table: number, size_prefix: boolean): void;
+		public finish(root_table: number): void;
+		public finishSizePrefixed(root_table: number): void;
+		public finish(root_table: number, file_identifier: string, size_prefix: boolean): void;
+		public finish(root_table: number, file_identifier: string): void;
+		public finishSizePrefixed(root_table: number, file_identifier: string): void;
+		public forceDefaults(forceDefaults: boolean): ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder;
+		public dataBuffer(): ns_java_nio.ByteBuffer;
+		public sizedByteArray(start: number, length: number): import("ns:interop/android").JavaArray<number>;
+		public sizedByteArray(): import("ns:interop/android").JavaArray<number>;
+		public sizedInputStream(): ns_java_io.InputStream;
+	}
+	export namespace FlatBufferBuilder {
+		export class ByteBufferBackedInputStream extends ns_java_io.InputStream {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferBackedInputStream>;
+			public constructor();
+			public constructor(buf: ns_java_nio.ByteBuffer);
+			public constructor(options: import("ns:interop").NativeOptions);
+			public read(b: import("ns:interop/android").JavaArray<number>): number;
+			public read(b: import("ns:interop/android").JavaArray<number>, off: number, len: number): number;
+			public read(): number;
+			public close(): void;
+		}
+		export abstract class ByteBufferFactory extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory>;
+			public constructor();
+			public constructor(options: import("ns:interop").ClassOptions);
+			public newByteBuffer(param0: number): ns_java_nio.ByteBuffer;
+			public releaseByteBuffer(bb: ns_java_nio.ByteBuffer): void;
+		}
+		export class HeapByteBufferFactory extends ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.ByteBufferFactory {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.HeapByteBufferFactory>;
+			public static INSTANCE: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder.HeapByteBufferFactory;
+			public constructor();
+			public newByteBuffer(capacity: number): ns_java_nio.ByteBuffer;
+		}
+	}
+	export class FlexBuffers extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers>;
+		public static readonly FBT_NULL = 0;
+		public static readonly FBT_INT = 1;
+		public static readonly FBT_UINT = 2;
+		public static readonly FBT_FLOAT = 3;
+		public static readonly FBT_KEY = 4;
+		public static readonly FBT_STRING = 5;
+		public static readonly FBT_INDIRECT_INT = 6;
+		public static readonly FBT_INDIRECT_UINT = 7;
+		public static readonly FBT_INDIRECT_FLOAT = 8;
+		public static readonly FBT_MAP = 9;
+		public static readonly FBT_VECTOR = 10;
+		public static readonly FBT_VECTOR_INT = 11;
+		public static readonly FBT_VECTOR_UINT = 12;
+		public static readonly FBT_VECTOR_FLOAT = 13;
+		public static readonly FBT_VECTOR_KEY = 14;
+		public static readonly FBT_VECTOR_STRING_DEPRECATED = 15;
+		public static readonly FBT_VECTOR_INT2 = 16;
+		public static readonly FBT_VECTOR_UINT2 = 17;
+		public static readonly FBT_VECTOR_FLOAT2 = 18;
+		public static readonly FBT_VECTOR_INT3 = 19;
+		public static readonly FBT_VECTOR_UINT3 = 20;
+		public static readonly FBT_VECTOR_FLOAT3 = 21;
+		public static readonly FBT_VECTOR_INT4 = 22;
+		public static readonly FBT_VECTOR_UINT4 = 23;
+		public static readonly FBT_VECTOR_FLOAT4 = 24;
+		public static readonly FBT_BLOB = 25;
+		public static readonly FBT_BOOL = 26;
+		public static readonly FBT_VECTOR_BOOL = 36;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		/** @deprecated */
+		public static getRoot(buffer: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+		public static getRoot(buffer: ns_androidx_emoji2_text_flatbuffer.ReadBuf): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+	}
+	export namespace FlexBuffers {
+		export class Blob extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Sized {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Blob>;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Blob;
+			public data(): ns_java_nio.ByteBuffer;
+			public getBytes(): import("ns:interop/android").JavaArray<number>;
+			public get(pos: number): number;
+			public toString(): string;
+			public toString(sb: ns_java_lang.StringBuilder): ns_java_lang.StringBuilder;
+		}
+		export class FlexBufferException extends ns_java_lang.RuntimeException {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.FlexBufferException>;
+		}
+		export class Key extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Key>;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Key;
+			public toString(): string;
+			public toString(sb: ns_java_lang.StringBuilder): ns_java_lang.StringBuilder;
+			public equals(obj: any): boolean;
+			public hashCode(): number;
+		}
+		export class KeyVector extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.KeyVector>;
+			public get(pos: number): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Key;
+			public size(): number;
+			public toString(): string;
+		}
+		export class Map extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Map>;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Map;
+			public get(index: number): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+			public get(key: string): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+			public get(key: import("ns:interop/android").JavaArray<number>): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+			public keys(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.KeyVector;
+			public values(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector;
+			public toString(): string;
+			public toString(builder: ns_java_lang.StringBuilder): ns_java_lang.StringBuilder;
+		}
+		export abstract class Object extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Object>;
+			public toString(): string;
+			public toString(param0: ns_java_lang.StringBuilder): ns_java_lang.StringBuilder;
+		}
+		export class Reference extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference>;
+			public getType(): number;
+			public isNull(): boolean;
+			public isBoolean(): boolean;
+			public isNumeric(): boolean;
+			public isIntOrUInt(): boolean;
+			public isFloat(): boolean;
+			public isInt(): boolean;
+			public isUInt(): boolean;
+			public isString(): boolean;
+			public isKey(): boolean;
+			public isVector(): boolean;
+			public isTypedVector(): boolean;
+			public isMap(): boolean;
+			public isBlob(): boolean;
+			public asInt(): number;
+			public asUInt(): number;
+			public asLong(): number;
+			public asFloat(): number;
+			public asKey(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Key;
+			public asString(): string;
+			public asMap(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Map;
+			public asVector(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector;
+			public asBlob(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Blob;
+			public asBoolean(): boolean;
+			public toString(): string;
+		}
+		export abstract class Sized extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Sized>;
+			public size(): number;
+		}
+		export class TypedVector extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.TypedVector>;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.TypedVector;
+			public isEmptyVector(): boolean;
+			public getElemType(): number;
+			public get(pos: number): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+		}
+		export class Unsigned extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Unsigned>;
+		}
+		export class Vector extends ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Sized {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector>;
+			public static empty(): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Vector;
+			public isEmpty(): boolean;
+			public toString(): string;
+			public toString(sb: ns_java_lang.StringBuilder): ns_java_lang.StringBuilder;
+			public get(index: number): ns_androidx_emoji2_text_flatbuffer.FlexBuffers.Reference;
+		}
+	}
+	export class FlexBuffersBuilder extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffersBuilder>;
+		public static readonly BUILDER_FLAG_NONE = 0;
+		public static readonly BUILDER_FLAG_SHARE_KEYS = 1;
+		public static readonly BUILDER_FLAG_SHARE_STRINGS = 2;
+		public static readonly BUILDER_FLAG_SHARE_KEYS_AND_STRINGS = 3;
+		public static readonly BUILDER_FLAG_SHARE_KEY_VECTORS = 4;
+		public static readonly BUILDER_FLAG_SHARE_ALL = 7;
+		public constructor(bufSize: number);
+		public constructor();
+		/** @deprecated */
+		public constructor(bb: ns_java_nio.ByteBuffer, flags: number);
+		public constructor(bb: ns_androidx_emoji2_text_flatbuffer.ReadWriteBuf, flags: number);
+		public constructor(bb: ns_java_nio.ByteBuffer);
+		public constructor(options: import("ns:interop").ClassOptions);
+		public getBuffer(): ns_androidx_emoji2_text_flatbuffer.ReadWriteBuf;
+		public putBoolean(val: boolean): void;
+		public putBoolean(key: string, val: boolean): void;
+		public putInt(val: number): void;
+		public putInt(key: string, val: number): void;
+		public putUInt(value: number): void;
+		public putUInt64(value: ns_java_math.BigInteger): void;
+		public putFloat(value: number): void;
+		public putFloat(key: string, val: number): void;
+		public putString(value: string): number;
+		public putString(key: string, val: string): number;
+		public putBlob(value: import("ns:interop/android").JavaArray<number>): number;
+		public putBlob(key: string, val: import("ns:interop/android").JavaArray<number>): number;
+		public startVector(): number;
+		public endVector(key: string, start: number, typed: boolean, fixed: boolean): number;
+		public finish(): ns_java_nio.ByteBuffer;
+		public startMap(): number;
+		public endMap(key: string, start: number): number;
+	}
+	export namespace FlexBuffersBuilder {
+		export class Value extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FlexBuffersBuilder.Value>;
+		}
+	}
+	export class FloatVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.FloatVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.FloatVector;
+		public get(j: number): number;
+	}
+	export class IntVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.IntVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.IntVector;
+		public get(j: number): number;
+		public getAsUnsigned(j: number): number;
+	}
+	export class LongVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.LongVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.LongVector;
+		public get(j: number): number;
+	}
+	export class MetadataItem extends ns_androidx_emoji2_text_flatbuffer.Table {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.MetadataItem>;
+		public constructor();
+		public static ValidateVersion(): void;
+		public static getRootAsMetadataItem(_bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		public static getRootAsMetadataItem(_bb: ns_java_nio.ByteBuffer, obj: ns_androidx_emoji2_text_flatbuffer.MetadataItem): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		public __init(_i: number, _bb: ns_java_nio.ByteBuffer): void;
+		public __assign(_i: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		public id(): number;
+		public emojiStyle(): boolean;
+		public sdkAdded(): number;
+		public compatAdded(): number;
+		public width(): number;
+		public height(): number;
+		public codepoints(j: number): number;
+		public codepointsLength(): number;
+		public codepointsVector(): ns_androidx_emoji2_text_flatbuffer.IntVector;
+		public codepointsVector(obj: ns_androidx_emoji2_text_flatbuffer.IntVector): ns_androidx_emoji2_text_flatbuffer.IntVector;
+		public codepointsAsByteBuffer(): ns_java_nio.ByteBuffer;
+		public codepointsInByteBuffer(_bb: ns_java_nio.ByteBuffer): ns_java_nio.ByteBuffer;
+		public static createMetadataItem(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, id: number, emojiStyle: boolean, sdkAdded: number, compatAdded: number, width: number, height: number, codepointsOffset: number): number;
+		public static startMetadataItem(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder): void;
+		public static addId(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, id: number): void;
+		public static addEmojiStyle(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, emojiStyle: boolean): void;
+		public static addSdkAdded(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, sdkAdded: number): void;
+		public static addCompatAdded(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, compatAdded: number): void;
+		public static addWidth(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, width: number): void;
+		public static addHeight(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, height: number): void;
+		public static addCodepoints(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, codepointsOffset: number): void;
+		public static createCodepointsVector(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, data: import("ns:interop/android").JavaArray<number>): number;
+		public static startCodepointsVector(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, numElems: number): void;
+		public static endMetadataItem(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder): number;
+	}
+	export namespace MetadataItem {
+		export class Vector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.MetadataItem.Vector>;
+			public constructor();
+			public __assign(_vector: number, _element_size: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataItem.Vector;
+			public get(j: number): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+			public get(obj: ns_androidx_emoji2_text_flatbuffer.MetadataItem, j: number): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		}
+	}
+	export class MetadataList extends ns_androidx_emoji2_text_flatbuffer.Table {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.MetadataList>;
+		public constructor();
+		public static ValidateVersion(): void;
+		public static getRootAsMetadataList(_bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataList;
+		public static getRootAsMetadataList(_bb: ns_java_nio.ByteBuffer, obj: ns_androidx_emoji2_text_flatbuffer.MetadataList): ns_androidx_emoji2_text_flatbuffer.MetadataList;
+		public __init(_i: number, _bb: ns_java_nio.ByteBuffer): void;
+		public __assign(_i: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataList;
+		public version(): number;
+		public list(j: number): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		public list(obj: ns_androidx_emoji2_text_flatbuffer.MetadataItem, j: number): ns_androidx_emoji2_text_flatbuffer.MetadataItem;
+		public listLength(): number;
+		public listVector(): ns_androidx_emoji2_text_flatbuffer.MetadataItem.Vector;
+		public listVector(obj: ns_androidx_emoji2_text_flatbuffer.MetadataItem.Vector): ns_androidx_emoji2_text_flatbuffer.MetadataItem.Vector;
+		public sourceSha(): string;
+		public sourceShaAsByteBuffer(): ns_java_nio.ByteBuffer;
+		public sourceShaInByteBuffer(_bb: ns_java_nio.ByteBuffer): ns_java_nio.ByteBuffer;
+		public static createMetadataList(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, version: number, listOffset: number, sourceShaOffset: number): number;
+		public static startMetadataList(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder): void;
+		public static addVersion(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, version: number): void;
+		public static addList(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, listOffset: number): void;
+		public static createListVector(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, data: import("ns:interop/android").JavaArray<number>): number;
+		public static startListVector(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, numElems: number): void;
+		public static addSourceSha(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, sourceShaOffset: number): void;
+		public static endMetadataList(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder): number;
+		public static finishMetadataListBuffer(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, offset: number): void;
+		public static finishSizePrefixedMetadataListBuffer(builder: ns_androidx_emoji2_text_flatbuffer.FlatBufferBuilder, offset: number): void;
+	}
+	export namespace MetadataList {
+		export class Vector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.MetadataList.Vector>;
+			public constructor();
+			public __assign(_vector: number, _element_size: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.MetadataList.Vector;
+			public get(j: number): ns_androidx_emoji2_text_flatbuffer.MetadataList;
+			public get(obj: ns_androidx_emoji2_text_flatbuffer.MetadataList, j: number): ns_androidx_emoji2_text_flatbuffer.MetadataList;
+		}
+	}
+	export class ReadBuf extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ReadBuf>;
+		/**
+		 * Constructs a new instance of the androidx.emoji2.text.flatbuffer.ReadBuf interface with the provided implementation. An empty constructor exists calling super() when extending the interface class.
+		 */
+		public constructor(implementation: {
+			getBoolean(param0: number): boolean;
+			get(param0: number): number;
+			getShort(param0: number): number;
+			getInt(param0: number): number;
+			getLong(param0: number): number;
+			getFloat(param0: number): number;
+			getDouble(param0: number): number;
+			getString(param0: number, param1: number): string;
+			data(): import("ns:interop/android").JavaArray<number>;
+			limit(): number;
+		});
+		public constructor();
+		public getBoolean(param0: number): boolean;
+		public get(param0: number): number;
+		public getShort(param0: number): number;
+		public getInt(param0: number): number;
+		public getLong(param0: number): number;
+		public getFloat(param0: number): number;
+		public getDouble(param0: number): number;
+		public getString(param0: number, param1: number): string;
+		public data(): import("ns:interop/android").JavaArray<number>;
+		public limit(): number;
+	}
+	export class ReadWriteBuf extends ns_java_lang.Object implements ns_androidx_emoji2_text_flatbuffer.ReadBuf {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ReadWriteBuf>;
+		/**
+		 * Constructs a new instance of the androidx.emoji2.text.flatbuffer.ReadWriteBuf interface with the provided implementation. An empty constructor exists calling super() when extending the interface class.
+		 */
+		public constructor(implementation: {
+			putBoolean(param0: boolean): void;
+			put(param0: import("ns:interop/android").JavaArray<number>, param1: number, param2: number): void;
+			put(param0: number): void;
+			putShort(param0: number): void;
+			putInt(param0: number): void;
+			putLong(param0: number): void;
+			putFloat(param0: number): void;
+			putDouble(param0: number): void;
+			setBoolean(param0: number, param1: boolean): void;
+			set(param0: number, param1: number): void;
+			set(param0: number, param1: import("ns:interop/android").JavaArray<number>, param2: number, param3: number): void;
+			setShort(param0: number, param1: number): void;
+			setInt(param0: number, param1: number): void;
+			setLong(param0: number, param1: number): void;
+			setFloat(param0: number, param1: number): void;
+			setDouble(param0: number, param1: number): void;
+			writePosition(): number;
+			limit(): number;
+			requestCapacity(param0: number): boolean;
+			getBoolean(param0: number): boolean;
+			get(param0: number): number;
+			getShort(param0: number): number;
+			getInt(param0: number): number;
+			getLong(param0: number): number;
+			getFloat(param0: number): number;
+			getDouble(param0: number): number;
+			getString(param0: number, param1: number): string;
+			data(): import("ns:interop/android").JavaArray<number>;
+		});
+		public constructor();
+		public putBoolean(param0: boolean): void;
+		public put(param0: import("ns:interop/android").JavaArray<number>, param1: number, param2: number): void;
+		public put(param0: number): void;
+		public putShort(param0: number): void;
+		public putInt(param0: number): void;
+		public putLong(param0: number): void;
+		public putFloat(param0: number): void;
+		public putDouble(param0: number): void;
+		public setBoolean(param0: number, param1: boolean): void;
+		public set(param0: number, param1: number): void;
+		public set(param0: number, param1: import("ns:interop/android").JavaArray<number>, param2: number, param3: number): void;
+		public setShort(param0: number, param1: number): void;
+		public setInt(param0: number, param1: number): void;
+		public setLong(param0: number, param1: number): void;
+		public setFloat(param0: number, param1: number): void;
+		public setDouble(param0: number, param1: number): void;
+		public writePosition(): number;
+		public limit(): number;
+		public requestCapacity(param0: number): boolean;
+		public getBoolean(param0: number): boolean;
+		public get(param0: number): number;
+		public getShort(param0: number): number;
+		public getInt(param0: number): number;
+		public getLong(param0: number): number;
+		public getFloat(param0: number): number;
+		public getDouble(param0: number): number;
+		public getString(param0: number, param1: number): string;
+		public data(): import("ns:interop/android").JavaArray<number>;
+	}
+	export class ShortVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.ShortVector>;
+		public constructor();
+		public __assign(_vector: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.ShortVector;
+		public get(j: number): number;
+		public getAsUnsigned(j: number): number;
+	}
+	export class StringVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.StringVector>;
+		public constructor();
+		public __assign(_vector: number, _element_size: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.StringVector;
+		public get(j: number): string;
+	}
+	export class Struct extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Struct>;
+		public bb_pos: number;
+		public bb: ns_java_nio.ByteBuffer;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public __reset(_i: number, _bb: ns_java_nio.ByteBuffer): void;
+		public __reset(): void;
+	}
+	export class Table extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Table>;
+		public bb_pos: number;
+		public bb: ns_java_nio.ByteBuffer;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public getByteBuffer(): ns_java_nio.ByteBuffer;
+		public __offset(vtable_offset: number): number;
+		public static __offset(vtable_offset: number, offset: number, bb: ns_java_nio.ByteBuffer): number;
+		public __indirect(offset: number): number;
+		public static __indirect(offset: number, bb: ns_java_nio.ByteBuffer): number;
+		public __string(offset: number): string;
+		public static __string(offset: number, bb: ns_java_nio.ByteBuffer, utf8: ns_androidx_emoji2_text_flatbuffer.Utf8): string;
+		public __vector_len(offset: number): number;
+		public __vector(offset: number): number;
+		public __vector_as_bytebuffer(vector_offset: number, elem_size: number): ns_java_nio.ByteBuffer;
+		public __vector_in_bytebuffer(bb: ns_java_nio.ByteBuffer, vector_offset: number, elem_size: number): ns_java_nio.ByteBuffer;
+		public __union(t: ns_androidx_emoji2_text_flatbuffer.Table, offset: number): ns_androidx_emoji2_text_flatbuffer.Table;
+		public static __union(t: ns_androidx_emoji2_text_flatbuffer.Table, offset: number, bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.Table;
+		public static __has_identifier(bb: ns_java_nio.ByteBuffer, ident: string): boolean;
+		public sortTables(offsets: import("ns:interop/android").JavaArray<number>, bb: ns_java_nio.ByteBuffer): void;
+		public keysCompare(o1: ns_java_lang.Integer, o2: ns_java_lang.Integer, bb: ns_java_nio.ByteBuffer): number;
+		public static compareStrings(offset_1: number, offset_2: number, bb: ns_java_nio.ByteBuffer): number;
+		public static compareStrings(offset_1: number, key: import("ns:interop/android").JavaArray<number>, bb: ns_java_nio.ByteBuffer): number;
+		public __reset(_i: number, _bb: ns_java_nio.ByteBuffer): void;
+		public __reset(): void;
+	}
+	export class UnionVector extends ns_androidx_emoji2_text_flatbuffer.BaseVector {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.UnionVector>;
+		public constructor();
+		public __assign(_vector: number, _element_size: number, _bb: ns_java_nio.ByteBuffer): ns_androidx_emoji2_text_flatbuffer.UnionVector;
+		public get(obj: ns_androidx_emoji2_text_flatbuffer.Table, j: number): ns_androidx_emoji2_text_flatbuffer.Table;
+	}
+	export abstract class Utf8 extends ns_java_lang.Object {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8>;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public encodedLength(param0: string): number;
+		public encodeUtf8(param0: string, param1: ns_java_nio.ByteBuffer): void;
+		public decodeUtf8(param0: ns_java_nio.ByteBuffer, param1: number, param2: number): string;
+		public static getDefault(): ns_androidx_emoji2_text_flatbuffer.Utf8;
+		public static setDefault(instance: ns_androidx_emoji2_text_flatbuffer.Utf8): void;
+	}
+	export namespace Utf8 {
+		export class DecodeUtil extends ns_java_lang.Object {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8.DecodeUtil>;
+		}
+		export class UnpairedSurrogateException extends ns_java_lang.IllegalArgumentException {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8.UnpairedSurrogateException>;
+		}
+	}
+	export class Utf8Old extends ns_androidx_emoji2_text_flatbuffer.Utf8 {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8Old>;
+		public constructor();
+		public constructor(options: import("ns:interop").ClassOptions);
+		public encodedLength(in_: string): number;
+		public encodeUtf8(in_: string, out: ns_java_nio.ByteBuffer): void;
+		public decodeUtf8(buffer: ns_java_nio.ByteBuffer, offset: number, length: number): string;
+	}
+	const Utf8Safe$base: Omit<typeof ns_androidx_emoji2_text_flatbuffer.Utf8, "UnpairedSurrogateException"> & (abstract new (...args: any[]) => ns_androidx_emoji2_text_flatbuffer.Utf8);
+	export class Utf8Safe extends Utf8Safe$base {
+		public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8Safe>;
+		public constructor();
+		public static decodeUtf8Array(bytes: import("ns:interop/android").JavaArray<number>, index: number, size: number): string;
+		public static decodeUtf8Buffer(buffer: ns_java_nio.ByteBuffer, offset: number, length: number): string;
+		public encodedLength(in_: string): number;
+		public decodeUtf8(buffer: ns_java_nio.ByteBuffer, offset: number, length: number): string;
+		public encodeUtf8(in_: string, out: ns_java_nio.ByteBuffer): void;
+	}
+	export namespace Utf8Safe {
+		export class UnpairedSurrogateException extends ns_java_lang.IllegalArgumentException {
+			public static class: ns_java_lang.Class<ns_androidx_emoji2_text_flatbuffer.Utf8Safe.UnpairedSurrogateException>;
+		}
 	}
 }
 
@@ -48766,6 +49440,7 @@ declare module "ns:native" {
 		"ns:native/android/androidx.drawerlayout.widget": typeof import("ns:native/android/androidx.drawerlayout.widget");
 		"ns:native/android/androidx.dynamicanimation.animation": typeof import("ns:native/android/androidx.dynamicanimation.animation");
 		"ns:native/android/androidx.emoji2.text": typeof import("ns:native/android/androidx.emoji2.text");
+		"ns:native/android/androidx.emoji2.text.flatbuffer": typeof import("ns:native/android/androidx.emoji2.text.flatbuffer");
 		"ns:native/android/androidx.emoji2.viewsintegration": typeof import("ns:native/android/androidx.emoji2.viewsintegration");
 		"ns:native/android/androidx.exifinterface.media": typeof import("ns:native/android/androidx.exifinterface.media");
 		"ns:native/android/androidx.fragment.app": typeof import("ns:native/android/androidx.fragment.app");

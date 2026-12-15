@@ -2945,6 +2945,95 @@ declare namespace androidx.emoji2.text {
 	}
 }
 
+declare namespace androidx.emoji2.text.flatbuffer {
+	const ArrayReadWriteBuf: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ArrayReadWriteBuf;
+	type ArrayReadWriteBuf = import("ns:native/android/androidx.emoji2.text.flatbuffer").ArrayReadWriteBuf;
+	const BaseVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").BaseVector;
+	type BaseVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").BaseVector;
+	const BooleanVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").BooleanVector;
+	type BooleanVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").BooleanVector;
+	const ByteBufferReadWriteBuf: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteBufferReadWriteBuf;
+	type ByteBufferReadWriteBuf = import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteBufferReadWriteBuf;
+	const ByteBufferUtil: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteBufferUtil;
+	type ByteBufferUtil = import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteBufferUtil;
+	const ByteVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteVector;
+	type ByteVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").ByteVector;
+	const Constants: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Constants;
+	type Constants = import("ns:native/android/androidx.emoji2.text.flatbuffer").Constants;
+	const DoubleVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").DoubleVector;
+	type DoubleVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").DoubleVector;
+	const FlatBufferBuilder: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").FlatBufferBuilder;
+	type FlatBufferBuilder = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlatBufferBuilder;
+	const FlexBuffers: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers;
+	type FlexBuffers = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers;
+	const FlexBuffersBuilder: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffersBuilder;
+	type FlexBuffersBuilder = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffersBuilder;
+	const FloatVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").FloatVector;
+	type FloatVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").FloatVector;
+	const IntVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").IntVector;
+	type IntVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").IntVector;
+	const LongVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").LongVector;
+	type LongVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").LongVector;
+	const MetadataItem: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataItem;
+	type MetadataItem = import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataItem;
+	const MetadataList: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataList;
+	type MetadataList = import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataList;
+	const ReadBuf: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ReadBuf;
+	type ReadBuf = import("ns:native/android/androidx.emoji2.text.flatbuffer").ReadBuf;
+	const ReadWriteBuf: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ReadWriteBuf;
+	type ReadWriteBuf = import("ns:native/android/androidx.emoji2.text.flatbuffer").ReadWriteBuf;
+	const ShortVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").ShortVector;
+	type ShortVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").ShortVector;
+	const StringVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").StringVector;
+	type StringVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").StringVector;
+	const Struct: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Struct;
+	type Struct = import("ns:native/android/androidx.emoji2.text.flatbuffer").Struct;
+	const Table: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Table;
+	type Table = import("ns:native/android/androidx.emoji2.text.flatbuffer").Table;
+	const UnionVector: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").UnionVector;
+	type UnionVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").UnionVector;
+	const Utf8: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8;
+	type Utf8 = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8;
+	const Utf8Old: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8Old;
+	type Utf8Old = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8Old;
+	const Utf8Safe: typeof import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8Safe;
+	type Utf8Safe = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8Safe;
+	namespace FlatBufferBuilder {
+		type ByteBufferBackedInputStream = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlatBufferBuilder.ByteBufferBackedInputStream;
+		type ByteBufferFactory = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlatBufferBuilder.ByteBufferFactory;
+		type HeapByteBufferFactory = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlatBufferBuilder.HeapByteBufferFactory;
+	}
+	namespace FlexBuffers {
+		type Blob = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Blob;
+		type FlexBufferException = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.FlexBufferException;
+		type Key = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Key;
+		type KeyVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.KeyVector;
+		type Map = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Map;
+		type Object = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Object;
+		type Reference = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Reference;
+		type Sized = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Sized;
+		type TypedVector = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.TypedVector;
+		type Unsigned = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Unsigned;
+		type Vector = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffers.Vector;
+	}
+	namespace FlexBuffersBuilder {
+		type Value = import("ns:native/android/androidx.emoji2.text.flatbuffer").FlexBuffersBuilder.Value;
+	}
+	namespace MetadataItem {
+		type Vector = import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataItem.Vector;
+	}
+	namespace MetadataList {
+		type Vector = import("ns:native/android/androidx.emoji2.text.flatbuffer").MetadataList.Vector;
+	}
+	namespace Utf8 {
+		type DecodeUtil = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8.DecodeUtil;
+		type UnpairedSurrogateException = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8.UnpairedSurrogateException;
+	}
+	namespace Utf8Safe {
+		type UnpairedSurrogateException = import("ns:native/android/androidx.emoji2.text.flatbuffer").Utf8Safe.UnpairedSurrogateException;
+	}
+}
+
 declare namespace androidx.emoji2.viewsintegration {
 	const EmojiEditTextHelper: typeof import("ns:native/android/androidx.emoji2.viewsintegration").EmojiEditTextHelper;
 	type EmojiEditTextHelper = import("ns:native/android/androidx.emoji2.viewsintegration").EmojiEditTextHelper;

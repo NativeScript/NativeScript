@@ -156,15 +156,22 @@ while IFS=$'\t' read -r tag coordinates file; do
 			continue
 			;;
 	esac
+	jars=()
 	case "$file" in
+		# An aar's own classes are classes.jar; libs/ holds what it repackages, such as
+		# emoji2's flatbuffer classes.
 		*.aar)
-			unzip -q -o "$file" classes.jar -d "$WORK_DIR/aar" 2>/dev/null || continue
-			jar="$WORK_DIR/aar/classes.jar"
+			rm -rf "$WORK_DIR/aar"
+			unzip -q -o "$file" classes.jar 'libs/*.jar' -d "$WORK_DIR/aar" || [ $? -eq 11 ]
+			while IFS= read -r jar; do
+				jars+=("$jar")
+			done < <(find "$WORK_DIR/aar" -name '*.jar')
 			;;
-		*) jar=$file ;;
+		*) jars=("$file") ;;
 	esac
-	(cd "$CLASSES" && unzip -q -o "$jar" -x 'META-INF/*' || [ $? -eq 11 ])
-	rm -f "$WORK_DIR/aar/classes.jar"
+	for jar in ${jars[@]+"${jars[@]}"}; do
+		(cd "$CLASSES" && unzip -q -o "$jar" -x 'META-INF/*' || [ $? -eq 11 ])
+	done
 done < "$WORK_DIR/artifacts.txt"
 [ ${#INPUTS[@]} -gt 0 ] || die "Gradle resolved no androidx libraries"
 chmod -R u+rwX "$CLASSES"
