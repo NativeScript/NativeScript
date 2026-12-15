@@ -1161,25 +1161,6 @@ export abstract class ViewBase extends Observable {
 		//
 	}
 
-	private resetNativeViewInternal(): void {
-		// const nativeView = this.nativeViewProtected;
-		// if (nativeView && __ANDROID__) {
-		//     const recycle = this.recycleNativeView;
-		//     if (recycle === "always" || (recycle === "auto" && !this._disableNativeViewRecycling)) {
-		//         resetNativeView(this);
-		//         if (this._isPaddingRelative) {
-		//             nativeView.setPaddingRelative(this._defaultPaddingLeft, this._defaultPaddingTop, this._defaultPaddingRight, this._defaultPaddingBottom);
-		//         } else {
-		//             nativeView.setPadding(this._defaultPaddingLeft, this._defaultPaddingTop, this._defaultPaddingRight, this._defaultPaddingBottom);
-		//         }
-		//         this.resetNativeView();
-		//     }
-		// }
-		// if (this._cssState) {
-		//     this._cancelAllAnimations();
-		// }
-	}
-
 	_setupAsRootView(context: any): void {
 		this._isRootView = true;
 		this._setupUI(context);
@@ -1313,8 +1294,6 @@ export abstract class ViewBase extends Observable {
 			return;
 		}
 		const preserveNativeView = this.reusable && !force;
-
-		this.resetNativeViewInternal();
 
 		if (!preserveNativeView) {
 			this._stopAnimationsForTearDown();

@@ -6,7 +6,6 @@ import { Trace } from '../../trace';
 import { opacityProperty, backgroundColorProperty, rotateProperty, rotateXProperty, rotateYProperty, translateXProperty, translateYProperty, scaleXProperty, scaleYProperty, heightProperty, widthProperty } from '../styling/style-properties';
 import { PercentLength } from '../styling/length-shared';
 import { layout } from '../../utils/layout-helper';
-import { SDK_VERSION } from '../../utils/constants';
 import { Screen } from '../../platform/screen';
 import lazy from '../../utils/lazy';
 
@@ -107,7 +106,6 @@ function createAnimationSet(animators: android.animation.ObjectAnimator[], itera
 
 export class Animation extends AnimationBase {
 	private _animatorListener: android.animation.Animator.AnimatorListener;
-	private _nativeAnimatorsArray: any;
 	private _animatorSet: android.animation.AnimatorSet;
 	private _animators: Array<android.animation.Animator>;
 	private _propertyUpdateCallbacks: Array<Function>;
@@ -157,25 +155,34 @@ export class Animation extends AnimationBase {
 	}
 
 	protected _startNative(): void {
-		if (!this._animatorSet) {
-			this._animators = new Array<android.animation.Animator>();
-			this._propertyUpdateCallbacks = new Array<Function>();
-			this._propertyResetCallbacks = new Array<Function>();
+		this._animators = new Array<android.animation.Animator>();
+		this._propertyUpdateCallbacks = new Array<Function>();
+		this._propertyResetCallbacks = new Array<Function>();
 
-			for (let i = 0, length = this._propertyAnimations.length; i < length; i++) {
-				this._createAnimators(this._propertyAnimations[i]);
-			}
-
-			this._nativeAnimatorsArray = Array.create(android.animation.Animator, this._animators.length);
-			for (let i = 0, length = this._animators.length; i < length; i++) {
-				this._nativeAnimatorsArray[i] = this._animators[i];
-			}
-
-			this._animatorSet = new android.animation.AnimatorSet();
-			this._animatorSet.addListener(this._animatorListener);
+		for (let i = 0, length = this._propertyAnimations.length; i < length; i++) {
+			this._createAnimators(this._propertyAnimations[i]);
 		}
+
+		const nativeAnimators = Array.create(android.animation.Animator, this._animators.length);
+		for (let i = 0, length = this._animators.length; i < length; i++) {
+			nativeAnimators[i] = this._animators[i];
+		}
+
+		this._animatorSet = new android.animation.AnimatorSet();
+		this._animatorSet.addListener(this._animatorListener);
+		if (this._playSequentially) {
+			this._animatorSet.playSequentially(nativeAnimators);
+		} else {
+			this._animatorSet.playTogether(nativeAnimators);
+		}
+
+		if (Trace.isEnabled()) {
+			Trace.write('Starting ' + this._animators.length + ' animations ' + (this._playSequentially ? 'sequentially.' : 'together.'), Trace.categories.Animation);
+		}
+
 		this._endingForTearDown = false;
-		this._play();
+		this._animatorSet.setupStartValues();
+		this._animatorSet.start();
 	}
 
 	protected _cancelNative(): void {
@@ -189,28 +196,6 @@ export class Animation extends AnimationBase {
 
 	public _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve | android.view.animation.Interpolator): android.view.animation.Interpolator {
 		return _resolveAnimationCurve(curve);
-	}
-
-	protected _play(): void {
-		if (SDK_VERSION <= 23) {
-			this._animatorSet = new android.animation.AnimatorSet();
-			this._animatorSet.addListener(this._animatorListener);
-		}
-
-		if (this._animators.length > 0) {
-			if (this._playSequentially) {
-				this._animatorSet.playSequentially(this._nativeAnimatorsArray);
-			} else {
-				this._animatorSet.playTogether(this._nativeAnimatorsArray);
-			}
-		}
-
-		if (Trace.isEnabled()) {
-			Trace.write('Starting ' + this._nativeAnimatorsArray.length + ' animations ' + (this._playSequentially ? 'sequentially.' : 'together.'), Trace.categories.Animation);
-		}
-
-		this._animatorSet.setupStartValues();
-		this._animatorSet.start();
 	}
 
 	private _onAndroidAnimationEnd() {
@@ -229,6 +214,10 @@ export class Animation extends AnimationBase {
 	}
 
 	private _onAndroidAnimationCancel() {
+		if (!this.isPlaying) {
+			return;
+		}
+
 		this._propertyResetCallbacks.forEach((v) => v());
 		this._settleCancelled();
 	}

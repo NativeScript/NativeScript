@@ -52,21 +52,6 @@ export interface AnimationDefinition {
 	curve?: any;
 }
 
-export interface Point3D {
-	x: number;
-	y: number;
-	z: number;
-}
-
-export interface Pair {
-	x: number;
-	y: number;
-}
-
-export interface Cancelable {
-	cancel(): void;
-}
-
 export interface PropertyAnimation {
 	target: View;
 	property: string;
@@ -80,6 +65,7 @@ export interface PropertyAnimation {
 export interface PropertyAnimationInfo extends PropertyAnimation {
 	_propertyResetCallback?: any;
 	_originalValue?: any;
+	_animationId?: string;
 }
 
 export interface AnimationDefinitionInternal extends AnimationDefinition {
