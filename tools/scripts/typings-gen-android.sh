@@ -14,6 +14,7 @@ ANDROIDX_REF=androidx-32
 NAME=
 SET_DEFAULT=false
 NULLABLE_UNKNOWN_TYPES=false
+GLOBAL_ONLY=false
 API_VERSIONS=
 API_VERSIONS_ON=false
 MIN_SDK=21
@@ -26,6 +27,11 @@ usage() {
 	cat <<USAGE
 Generates @nativescript/types-android platform typings with the dts-generator
 shipped inside @nativescript/android.
+
+The typings are ns:native modules, one \`declare module "ns:native/android/<package>"\`
+per Java package in android/android-platform-<name>.d.ts, with global aliases in
+android/android-platform-<name>.globals.d.ts that keep \`android.widget.Button\`
+compiling. --global writes the global namespaces alone instead.
 
 Usage:
   ./$SCRIPT_NAME [options] <platform>...
@@ -56,6 +62,9 @@ Options:
       --set-default         Point lib/android.d.ts, which the package ships as
                             its entry, at what this run emitted.
       --all                 Generate from every platform installed in the SDK.
+      --global              Write global namespaces only, the form the package
+                            shipped before ns:native modules. The only form a
+                            generator before @nativescript/android 9.2 can write.
       --nullable-unknown-types
                             Treat reference types carrying neither @Nullable nor
                             @NonNull as nullable. The default is the conservative
@@ -201,7 +210,11 @@ while [ $# -gt 0 ]; do
 			exit 0
 			;;
 		-r | --runtime) RUNTIME_VERSION=$value ;;
-		-g | --generator) GENERATOR_JAR=$value ;;
+		-g | --generator)
+			# The generator runs from a temporary directory.
+			[ -f "$value" ] || die "\"$value\" does not exist"
+			GENERATOR_JAR=$(cd "$(dirname "$value")" && pwd)/$(basename "$value")
+			;;
 		-l | --level)
 			assert_level "$value" "--level $value"
 			OUT_LEVEL=$value
@@ -231,6 +244,7 @@ while [ $# -gt 0 ]; do
 			[ "$value" -ge 1 ] || die "--min-sdk $value is not an API level"
 			MIN_SDK=$value
 			;;
+		--global) GLOBAL_ONLY=true ;;
 		--nullable-unknown-types) NULLABLE_UNKNOWN_TYPES=true ;;
 		--no-merge) MERGE_CLASS_VERSIONS=false ;;
 		-*) die "unknown option: $option" ;;
@@ -330,7 +344,16 @@ if [ -n "$API_VERSIONS" ]; then GENERATOR_ARGS+=(--api-versions "$API_VERSIONS" 
 echo "Generating typings for API level $OUT_LEVEL from:"
 printf '  %s\n' "${JARS[@]}"
 if [ -n "$API_VERSIONS" ]; then echo "Annotating from $API_VERSIONS (--min-sdk $MIN_SDK)"; fi
-java -jar "$GENERATOR_JAR" "${GENERATOR_ARGS[@]}"
+if ! $GLOBAL_ONLY; then
+	(cd "$WORK_DIR" && java -jar "$GENERATOR_JAR" --help 2>&1 || true) | grep -q -- --ns-native-modules ||
+		die "this dts-generator cannot write ns:native modules; use --runtime next, or --global for the old form"
+	# Every platform jar is named android.jar, so --per-library puts them all in one library.
+	GENERATOR_ARGS+=(--ns-native-modules --per-library)
+fi
+# DTS_JAVA_OPTS: a merged run holds every platform's classes at once and needs a
+# larger heap than the JVM's default, e.g. DTS_JAVA_OPTS=-Xmx10g.
+# shellcheck disable=SC2086
+java ${DTS_JAVA_OPTS:-} -jar "$GENERATOR_JAR" "${GENERATOR_ARGS[@]}"
 
 if [ -n "$KEEP_RAW" ]; then
 	mkdir -p "$KEEP_RAW"
@@ -338,8 +361,32 @@ if [ -n "$KEEP_RAW" ]; then
 	echo "Kept the generator's output in $KEEP_RAW"
 fi
 
+PLATFORM_FILE="$TYPES_DIR/android/android-platform-$NAME.d.ts"
+GLOBALS_FILE="$TYPES_DIR/android/android-platform-$NAME.globals.d.ts"
 echo "Emitting (android/android-platform-$NAME.d.ts)..."
-node "$REPO_ROOT/tools/scripts/typings-to-literal-types.mjs" "$WORK_DIR/out/android.d.ts" "$TYPES_DIR/android/android-platform-$NAME.d.ts"
+if $GLOBAL_ONLY; then
+	node "$REPO_ROOT/tools/scripts/typings-to-literal-types.mjs" "$WORK_DIR/out/android.d.ts" "$PLATFORM_FILE"
+	rm -f "$GLOBALS_FILE"
+else
+	[ -f "$WORK_DIR/out/ns!android.d.ts" ] && [ -f "$WORK_DIR/out/global!android.d.ts" ] ||
+		die "the generator did not write one module file for the platform"
+	# The module file pulls in its global aliases and both declarations files, so a
+	# reference to it alone keeps the global spelling working. The package keeps its
+	# own android-declarations.d.ts, so the generator's goes in under another name.
+	{
+		printf '/* eslint-disable */\n// Android platform typings: android-%s\n' "$NAME"
+		printf '/// <reference path="./android-declarations.d.ts" />\n'
+		printf '/// <reference path="./ns-native-declarations.d.ts" />\n'
+		printf '/// <reference path="./android-platform-%s.globals.d.ts" />\n' "$NAME"
+		grep -v -e '^/\* eslint-disable \*/$' -e '^// android\.jar$' -e '^/// <reference path="./android-declarations.d.ts" />$' "$WORK_DIR/out/ns!android.d.ts"
+	} > "$WORK_DIR/platform.d.ts"
+	node "$REPO_ROOT/tools/scripts/typings-to-literal-types.mjs" "$WORK_DIR/platform.d.ts" "$PLATFORM_FILE"
+	echo "Emitting (android/android-platform-$NAME.globals.d.ts)..."
+	sed "s|/// <reference path=\"./ns!android.d.ts\" />|/// <reference path=\"./android-platform-$NAME.d.ts\" />|" \
+		"$WORK_DIR/out/global!android.d.ts" > "$GLOBALS_FILE"
+	echo "Emitting (android/ns-native-declarations.d.ts)..."
+	cp "$WORK_DIR/out/android-declarations.d.ts" "$TYPES_DIR/android/ns-native-declarations.d.ts"
+fi
 
 echo "Emitting (android-$NAME.d.ts)..."
 printf '/// <reference path="./android/android-platform-%s.d.ts" />\n/// <reference path="./android/%s.d.ts" />\n/// <reference path="./android/common.d.ts" />\n' "$NAME" "$ANDROIDX_REF" > "$TYPES_DIR/android-$NAME.d.ts"
