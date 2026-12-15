@@ -36,6 +36,16 @@ export interface DevBootFailure {
 /** Relative to `bundle.mjs`, which this module's code is inlined into. */
 export const DEV_SERVER_FILE = './dev-server.json';
 
+/** The dev server's snapshot of the app as the device last loaded it, next to `bundle.mjs` (`hmr/server/offline-snapshot.ts`). */
+export const OFFLINE_SNAPSHOT_DIR = 'ns-vite-dev-snapshot';
+export const OFFLINE_SNAPSHOT_MANIFEST = 'manifest.json';
+
+export interface OfflineSnapshotManifest {
+	/** Files in {@link OFFLINE_SNAPSHOT_DIR} to import in order: `/@vite/env`, the dev boot module, the app entry. */
+	modules: string[];
+	writtenAt?: string;
+}
+
 // Short enough that the fallback screen is up well inside the iOS launch
 // watchdog (about 20 s on a device); an unroutable host otherwise takes the
 // runtime's 30 s fetch timeout plus a retry.
@@ -105,6 +115,7 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 	if (fallbackPlatform() === 'android') {
 		const unreachable = probeAndroidDevServer(server.origin, ANDROID_PROBE_TIMEOUT_MS);
 		if (unreachable) {
+			if (await bootFromOfflineSnapshot(server, unreachable, startedAt, 'android', importModule)) return;
 			showDevServerUnreachable(server, unreachable, startedAt, 'android');
 			return;
 		}
@@ -117,6 +128,7 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 	} catch (error) {
 		const platform = fallbackPlatform();
 		if (!platform) throw error;
+		if (await bootFromOfflineSnapshot(server, describe(error), startedAt, platform, importModule)) return;
 		showDevServerUnreachable(server, describe(error), startedAt, platform);
 		return;
 	}
@@ -176,12 +188,57 @@ function showDevServerFileMissing(failure: DevBootFailure, platform: FallbackPla
 	showFallback(platform, { title: 'Waiting for ns run', text });
 }
 
+function readOfflineSnapshotManifest(module: { default: any }): OfflineSnapshotManifest {
+	const data = module.default;
+	if (!data || !Array.isArray(data.modules) || !data.modules.length || !data.modules.every((file: unknown) => typeof file === 'string' && /^[\w.-]+$/.test(file))) {
+		throw new Error(`${OFFLINE_SNAPSHOT_MANIFEST} names no modules`);
+	}
+	return { modules: data.modules, writtenAt: typeof data.writtenAt === 'string' ? data.writtenAt : undefined };
+}
+
+/**
+ * Boots the snapshot of the app the dev server last wrote next to
+ * `bundle.mjs`; false when there is none. The app's own launch follows, so
+ * the notice is shown over it.
+ */
+async function bootFromOfflineSnapshot(server: DevServerFile, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform, importModule: ImportModule): Promise<boolean> {
+	let manifest: OfflineSnapshotManifest;
+	try {
+		manifest = readOfflineSnapshotManifest(await importModule(`./${OFFLINE_SNAPSHOT_DIR}/${OFFLINE_SNAPSHOT_MANIFEST}`, { with: { type: 'json' } }));
+	} catch {
+		return false;
+	}
+	const written = manifest.writtenAt ? ` from ${new Date(manifest.writtenAt).toLocaleString()}` : '';
+	console.warn(`[ns-entry] the dev server at ${server.origin} is unreachable (${failure.message}); booting the offline snapshot${written}`);
+	const cancelNotice = showOfflineNotice(platform, {
+		title: 'Dev server unreachable',
+		text: `The app can't reach the dev server at ${server.origin}, so it runs the version it last loaded${written}. Code it hadn't loaded by then, such as a route never opened, is missing.\n\nThe app restarts once the server answers.`,
+	});
+	reconnectWhenReachable(server, startedAt, platform);
+	try {
+		// On iOS the entry's `Application.run` never returns.
+		for (const file of manifest.modules) await importModule(`./${OFFLINE_SNAPSHOT_DIR}/${file}`);
+	} catch (error) {
+		const details = describe(error);
+		console.error('[ns-entry] the offline snapshot failed to boot', details.stack || details.message);
+		cancelNotice();
+		showFallback(platform, { title: 'Dev server unreachable', text: `The app can't reach the dev server at ${server.origin} (${failure.message}), and the version it last loaded failed to boot: ${details.message}\n\nThe app restarts once the server answers.` });
+	}
+	return true;
+}
+
 function showDevServerUnreachable(server: DevServerFile, failure: DevBootFailure, startedAt: number, platform: FallbackPlatform): void {
 	console.error(`[ns-entry] the dev server at ${server.origin} is unreachable: ${failure.message}`);
 	const text = `The app can't reach the dev server at ${server.origin} (${failure.message}).\n\nStart it with \`ns run\`, or check that this device is on the same network. The app restarts once the server answers.`;
 	showFallback(platform, { title: 'Dev server unreachable', text, alert: true });
-	// The fallback owns the app's launch now, so the app can't boot in this
-	// process: the dev server restarts it. It compares `age` with its own uptime.
+	reconnectWhenReachable(server, startedAt, platform);
+}
+
+/**
+ * Polls the dev server until it answers, then has it restart the app into a
+ * live session. It compares `age` with its own uptime.
+ */
+function reconnectWhenReachable(server: DevServerFile, startedAt: number, platform: FallbackPlatform): void {
 	const reconnect = () => {
 		const query = `reason=${encodeURIComponent('the dev server is reachable again')}&age=${Date.now() - startedAt}&token=${encodeURIComponent(server.token)}`;
 		requestRoute(platform, `${server.origin}${RESTART_PATH}?${query}`, 3, (ok) => {
@@ -285,6 +342,87 @@ function androidHttpGet(url: string, timeoutSeconds: number, done: (ok: boolean,
 		},
 	});
 	Http.MakeRequest(options, callback, null);
+}
+
+/** A dismissable notice over the app's own first screen; returns a function that cancels it unless it is up. */
+function showOfflineNotice(platform: FallbackPlatform, content: { title: string; text: string }): () => void {
+	const state = { cancelled: false };
+	try {
+		if (platform === 'ios') showIosNotice(content, state);
+		else showAndroidNotice(content, state);
+	} catch (error) {
+		console.error('[ns-entry] could not show the offline notice', error);
+	}
+	return () => {
+		state.cancelled = true;
+	};
+}
+
+const NOTICE_DELAY_MS = 1000;
+const NOTICE_ATTEMPTS = 40;
+
+function showIosNotice(content: { title: string; text: string }, state: { cancelled: boolean }): void {
+	let attempts = 0;
+	const present = () => {
+		if (state.cancelled) return;
+		const controller = iosTopViewController();
+		if (!controller) {
+			if (++attempts < NOTICE_ATTEMPTS) setTimeout(present, 250);
+			else console.warn('[ns-entry] found no screen to show the offline notice on');
+			return;
+		}
+		const alert = g.UIAlertController.alertControllerWithTitleMessagePreferredStyle(content.title, content.text, 1 /* UIAlertControllerStyleAlert */);
+		alert.addAction(g.UIAlertAction.actionWithTitleStyleHandler('OK', 0, null));
+		controller.presentViewControllerAnimatedCompletion(alert, true, null);
+	};
+	setTimeout(present, NOTICE_DELAY_MS);
+}
+
+function iosTopViewController(): any {
+	const app = g.UIApplication.sharedApplication;
+	let window: any = null;
+	const scenes = app.connectedScenes ? app.connectedScenes.allObjects : null;
+	for (let i = 0; scenes && !window && i < scenes.count; i++) {
+		const scene = scenes.objectAtIndex(i);
+		if (!(scene instanceof g.UIWindowScene)) continue;
+		const windows = scene.windows;
+		for (let j = 0; j < windows.count; j++) {
+			const candidate = windows.objectAtIndex(j);
+			// The runtime names UIKit's `isKeyWindow` getter after the property.
+			if (candidate.keyWindow) window = candidate;
+		}
+		if (!window && windows.count) window = windows.objectAtIndex(0);
+	}
+	let controller = window ? window.rootViewController : null;
+	while (controller && controller.presentedViewController) controller = controller.presentedViewController;
+	return controller && controller.view && controller.view.window ? controller : null;
+}
+
+function showAndroidNotice(content: { title: string; text: string }, state: { cancelled: boolean }): void {
+	const app = androidApplication();
+	if (!app) return;
+	let shown = false;
+	const noop = () => {};
+	const callbacks = new g.android.app.Application.ActivityLifecycleCallbacks({
+		onActivityCreated: noop,
+		onActivityStarted: noop,
+		onActivityResumed(activity: any) {
+			if (shown) return;
+			shown = true;
+			app.unregisterActivityLifecycleCallbacks(callbacks);
+			if (state.cancelled) return;
+			try {
+				new g.android.app.AlertDialog.Builder(activity).setTitle(content.title).setMessage(content.text).setPositiveButton('OK', null).show();
+			} catch (error) {
+				console.error('[ns-entry] could not show the offline notice', error);
+			}
+		},
+		onActivityPaused: noop,
+		onActivityStopped: noop,
+		onActivitySaveInstanceState: noop,
+		onActivityDestroyed: noop,
+	});
+	app.registerActivityLifecycleCallbacks(callbacks);
 }
 
 interface FallbackScreen {

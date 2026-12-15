@@ -8,6 +8,7 @@ import { nsConfigToJson } from '../../helpers/utils.js';
 import { getApplicationAppComponent } from '../../helpers/app-components.js';
 import { buildDevApplication, createDevApplicationChunk, type DevApplicationChunk } from './dev-application-build.js';
 import { requestAppRestart } from './app-restart.js';
+import { OFFLINE_SNAPSHOT_DIR } from '../../runtime/dev-boot-loader.js';
 
 /** How long the first sync waits for the boot graph warm-up before writing anyway. */
 const WARM_WAIT_CAP_MS = 30_000;
@@ -143,7 +144,7 @@ export function createDevOutputWriter(options: DevOutputWriterOptions): DevOutpu
 			const removed: string[] = [];
 			if (mayDelete) {
 				for (const rel of listFiles(options.outDir, true)) {
-					if (desired.has(rel)) continue;
+					if (desired.has(rel) || rel.startsWith(`${OFFLINE_SNAPSHOT_DIR}/`)) continue;
 					fs.rmSync(path.join(options.outDir, rel), { force: true });
 					removed.push(rel);
 				}
