@@ -9,6 +9,7 @@ import { registerDevBootRoutes } from './dev-boot-routes.js';
 import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
 import { startDevOutput, type DevOutputOptions } from './dev-output.js';
+import { startOfflineSnapshot } from './offline-snapshot.js';
 import { fileURLToPath } from 'node:url';
 
 const runtimeFile = (relToHmrServer: string) => fileURLToPath(new URL(relToHmrServer, import.meta.url));
@@ -293,7 +294,14 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 				// Ids as Vite's transform middleware passes them on (`/@id/__x00__` unwrapped).
 				bootGraphUrls: () => [DEV_BOOT_RESOLVED, NS_DEV_CLIENT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
 			});
-			if (opts.devOutput) startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp);
+			if (opts.devOutput) {
+				startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp);
+				startOfflineSnapshot(server, {
+					outDir: opts.devOutput.outDir,
+					// What the device's offline boot imports, in order (`runtime/dev-boot-loader.ts`).
+					roots: () => ['/@vite/env', DEV_BOOT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
+				});
+			}
 			// After Vite's own middlewares, ahead of its error handler.
 			return () => {
 				server.middlewares.use(bootRoutes.errorHandler);

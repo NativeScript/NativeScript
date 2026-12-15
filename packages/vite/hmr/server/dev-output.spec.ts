@@ -72,6 +72,13 @@ describe('createDevOutputWriter', () => {
 		expect(sent[0].removedFiles).toBeUndefined();
 	});
 
+	it('leaves the offline snapshot, which the dev server writes on its own, in place', () => {
+		write(path.join(outDir, 'ns-vite-dev-snapshot/manifest.json'), '{}');
+		writer().sync();
+		expect(read('ns-vite-dev-snapshot/manifest.json')).toBe('{}');
+		expect(sent[0].removedFiles).toBeUndefined();
+	});
+
 	it('sends the initial build once per process, then only what a later sync changed', () => {
 		expect(writer().sync()).toBe(true);
 		expect(writer().sync()).toBe(false);
