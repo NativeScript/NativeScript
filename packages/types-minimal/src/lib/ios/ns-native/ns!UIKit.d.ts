@@ -44720,33 +44720,6 @@ export namespace UIZoomTransitionSourceViewProviderContext {
 }
 }
 
-declare module "ns:native/ios/CoreImage" {
-import type * as interop from "ns:interop";
-import { NSDictionary } from "ns:native/ios/Foundation";
-import { UIColor, UIImage } from "ns:native/ios/UIKit";
-
-export interface CIColor {
-
-	/**
-	 * @since 5.0
-	 */
-	initWithColor(color: UIColor): this;
-}
-
-export interface CIImage {
-
-	/**
-	 * @since 5.0
-	 */
-	initWithImage(image: UIImage): this;
-
-	/**
-	 * @since 5.0
-	 */
-	initWithImageOptions(image: UIImage, options: NSDictionary<string, any> | null): this;
-}
-}
-
 declare module "ns:native/ios/Foundation" {
 import type * as interop from "ns:interop";
 import { CGAffineTransform, CGPoint, CGRect, CGSize, CGVector } from "ns:native/ios/CoreFoundation";
@@ -45560,21 +45533,3 @@ export interface NSObject {
 }
 }
 
-declare module "ns:native/ios/UserNotifications" {
-import type * as interop from "ns:interop";
-import { UIScene } from "ns:native/ios/UIKit";
-
-export interface UNNotificationResponse {
-
-	/**
-	 * @since 13.0
-	 */
-	readonly targetScene: UIScene | null;
-}
-}
-
-declare module "ns:native" {
-	interface NativeModules {
-		"ns:native/ios/UIKit": typeof import("ns:native/ios/UIKit");
-	}
-}

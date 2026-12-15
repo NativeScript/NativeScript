@@ -33,6 +33,15 @@ for file in "$IOS_DST"/ns-native/*.d.ts; do
 	perl -ni -e 'if (m{^/// <reference path="\./([^"]+)" />$}) { print if -f "'"$IOS_DST"'/ns-native/$1" } else { print }' "$file"
 done
 
+# A module adding categories to a left-out module's classes declares that module in a
+# block of its own. Such a block would make the left-out module exist with only those
+# members, so its other types stop reading as any; the block goes. Blocks run up to the
+# next top-level declare module.
+echo "Dropping categories on modules left out..."
+for file in "$IOS_DST"/ns-native/ns\!*.d.ts; do
+	perl -ni -e 'if (m{^declare module "ns:native/ios/([^"]+)" \{$}) { $skip = !-f "'"$IOS_DST"'/ns-native/ns!$1.d.ts" } print unless $skip' "$file"
+done
+
 pushd "$IOS_DST" > /dev/null
 echo '/// <reference path="runtime.d.ts" />' > ios.d.ts
 for i in objc-x86_64/*.d.ts; do
@@ -61,4 +70,15 @@ while IFS= read -r file; do
 		fi
 	done < <(sed -n 's|^/// <reference path="\([^"]*\)" />$|\1|p' "$file")
 done < <(find packages/types-minimal/src -name '*.d.ts')
+[ "$missing" -eq 0 ]
+
+echo "Checking that no left-out module is declared..."
+for file in "$IOS_DST"/ns-native/*.d.ts; do
+	while IFS= read -r module; do
+		if [ ! -f "$IOS_DST/ns-native/ns!$module.d.ts" ]; then
+			echo "error: $file declares ns:native/ios/$module, which the subset leaves out"
+			missing=1
+		fi
+	done < <(sed -n 's|^declare module "ns:native/ios/\([^"]*\)" {$|\1|p' "$file")
+done
 [ "$missing" -eq 0 ]
