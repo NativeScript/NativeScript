@@ -56,7 +56,7 @@
 		"@types/node": "^20.0.0",
 		"@types/ws": "^8.18.1",
 		"@typescript-eslint/eslint-plugin": "^8.74.0",
-		"@typescript-eslint/parser": "^8.74.0",
+		"@typescript-eslint/parser": "^8.75.0",
 		"@vitejs/plugin-vue": "^6.0.5",
 		"@vitejs/plugin-vue-jsx": "^5.1.5",
 		"@vitest/coverage-v8": "4.0.9",
