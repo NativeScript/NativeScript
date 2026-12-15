@@ -1,0 +1,28 @@
+/// <reference path="./ns!GSS.d.ts" />
+declare var __gss_c_attr_local_login_user: typeof import("ns:native/ios/GSS").__gss_c_attr_local_login_user;
+declare var __gss_krb5_nt_principal_name_oid_desc: typeof import("ns:native/ios/GSS").__gss_krb5_nt_principal_name_oid_desc;
+declare var __gss_krb5_nt_principal_name_referral_oid_desc: typeof import("ns:native/ios/GSS").__gss_krb5_nt_principal_name_referral_oid_desc;
+declare var __gss_krb5_nt_principal_oid_desc: typeof import("ns:native/ios/GSS").__gss_krb5_nt_principal_oid_desc;
+declare var __gss_spnego_mechanism_oid_desc: typeof import("ns:native/ios/GSS").__gss_spnego_mechanism_oid_desc;
+declare var gss_OID_desc: typeof import("ns:native/ios/GSS").gss_OID_desc;
+type gss_OID_desc = import("ns:native/ios/GSS").gss_OID_desc;
+declare var gss_OID_set_desc: typeof import("ns:native/ios/GSS").gss_OID_set_desc;
+type gss_OID_set_desc = import("ns:native/ios/GSS").gss_OID_set_desc;
+declare var gss_buffer_desc: typeof import("ns:native/ios/GSS").gss_buffer_desc;
+type gss_buffer_desc = import("ns:native/ios/GSS").gss_buffer_desc;
+declare var gss_buffer_set_desc: typeof import("ns:native/ios/GSS").gss_buffer_set_desc;
+type gss_buffer_set_desc = import("ns:native/ios/GSS").gss_buffer_set_desc;
+declare var gss_channel_bindings_struct: typeof import("ns:native/ios/GSS").gss_channel_bindings_struct;
+type gss_channel_bindings_struct = import("ns:native/ios/GSS").gss_channel_bindings_struct;
+declare var gss_iov_buffer_desc: typeof import("ns:native/ios/GSS").gss_iov_buffer_desc;
+type gss_iov_buffer_desc = import("ns:native/ios/GSS").gss_iov_buffer_desc;
+declare var gss_krb5_cfx_keydata_t: typeof import("ns:native/ios/GSS").gss_krb5_cfx_keydata_t;
+type gss_krb5_cfx_keydata_t = import("ns:native/ios/GSS").gss_krb5_cfx_keydata_t;
+declare var gss_krb5_lucid_context_v1_t: typeof import("ns:native/ios/GSS").gss_krb5_lucid_context_v1_t;
+type gss_krb5_lucid_context_v1_t = import("ns:native/ios/GSS").gss_krb5_lucid_context_v1_t;
+declare var gss_krb5_lucid_context_version_t: typeof import("ns:native/ios/GSS").gss_krb5_lucid_context_version_t;
+type gss_krb5_lucid_context_version_t = import("ns:native/ios/GSS").gss_krb5_lucid_context_version_t;
+declare var gss_krb5_lucid_key_t: typeof import("ns:native/ios/GSS").gss_krb5_lucid_key_t;
+type gss_krb5_lucid_key_t = import("ns:native/ios/GSS").gss_krb5_lucid_key_t;
+declare var gss_krb5_rfc1964_keydata_t: typeof import("ns:native/ios/GSS").gss_krb5_rfc1964_keydata_t;
+type gss_krb5_rfc1964_keydata_t = import("ns:native/ios/GSS").gss_krb5_rfc1964_keydata_t;

@@ -1,6 +1,1 @@
-
-declare var LockedCameraCaptureVersionNumber: number;
-
-declare var LockedCameraCaptureVersionString: interop.Reference<number>;
-
-declare var NSUserActivityTypeLockedCameraCapture: string;
+/// <reference path="../ns-native/global!LockedCameraCapture.d.ts" />
