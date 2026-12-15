@@ -354,4 +354,9 @@ if (!global.NativeScriptHasPolyfilled) {
 }
 
 // ensure the Application instance is initialized before any other module imports it.
-import '../application';
+import { Application } from '../application';
+import { installDevApi } from '../dev-api';
+
+if (__DEV__) {
+	installDevApi(Application);
+}
