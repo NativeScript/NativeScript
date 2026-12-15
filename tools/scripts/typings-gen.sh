@@ -85,7 +85,9 @@ else
 
     echo "Building project and generating typings..."
     TYPINGS=$(pwd)/ios-typings-prj/typings
-    TNS_TYPESCRIPT_DECLARATIONS_PATH=$TYPINGS ns build ios --debug --path ios-typings-prj/
+    # The global form makes the build pass -output-typescript, which the wrapper extends with
+    # <arch>-modules; runtimes before 9.2 ignore the setting and always pass it.
+    NS_TYPESCRIPT_DECLARATIONS_FORMAT=global TNS_TYPESCRIPT_DECLARATIONS_PATH=$TYPINGS ns build ios --debug --path ios-typings-prj/
 fi
 
 # A generator that fails to parse the SDK still writes some typings; these catch
