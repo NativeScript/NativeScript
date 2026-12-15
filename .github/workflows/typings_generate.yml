@@ -1,6 +1,6 @@
 name: 'Platform typings'
 # Generates the platform typings @nativescript/types-android and @nativescript/types-ios ship, with
-# tools/scripts/typings-gen-android.sh and tools/scripts/typings-gen.sh, type-checks them, and
+# tools/scripts/typings-gen-android.sh, typings-gen-androidx.sh and typings-gen.sh, type-checks them, and
 # uploads each package's src/lib as an artifact (types-android, types-ios). It only runs when
 # dispatched from the Actions tab.
 on:
@@ -83,6 +83,11 @@ jobs:
           if [ "$VARIANT" = global ]; then args+=(--global); fi
           ./tools/scripts/typings-gen-android.sh "${args[@]}" --all --set-default
           ./tools/scripts/typings-gen-android.sh "${args[@]}" "$NEWEST"
+      - name: Generate the androidx typings
+        run: |
+          args=(--runtime "$RUNTIME" --sdk-root "$SDK_ROOT")
+          if [ "$VARIANT" = global ]; then args+=(--global); fi
+          ./tools/scripts/typings-gen-androidx.sh "${args[@]}"
       - name: Type-check the typings
         run: |
           npm i --no-save --no-package-lock --prefix tools/scripts/typings-check "typescript@$(node -p "require('./package.json').devDependencies.typescript")"
