@@ -210,7 +210,11 @@ while [ $# -gt 0 ]; do
 			exit 0
 			;;
 		-r | --runtime) RUNTIME_VERSION=$value ;;
-		-g | --generator) GENERATOR_JAR=$value ;;
+		-g | --generator)
+			# The generator runs from a temporary directory.
+			[ -f "$value" ] || die "\"$value\" does not exist"
+			GENERATOR_JAR=$(cd "$(dirname "$value")" && pwd)/$(basename "$value")
+			;;
 		-l | --level)
 			assert_level "$value" "--level $value"
 			OUT_LEVEL=$value
