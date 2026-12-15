@@ -1,7 +1,7 @@
 /**
  * Provides API for working with native C types, pointers, pointer arithmetic and memory.
  */
-declare module interop {
+declare namespace interop {
 
     /**
      * A type that is used to represent a void*.
@@ -219,4 +219,9 @@ declare module interop {
         (error: NSError): NSErrorWrapper;
         prototype: NSErrorWrapper;
     }
+
+    /**
+     * The options a native class's constructor takes: `ns:interop`'s `Args`.
+     */
+    type Args<T extends object = {}, I = never> = import("ns:interop").Args<T, I>;
 }
