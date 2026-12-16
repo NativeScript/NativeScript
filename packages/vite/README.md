@@ -105,8 +105,9 @@ export default defineConfig(({ mode }) =>
 );
 ```
 
-The flavor configs take it as an option too (`typescriptConfig({ mode }, { offlineFallback: 'build' })`),
-and `--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
+Every flavor config, including a framework package's, takes it as an option too
+(`typescriptConfig({ mode }, { offlineFallback: 'build' })`), and
+`--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
 
 ## Custom HMR sessions
 

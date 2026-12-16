@@ -3,13 +3,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 describe('baseConfig in the offline fallback build', () => {
 	let baseConfig: typeof import('./base.js').baseConfig;
-	let typescriptConfig: typeof import('./typescript.js').typescriptConfig;
 
 	beforeAll(async () => {
 		// The project root is cwd: an app with a fonts directory to copy.
 		vi.spyOn(process, 'cwd').mockReturnValue(path.resolve(import.meta.dirname, '../../../apps/toolbox'));
 		({ baseConfig } = await import('./base.js'));
-		({ typescriptConfig } = await import('./typescript.js'));
 	});
 
 	afterAll(() => {
@@ -46,8 +44,8 @@ describe('baseConfig in the offline fallback build', () => {
 		expect(emitsPackageJson(config)).toBe(false);
 	});
 
-	it('adds the dev server options plugin for a flavor config given offlineFallback', () => {
-		expect(pluginNames(typescriptConfig({ mode: 'development' }, { offlineFallback: 'build' }))).toContain('ns-dev-server-options');
-		expect(pluginNames(typescriptConfig({ mode: 'development' }))).not.toContain('ns-dev-server-options');
+	it('adds the dev server options plugin when given offlineFallback', () => {
+		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript', offlineFallback: 'build' }))).toContain('ns-dev-server-options');
+		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript' }))).not.toContain('ns-dev-server-options');
 	});
 });

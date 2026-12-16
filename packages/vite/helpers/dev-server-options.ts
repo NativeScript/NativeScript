@@ -40,11 +40,6 @@ export function nativescriptDevServer(options: NativeScriptDevServerOptions = {}
 	return { name: PLUGIN_NAME, api: { options } };
 }
 
-/** The plugins a flavor config adds for the dev server options it was given. */
-export function devServerOptionPlugins(options: NativeScriptDevServerOptions): Plugin[] {
-	return options.offlineFallback ? [nativescriptDevServer({ offlineFallback: options.offlineFallback })] : [];
-}
-
 export function readDevServerOptions(config: Pick<ResolvedConfig, 'plugins'>): NativeScriptDevServerOptions {
 	let options: NativeScriptDevServerOptions = {};
 	for (const plugin of config.plugins) {
