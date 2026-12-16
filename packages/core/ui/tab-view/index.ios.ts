@@ -790,7 +790,11 @@ export class TabView extends TabViewBase {
 		}
 
 		if (value > -1) {
-			this._ios.selectedIndex = value;
+			if (SDK_VERSION >= 27 && !this._ios.viewControllers && this._ios.tabs && value < this._ios.tabs.count) {
+				this._ios.selectedTab = this._ios.tabs.objectAtIndex(value);
+			} else {
+				this._ios.selectedIndex = value;
+			}
 		}
 	}
 

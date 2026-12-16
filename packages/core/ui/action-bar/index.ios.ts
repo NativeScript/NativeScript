@@ -44,23 +44,27 @@ function loadActionIcon(item: ActionItemDefinition): any /* UIImage */ {
 }
 
 function applyBarPlacement(barButtonItem: UIBarButtonItem, settings: IOSActionItemSettings): void {
-	if (!barButtonItem || !settings || !barButtonItem.respondsToSelector('setVisibilityPriority:')) {
+	if (!barButtonItem || !settings) {
 		return;
 	}
 
-	const priority = settings.visibilityPriority;
-	if (priority === 'high') {
-		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityHigh;
-	} else if (priority === 'low') {
-		barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
-	} else if (priority !== undefined && priority !== 'standard' && !isNaN(+priority)) {
-		barButtonItem.visibilityPriority = +priority;
+	if (barButtonItem.respondsToSelector('setVisibilityPriority:')) {
+		const priority = settings.visibilityPriority;
+		if (priority === 'high') {
+			barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityHigh;
+		} else if (priority === 'low') {
+			barButtonItem.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
+		} else if (priority !== undefined && priority !== 'standard' && !isNaN(+priority)) {
+			barButtonItem.visibilityPriority = +priority;
+		}
 	}
 
-	if (settings.axisBehavior === 'horizontalOnly') {
-		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.HorizontalOnly;
-	} else if (settings.axisBehavior === 'verticalPreferred') {
-		barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.VerticalPreferred;
+	if (barButtonItem.respondsToSelector('setAxisBehavior:')) {
+		if (settings.axisBehavior === 'horizontalOnly') {
+			barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.HorizontalOnly;
+		} else if (settings.axisBehavior === 'verticalPreferred') {
+			barButtonItem.axisBehavior = UIBarButtonItemAxisBehavior.VerticalPreferred;
+		}
 	}
 }
 
