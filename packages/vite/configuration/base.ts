@@ -7,7 +7,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 // Plain JavaScript apps load this file without `typescript` installed: never import
 // it here or in anything this file pulls in; go through helpers/typescript.ts.
 import { getCliFlags } from '../helpers/cli-flags.js';
-import { isOfflineFallbackBuild, offlineFallbackBuildOutputPlugin } from '../helpers/dev-server-options.js';
+import { isOfflineFallbackBuild, nativescriptDevServer, offlineFallbackBuildOutputPlugin, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 import { nsSkipStaticCopyPlugin } from '../hmr/server/dev-static-copy.js';
 import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
@@ -82,11 +82,19 @@ function resolvePackageRoots() {
 }
 
 /**
+ * The app's options that every flavor config passes to `baseConfig` as they
+ * are (`baseConfig({ ...options, mode, flavor, dependencyConfigs: 'last' })`),
+ * so an option added here reaches every flavor without changing it.
+ */
+export type NativeScriptBaseOptions = NativeScriptDevServerOptions;
+
+/**
  * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` this config
  * gets, or `'last'` when its caller applies them itself, with
  * `applyDependencyConfigs`, after adding its own config.
+ * Keys it doesn't know, such as a flavor's own options, are ignored.
  */
-export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; flavor?: string } & DependencyConfigsOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }: { mode: string; flavor?: string } & DependencyConfigsOptions & NativeScriptBaseOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -280,6 +288,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			// The fallback build's directory holds the dev server's own package.json.
 			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
 			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder)), nsSkipStaticCopyPlugin()] : []),
+			...(offlineFallback ? [nativescriptDevServer({ offlineFallback })] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same

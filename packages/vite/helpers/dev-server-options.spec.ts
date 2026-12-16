@@ -1,18 +1,13 @@
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { devServerOptionPlugins, isOfflineFallbackBuild, nativescriptDevServer, offlineFallbackBuildOutputPlugin, readDevServerOptions, resolveOfflineFallback } from './dev-server-options.js';
+import { isOfflineFallbackBuild, nativescriptDevServer, offlineFallbackBuildOutputPlugin, readDevServerOptions, resolveOfflineFallback } from './dev-server-options.js';
 
 describe('nativescriptDevServer', () => {
 	it('carries its options to the HMR plugins through the resolved config, the last plugin winning', () => {
 		const plugins = [{ name: 'other' }, nativescriptDevServer({ offlineFallback: 'off' }), nativescriptDevServer({ offlineFallback: 'build' })];
 		expect(readDevServerOptions({ plugins } as any)).toEqual({ offlineFallback: 'build' });
 		expect(readDevServerOptions({ plugins: [] } as any)).toEqual({});
-	});
-
-	it('is what a flavor config adds for its own dev server options', () => {
-		expect(devServerOptionPlugins({})).toEqual([]);
-		expect(readDevServerOptions({ plugins: devServerOptionPlugins({ offlineFallback: 'build' }) } as any)).toEqual({ offlineFallback: 'build' });
 	});
 });
 

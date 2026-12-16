@@ -8,7 +8,7 @@ export { registerFrameworkFlavor, getFrameworkFlavor, isBuiltInFlavor } from './
 export type { FrameworkFlavorDefinition, FrameworkBootContext } from './hmr/framework-flavors.js';
 export type { FrameworkServerStrategy, FrameworkEntryBoundary } from './hmr/server/framework-strategy.js';
 
-export { baseConfig } from './configuration/base.js';
+export { baseConfig, type NativeScriptBaseOptions } from './configuration/base.js';
 // A flavor returns its config through this, last.
 export { applyDependencyConfigs } from './helpers/external-configs.js';
 export type { DependencyConfigContext, DependencyConfigsOptions, DependencyConfigsSetting, DependencyViteConfig } from './helpers/external-configs.js';

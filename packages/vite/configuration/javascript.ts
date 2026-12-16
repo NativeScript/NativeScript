@@ -1,12 +1,11 @@
 import { mergeConfig, type Plugin, type UserConfig } from 'vite';
 import path from 'node:path';
-import { baseConfig } from './base.js';
+import { baseConfig, type NativeScriptBaseOptions } from './base.js';
 import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getProjectAppPath, resolveProjectGlobalCssPath } from '../helpers/utils.js';
 import { resolveProjectMainEntryPath } from '../hmr/server/vite-plugin.js';
 import { BUNDLER_CONTEXT_VIRTUAL_ID, type BundlerPlatform, createContextUnregisterCode, createEntryBundlerContextImportPlugin, createXmlLoaderPlugin, listBundlerContextCodeFiles, shouldExcludePlatformFile, toContextImportSpecifier, walkAppFiles } from '../helpers/bundler-context.js';
-import { devServerOptionPlugins, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
 
 /**
  * Registers bundler modules for plain JavaScript apps (no .ts files),
@@ -82,13 +81,13 @@ function createBundlerContextPlugin(opts: { excludeGlobalStylesheet?: boolean } 
 	};
 }
 
-export const javascriptConfig = ({ mode }, options: DependencyConfigsOptions & NativeScriptDevServerOptions = {}): UserConfig => {
+export const javascriptConfig = ({ mode }, options: DependencyConfigsOptions & NativeScriptBaseOptions = {}): UserConfig => {
 	// Declare the flavor explicitly (like every other config) so baseConfig's
 	// flavor — which gates the virtual:ns-ui-registration plugin paired with
 	// the entry's import emission — never depends on deps-based detection.
 	const hmrActive = mode === 'development' && !!getCliFlags().hmr;
-	const config = mergeConfig(baseConfig({ mode, flavor: 'javascript', dependencyConfigs: 'last' }), {
-		plugins: [createXmlLoaderPlugin('ns-xml-loader-js'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-js'), ...devServerOptionPlugins(options)],
+	const config = mergeConfig(baseConfig({ ...options, mode, flavor: 'javascript', dependencyConfigs: 'last' }), {
+		plugins: [createXmlLoaderPlugin('ns-xml-loader-js'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-js')],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'javascript', dependencyConfigs: options.dependencyConfigs });
 };
