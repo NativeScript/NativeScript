@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# NativeScript iOS builds require CocoaPods and the `xcodeproj` gem
-# (@nativescript/doctor verifies both `pod --version` and `which xcodeproj`,
-# and xcconfig merging runs `ruby -e "require 'xcodeproj'"`).
-# Installs a relocatable Ruby + CocoaPods without sudo or Homebrew.
-if command -v pod >/dev/null 2>&1 && command -v xcodeproj >/dev/null 2>&1; then
+# NativeScript iOS builds merge build.xcconfig via `ruby -e "require 'xcodeproj'"`.
+# Installs a relocatable Ruby + the `xcodeproj` gem without sudo or Homebrew (~2s).
+# No-op when `xcodeproj` is already available.
+if command -v xcodeproj >/dev/null 2>&1; then
   exit 0
 fi
 
@@ -23,6 +22,5 @@ if [ -n "${GITHUB_PATH:-}" ]; then
   echo "$RUBY_BIN" >> "$GITHUB_PATH"
 fi
 
-gem install cocoapods --no-document
-pod --version
+gem install xcodeproj --no-document
 xcodeproj --version

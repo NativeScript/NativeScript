@@ -106,6 +106,7 @@ jobs:
       VARIANT: ${{ inputs.variant }}
       RUNTIME: ${{ inputs.ios-runtime }}
       RUNTIME_TYPES: ${{ inputs.runtime-types }}
+      NS_SKIP_ENV_CHECK: '1'
     steps:
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         if: ${{ !startsWith(inputs.ios-runner, 'offstage-') }}
@@ -118,8 +119,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Install CocoaPods
-        run: ./tools/scripts/ci-install-cocoapods.ios.sh
+      - name: Install xcodeproj
+        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
       - name: Install NativeScript
         run: |
           npm i -g nativescript --ignore-scripts
