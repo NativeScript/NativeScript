@@ -73,7 +73,7 @@ function loadDependencyConfig(dependency: string): LoadedDependencyConfig | null
 			externalModule = require(configPath);
 		} catch (err: any) {
 			if (err?.code === 'ERR_REQUIRE_ASYNC_MODULE') {
-				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead; until then, the app can leave it out with the flavor config's \`dependencyConfigs: { exclude: ['${dependency}'] }\`.`);
+				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead; until then, the app can leave it out with the flavor config's \`baseConfig: { dependencyConfigs: { exclude: ['${dependency}'] } }\` option.`);
 			}
 			if (err?.code === 'ERR_REQUIRE_ESM') {
 				throw new Error(`${configPath} (from ${dependency}) is an ES module, which this Node.js version can't load synchronously. Use the Node.js version Vite requires (^20.19.0 or >=22.12.0).`);
