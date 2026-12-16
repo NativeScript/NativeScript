@@ -24,8 +24,8 @@ describe('flavor configs', () => {
 		['svelte', svelteConfig],
 		['typescript', typescriptConfig],
 		['vue', vueConfig],
-	] as const)('%s passes the app options on to baseConfig, applying the dependency configs itself', (flavor, config) => {
-		config({ mode: 'development' }, { offlineFallback: 'build', dependencyConfigs: { exclude: ['some-plugin'] } });
-		expect(baseConfig).toHaveBeenCalledWith(expect.objectContaining({ mode: 'development', flavor, offlineFallback: 'build', dependencyConfigs: 'last' }));
+	] as const)('%s passes its baseConfig option on to baseConfig, applying the dependency configs itself', (flavor, config) => {
+		config({ mode: 'development' }, { baseConfig: { offlineFallback: 'build', dependencyConfigs: { exclude: ['some-plugin'] } } });
+		expect(baseConfig).toHaveBeenCalledWith({ mode: 'development', flavor, offlineFallback: 'build', dependencyConfigs: 'last' });
 	});
 });

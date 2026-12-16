@@ -67,7 +67,7 @@ describe('flavor configs with dependency configs', () => {
 
 	it("are left to a flavor built on another flavor, given 'last', to apply after its own config", () => {
 		(globalThis as any).__nsDependencySawPlugins = undefined;
-		const inner = typescriptConfig({ mode: 'production' }, { dependencyConfigs: 'last' });
+		const inner = typescriptConfig({ mode: 'production' }, { baseConfig: { dependencyConfigs: 'last' } });
 		expect((globalThis as any).__nsDependencySawPlugins).toBeUndefined();
 		const config = applyDependencyConfigs(mergeConfig(inner, { plugins: [{ name: 'wrapper-plugin' }] }), { mode: 'production', flavor: 'wrapper' });
 		expect((globalThis as any).__nsDependencySawPlugins).toEqual(expect.arrayContaining(['ns-xml-loader-ts', 'wrapper-plugin']));

@@ -3,8 +3,8 @@ import alias from '@rollup/plugin-alias';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { mergeConfig, type UserConfig } from 'vite';
-import { baseConfig, type NativeScriptBaseOptions } from './base.js';
-import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
+import { baseConfig, type BaseConfigOptions } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
 
@@ -39,10 +39,10 @@ const buildSolidPlugins = (prod: boolean) => [
 	}),
 ];
 
-export const solidConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions & NativeScriptBaseOptions = {}): UserConfig => {
+export const solidConfig = ({ mode }, options: TypeCheckControlOptions & { baseConfig?: BaseConfigOptions } = {}): UserConfig => {
 	const prod = mode !== 'development';
-	const config = mergeConfig(baseConfig({ ...options, mode, flavor: 'solid', dependencyConfigs: 'last' }), {
+	const config = mergeConfig(baseConfig({ ...options.baseConfig, mode, flavor: 'solid', dependencyConfigs: 'last' }), {
 		plugins: [...getTypeCheckPlugins('solid', options.typeCheck), ...buildSolidPlugins(prod)],
 	});
-	return applyDependencyConfigs(config, { mode, flavor: 'solid', dependencyConfigs: options.dependencyConfigs });
+	return applyDependencyConfigs(config, { mode, flavor: 'solid', dependencyConfigs: options.baseConfig?.dependencyConfigs });
 };

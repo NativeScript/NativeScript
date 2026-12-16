@@ -82,19 +82,17 @@ function resolvePackageRoots() {
 }
 
 /**
- * The app's options that every flavor config passes to `baseConfig` as they
- * are (`baseConfig({ ...options, mode, flavor, dependencyConfigs: 'last' })`),
- * so an option added here reaches every flavor without changing it.
- */
-export type NativeScriptBaseOptions = NativeScriptDevServerOptions;
-
-/**
- * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` this config
+ * The options `baseConfig` takes for every flavor. A flavor config takes them
+ * as its `baseConfig` option and passes them on, so an option added here
+ * reaches every flavor without a change to it.
+ *
+ * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` the config
  * gets, or `'last'` when its caller applies them itself, with
  * `applyDependencyConfigs`, after adding its own config.
- * Keys it doesn't know, such as a flavor's own options, are ignored.
  */
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }: { mode: string; flavor?: string } & DependencyConfigsOptions & NativeScriptBaseOptions): UserConfig => {
+export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {}
+
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
