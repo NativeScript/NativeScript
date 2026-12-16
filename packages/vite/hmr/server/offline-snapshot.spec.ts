@@ -139,6 +139,25 @@ describe('createOfflineSnapshotWriter', () => {
 		expect(sent).toEqual([]);
 	});
 
+	it('keeps the last snapshot while a module it imports fails to load', async () => {
+		const { source, code } = graph({ '/@vite/env': '', '/src/main.ts': `import '/src/app.ts';`, '/src/app.ts': 'v1' });
+		let broken = false;
+		const snapshot = writer({ ...source, load: async (url) => (broken && url === '/src/app.ts' ? undefined : source.load(url)) });
+		await snapshot.write();
+		const written = fs.readdirSync(dir()).sort();
+		sent = [];
+
+		broken = true;
+		expect(await snapshot.write()).toEqual([]);
+		expect(fs.readdirSync(dir()).sort()).toEqual(written);
+		expect(sent).toEqual([]);
+
+		broken = false;
+		code.set('/src/app.ts', 'v2');
+		await snapshot.write();
+		expect(read(offlineFileName('/src/app.ts'))).toBe('v2');
+	});
+
 	it('syncs only the changed module and the manifest after an edit, and nothing when nothing changed', async () => {
 		const { source, code } = graph({ '/@vite/env': '', '/src/main.ts': `import '/src/app.ts';`, '/src/app.ts': 'v1' });
 		const snapshot = writer(source);

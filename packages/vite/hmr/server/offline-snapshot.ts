@@ -158,10 +158,7 @@ export function createOfflineSnapshotWriter(options: OfflineSnapshotWriterOption
 				const url = queue.shift()!;
 				if (modules.has(url)) continue;
 				const loaded = await options.source.load(url);
-				if (!loaded) {
-					if (roots.includes(url)) return [];
-					continue;
-				}
+				if (!loaded) return [];
 				let entry = rewritten.get(loaded.result);
 				if (!entry || entry.unservedDynamicImports.some((target) => options.source.isServed(target))) {
 					entry = await rewriteForSnapshot(loaded.code, options.source);
