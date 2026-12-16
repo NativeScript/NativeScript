@@ -765,7 +765,10 @@ function shouldIncludeInspectorModules(): boolean {
 	const platform = getPlatformName();
 	const coreVersion = getDependencyVersion('@nativescript/core');
 
-	if (coreVersion && satisfies(coreVersion, '>=8.7.0')) {
+	if (
+		coreVersion &&
+		satisfies(coreVersion, '>=8.7.0', { includePrerelease: true })
+	) {
 		return platform === 'ios' || platform === 'android';
 	}
 
