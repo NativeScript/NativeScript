@@ -65,8 +65,8 @@ jobs:
         with:
           node-version: 23.5.0
 
-      - name: Install xcodeproj
-        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
+      - name: Install CocoaPods
+        run: ./tools/scripts/ci-install-cocoapods.ios.sh
 
       - name: Setup
         run: |

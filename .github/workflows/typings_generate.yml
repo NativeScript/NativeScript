@@ -118,8 +118,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Install xcodeproj
-        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
+      - name: Install CocoaPods
+        run: ./tools/scripts/ci-install-cocoapods.ios.sh
       - name: Install NativeScript
         run: |
           npm i -g nativescript --ignore-scripts
