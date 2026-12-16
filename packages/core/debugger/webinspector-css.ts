@@ -16,10 +16,6 @@ export class CSSDomainDebugger implements inspectorCommands.CSSDomain.CSSDomainD
 		this.commands = {};
 
 		attachCSSInspectorCommandCallbacks(this.commands);
-
-		// By default start enabled because we can miss the "enable" event when
-		// running with `--debug-brk` -- the frontend will send it before we've been created
-		this.enable();
 	}
 
 	get enabled(): boolean {
@@ -27,11 +23,7 @@ export class CSSDomainDebugger implements inspectorCommands.CSSDomain.CSSDomainD
 	}
 
 	enable(): void {
-		if (debuggerDomains.getCSS()) {
-			throw new Error('One CSSDomainDebugger may be enabled at a time.');
-		} else {
-			debuggerDomains.setCSS(this);
-		}
+		debuggerDomains.setCSS(this);
 		this._enabled = true;
 	}
 

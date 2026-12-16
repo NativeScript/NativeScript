@@ -1,13 +1,10 @@
 import * as inspectorCommands from './InspectorBackendCommands';
+import { emit } from '../inspector';
+import type { InspectorClient } from '../inspector';
 import type { ViewBase } from '../ui/core/view-base';
 import { getHighlightBands, getViewAtLocation, getViewBoxes, getViewForNodeParams, HighlightBand, HighlightConfig, RGBA, ringBands } from './devtools-layout';
+import { viewForObject } from './devtools-references';
 import { hideHighlight, showHighlight, startInspectTouches, stopInspectTouches } from './devtools-screen';
-
-declare let __inspectorSendEvent: (message: string) => void;
-
-function sendEvent(method: string, params: object) {
-	__inspectorSendEvent(JSON.stringify({ method, params }));
-}
 
 const DEFAULT_HIGHLIGHT_CONFIG: HighlightConfig = {
 	contentColor: { r: 111, g: 168, b: 220, a: 0.66 },
@@ -95,7 +92,7 @@ function startInspecting(config: HighlightConfig | undefined) {
 			}
 			if (view._domId !== inspectHoveredNodeId) {
 				inspectHoveredNodeId = view._domId;
-				sendEvent('Overlay.nodeHighlightRequested', { nodeId: view._domId });
+				emit('Overlay.nodeHighlightRequested', { nodeId: view._domId });
 			}
 		},
 		onTap(x, y) {
@@ -103,9 +100,9 @@ function startInspecting(config: HighlightConfig | undefined) {
 			// The frontend exits inspect mode locally without sending mode none.
 			stopInspecting();
 			if (view) {
-				sendEvent('Overlay.inspectNodeRequested', { backendNodeId: view._domId });
+				emit('Overlay.inspectNodeRequested', { backendNodeId: view._domId });
 			} else {
-				sendEvent('Overlay.inspectModeCanceled', {});
+				emit('Overlay.inspectModeCanceled', {});
 			}
 		},
 		onCancel() {
@@ -123,6 +120,7 @@ interface HighlightNodeParams {
 	highlightConfig?: HighlightConfig;
 	nodeId?: number;
 	backendNodeId?: number;
+	objectId?: string;
 }
 
 interface HighlightRectParams {
@@ -149,8 +147,8 @@ export class OverlayDomainDebugger {
 		resetOverlay();
 	}
 
-	highlightNode(params: HighlightNodeParams): void {
-		const view = getViewForNodeParams(params);
+	highlightNode(params: HighlightNodeParams, client: InspectorClient): void {
+		const view = params.objectId ? viewForObject(client, params.objectId) : getViewForNodeParams(params);
 		if (view) {
 			highlightView(view, params.highlightConfig);
 		} else {

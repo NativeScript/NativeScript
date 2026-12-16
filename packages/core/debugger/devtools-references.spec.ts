@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InspectorError } from '../inspector';
+import type { InspectorClient } from '../inspector';
 
 const views = new Map<number, unknown>();
 
@@ -6,7 +8,7 @@ vi.mock('./devtools-elements.common', () => ({
 	getViewById: (nodeId: number) => views.get(nodeId),
 }));
 
-import { exposeViewReferences, setInspectedNode } from './devtools-references';
+import { exposeInspectedNodeGlobal, exposeViewReferences, setInspectedNode, viewForObject } from './devtools-references';
 
 describe('devtools-references', () => {
 	const originalInspector = global.__inspector;
@@ -41,7 +43,12 @@ describe('devtools-references', () => {
 		expect(inspector.getViewById).toBeTypeOf('function');
 	});
 
-	it('resolves $0 to the inspected node for as long as its view lives', () => {
+	it('leaves $0 to V8 unless asked for the global', () => {
+		expect(Object.getOwnPropertyDescriptor(global, '$0')).toBeUndefined();
+	});
+
+	it('resolves the global $0 to the inspected node for as long as its view lives', () => {
+		exposeInspectedNodeGlobal();
 		const button = { typeName: 'Button' };
 		views.set(3, button);
 		expect((global as any).$0).toBeUndefined();
@@ -51,5 +58,31 @@ describe('devtools-references', () => {
 
 		views.delete(3);
 		expect((global as any).$0).toBeUndefined();
+	});
+
+	describe('viewForObject', () => {
+		const clientWith = (value: unknown): InspectorClient => ({
+			closed: false,
+			emit: vi.fn(),
+			objects: { wrap: vi.fn(), unwrap: () => value, releaseGroup: vi.fn(), setInspected: vi.fn() },
+		});
+
+		it('gives the view behind an object id', () => {
+			const view = { _domId: 5 };
+			views.set(5, view);
+
+			expect(viewForObject(clientWith(view), 'obj')).toBe(view);
+		});
+
+		it('refuses objects that are not nodes in the document', () => {
+			const detached = { _domId: 9 };
+
+			expect(() => viewForObject(clientWith(detached), 'obj')).toThrow(InspectorError);
+			expect(() => viewForObject(clientWith({ id: 'plain' }), 'obj')).toThrow(InspectorError);
+		});
+
+		it('refuses object ids without remote-object support', () => {
+			expect(() => viewForObject({ closed: false, emit: vi.fn(), objects: null }, 'obj')).toThrow(/ns:inspector/);
+		});
 	});
 });

@@ -1,4 +1,5 @@
 import * as inspectorCommands from './InspectorBackendCommands';
+import type { InspectorClient } from '../inspector';
 
 import * as debuggerDomains from '.';
 
@@ -127,10 +128,6 @@ export class NetworkDomainDebugger implements inspectorCommands.NetworkDomain.Ne
 
 	constructor() {
 		this.events = new inspectorCommands.NetworkDomain.NetworkFrontend();
-
-		// By default start enabled because we can miss the "enable" event when
-		// running with `--debug-brk` -- the frontend will send it before we've been created
-		this.enable();
 	}
 
 	get enabled(): boolean {
@@ -141,11 +138,7 @@ export class NetworkDomainDebugger implements inspectorCommands.NetworkDomain.Ne
 	 * Enables network tracking, network events will now be delivered to the client.
 	 */
 	enable(): void {
-		if (debuggerDomains.getNetwork()) {
-			throw new Error('One NetworkDomainDebugger may be enabled at a time.');
-		} else {
-			debuggerDomains.setNetwork(this);
-		}
+		debuggerDomains.setNetwork(this);
 		this._enabled = true;
 	}
 
@@ -169,16 +162,17 @@ export class NetworkDomainDebugger implements inspectorCommands.NetworkDomain.Ne
 	/**
 	 * Returns content served for the given request.
 	 */
-	getResponseBody(params: inspectorCommands.NetworkDomain.GetResponseBodyMethodArguments): { body: string; base64Encoded: boolean } {
+	getResponseBody(params: inspectorCommands.NetworkDomain.GetResponseBodyMethodArguments, client?: InspectorClient, next?: () => unknown): { body: string; base64Encoded: boolean } {
 		const resource_data = resources_datas[params.requestId];
+		if (!resource_data) {
+			return next?.() as { body: string; base64Encoded: boolean };
+		}
 		const body = resource_data.hasTextContent ? NSString.alloc().initWithDataEncoding(resource_data.data, 4).toString() : resource_data.data.base64EncodedStringWithOptions(0);
 
-		if (resource_data) {
-			return {
-				body: body,
-				base64Encoded: !resource_data.hasTextContent,
-			};
-		}
+		return {
+			body: body,
+			base64Encoded: !resource_data.hasTextContent,
+		};
 	}
 
 	/**

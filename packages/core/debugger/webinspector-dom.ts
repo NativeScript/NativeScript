@@ -1,11 +1,15 @@
 import * as inspectorCommands from './InspectorBackendCommands';
 
 import * as debuggerDomains from '.';
+import { backend, InspectorError, markAsNode } from '../inspector';
+import type { InspectorClient } from '../inspector';
+import { ViewBase } from '../ui/core/view-base';
 
 import { attachDOMInspectorEventCallbacks, attachDOMInspectorCommandCallbacks } from './devtools-elements';
 import { getBoxModel, getViewAtLocation, getViewForNodeParams } from './devtools-layout';
-import { exposeViewReferences, setInspectedNode } from './devtools-references';
+import { exposeInspectedNodeGlobal, exposeViewReferences, setInspectedNode, viewForObject } from './devtools-references';
 import { getNodeById } from './dom-types';
+import { getViewById } from './devtools-elements.common';
 
 @inspectorCommands.DomainDispatcher('DOM')
 export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainDispatcher {
@@ -21,10 +25,6 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 		attachDOMInspectorEventCallbacks(this.events);
 		attachDOMInspectorCommandCallbacks(this.commands);
 		exposeViewReferences();
-
-		// By default start enabled because we can miss the "enable event when
-		// running with `--debug-brk` -- the frontend will send it before we've been created
-		this.enable();
 	}
 
 	get enabled(): boolean {
@@ -32,11 +32,7 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 	}
 
 	enable(): void {
-		if (debuggerDomains.getDOM()) {
-			throw new Error('One DOMDomainDebugger may be enabled at a time.');
-		} else {
-			debuggerDomains.setDOM(this);
-		}
+		debuggerDomains.setDOM(this);
 		this._enabled = true;
 	}
 
@@ -92,12 +88,30 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 		return;
 	}
 
-	resolveNode(params: inspectorCommands.DOMDomain.ResolveNodeMethodArguments): { object: inspectorCommands.RuntimeDomain.RemoteObject } {
-		return null;
+	resolveNode(params: inspectorCommands.DOMDomain.ResolveNodeMethodArguments & { backendNodeId?: number }, client?: InspectorClient): { object: inspectorCommands.RuntimeDomain.RemoteObject } {
+		if (!client?.objects) {
+			// The DevTools proxy answers with `__inspector.getViewById` instead.
+			return null;
+		}
+		const view = getViewForNodeParams(params);
+		if (!view) {
+			throw new InspectorError(-32000, 'No node with the given id found');
+		}
+
+		return { object: client.objects.wrap(view, { objectGroup: params.objectGroup }) as inspectorCommands.RuntimeDomain.RemoteObject };
 	}
 
-	setInspectedNode(params: { nodeId: number }): void {
-		setInspectedNode(params.nodeId);
+	requestNode(params: { objectId: string }, client: InspectorClient): { nodeId: number } {
+		return { nodeId: viewForObject(client, params.objectId)._domId };
+	}
+
+	setInspectedNode(params: { nodeId: number }, client?: InspectorClient): void {
+		if (client?.objects) {
+			const nodeId = params.nodeId;
+			client.objects.setInspected(() => getViewById(nodeId));
+		} else {
+			setInspectedNode(params.nodeId);
+		}
 	}
 
 	getBoxModel(params: { nodeId?: number; backendNodeId?: number }) {
@@ -121,3 +135,17 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 		return { nodeIds: (params?.backendNodeIds ?? []).map((id) => (getNodeById(id) ? id : 0)) };
 	}
 }
+
+function describeView(view: ViewBase): string {
+	const classes = (view.className ?? '').trim();
+
+	return `${view.typeName}${view.id ? `#${view.id}` : ''}${classes ? `.${classes.split(/\s+/).join('.')}` : ''}`;
+}
+
+markAsNode(ViewBase.prototype, describeView);
+
+backend().then((name) => {
+	if (name === 'legacy') {
+		exposeInspectedNodeGlobal();
+	}
+});
