@@ -130,6 +130,6 @@ describe('dependency configs', () => {
 	it('names the dependency whose config uses a top-level await, and how to leave it out', async () => {
 		dependencies.list = [['tla-dep', tlaDir]];
 		const { loadExternalConfigs } = await load();
-		expect(() => loadExternalConfigs()).toThrow(/tla-dep.*top-level await.*exclude: \['tla-dep'\]/);
+		expect(() => loadExternalConfigs()).toThrow(/tla-dep.*top-level await.*baseConfig: \{ dependencyConfigs: \{ exclude: \['tla-dep'\] \} \}/);
 	});
 });
