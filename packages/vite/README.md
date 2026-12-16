@@ -201,6 +201,77 @@ export default {
 
 3) Enjoy Vite.
 
+### Dependency configs (`nativescript.vite.mjs`)
+
+A dependency listed in the app's `package.json` can ship a `nativescript.vite.mjs` at its
+root (`@nativescript/tailwind` does, for its PostCSS chain). The flavor configs apply each
+one, in dependency order, as their last step, and return the result.
+
+Its default export is either a Vite config, which is merged in, or a function. The function
+gets the config built so far (the flavor's whole config, plus what earlier dependencies
+applied) and what the build is for. Like a Vite plugin's `config` hook, it can change that
+config in place, to remove or replace what merging can't, and it can return a config to
+merge:
+
+```js
+// nativescript.vite.mjs
+export default (config, { mode, platform, hmr, flavor }) => {
+	config.resolve.conditions = config.resolve.conditions.filter((condition) => condition !== 'browser');
+	return { define: { __MY_PLUGIN_PLATFORM__: JSON.stringify(platform) } };
+};
+```
+
+Its plugins go at the end of the plugin list; one that must run earlier sets `enforce: 'pre'`.
+
+The file is loaded synchronously while the flavor config runs, so it can't use a top-level
+`await`; the build stops with an error naming the dependency. Async work belongs in a plugin
+hook.
+
+Your `vite.config` gets the final config, so it has the last word on all of it:
+
+```ts
+import { defineConfig, type PluginOption } from 'vite';
+import { typescriptConfig } from '@nativescript/vite/typescript';
+
+export default defineConfig(({ mode }) => {
+	const config = typescriptConfig({ mode });
+	config.define = { ...config.define, __MY_FLAG__: 'true' };
+	// Drop a plugin a dependency adds:
+	config.plugins = (config.plugins as PluginOption[]).flat(Infinity as 1).filter((plugin: any) => plugin?.name !== 'some-dependency-plugin');
+	return config;
+});
+```
+
+`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
+
+As in Vite, nothing is copied for you: `mergeConfig` shares nested objects between the configs
+it merges and its result. Each flavor config call builds a new config, but an object that a
+dependency's `nativescript.vite.mjs` creates once, outside its function, is shared by every call,
+and your config is evaluated again when the dev server restarts. So change nested values with
+`mergeConfig`, or by replacing them, rather than in place:
+
+```ts
+// Adds the plugin again on each restart if the dependency shares the array:
+config.css.postcss.plugins.push(myPlugin);
+
+// Safe:
+return mergeConfig(config, { css: { postcss: { plugins: [myPlugin] } } });
+```
+
+A dependency avoids this by exporting a function that creates its objects on each call.
+
+To choose which dependencies' configs apply, pass `dependencyConfigs` to the flavor config.
+Left-out dependencies' files aren't loaded at all:
+
+```ts
+typescriptConfig({ mode }, { dependencyConfigs: { exclude: ['some-plugin'] } }); // all but these
+typescriptConfig({ mode }, { dependencyConfigs: { include: ['@nativescript/tailwind'] } }); // only these
+typescriptConfig({ mode }, { dependencyConfigs: false }); // none
+```
+
+A package in both lists is excluded. A config built on `baseConfig` from
+`@nativescript/vite/framework` passes the same `dependencyConfigs` to `baseConfig`.
+
 ### Runtime builtin modules (`ns:` / `node:`)
 
 The NativeScript runtimes provide builtin modules under the `ns:` scheme (`ns:util`, `ns:module`, `ns:worker_threads`, …) and resolve them themselves. Every `ns:` import is left as-is in the output, including modules added in future runtime versions, and so is `node:module`. This covers `vite build`, workers and HMR dev sessions.

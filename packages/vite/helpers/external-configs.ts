@@ -1,106 +1,139 @@
-import type { Plugin, PluginOption, UserConfig } from 'vite';
+import type { UserConfig } from 'vite';
 import { mergeConfig } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
-import { pathToFileURL } from 'url';
 
+import { getCliFlags, resolvePlatform } from './cli-flags.js';
 import { getAllDependencies, getDependencyPath } from './utils.js';
 import { resolveVerboseFlag } from './logging.js';
 const require = createRequire(import.meta.url);
 
-let cached: Promise<UserConfig[]> | null = null;
+/** What a dependency config function is told about the build. */
+export interface DependencyConfigContext {
+	mode: 'development' | 'production';
+	platform: string | undefined;
+	hmr: boolean;
+	flavor: string;
+}
 
 /**
- * Discover each dependency's optional `nativescript.vite.mjs` and collect the
- * config object every one returns.
- *
- * `require()` handles plain CommonJS configs and — on Node 22+ — most ESM `.mjs`
- * configs too (via require-of-ESM). A config that genuinely can't be loaded
- * synchronously (older Node, or a config that uses top-level await, which
- * require-of-ESM rejects) is loaded with `await import()` instead, so it is
- * still applied rather than silently dropped.
+ * The default export of a dependency's `nativescript.vite.mjs`: a config to
+ * merge, or a function given the config built so far, which it may change in
+ * place, and that may return a config to merge.
  */
-async function collectExternalConfigs(): Promise<UserConfig[]> {
-	const merges: UserConfig[] = [];
-	const verbose = resolveVerboseFlag();
+export type DependencyViteConfig = UserConfig | ((config: UserConfig, context: DependencyConfigContext) => UserConfig | void);
 
-	for (const dependency of getAllDependencies()) {
-		const packagePath = getDependencyPath(dependency);
+/**
+ * Which dependencies' `nativescript.vite.mjs` apply, by package name: all of
+ * them (`true`, the default), none (`false`), only those in `include`, or all
+ * but those in `exclude`. A package in both lists is excluded.
+ */
+export type DependencyConfigsSetting = boolean | { include?: string[]; exclude?: string[] };
 
-		if (!packagePath) {
-			continue;
-		}
+export interface DependencyConfigsOptions {
+	/**
+	 * Default `true`: every dependency's `nativescript.vite.mjs` applies.
+	 * `'last'` applies none here: the caller applies them, with
+	 * `applyDependencyConfigs`, after adding its own config.
+	 */
+	dependencyConfigs?: DependencyConfigsSetting | 'last';
+}
 
-		const configPath = path.join(packagePath, 'nativescript.vite.mjs');
+interface LoadedDependencyConfig {
+	dependency: string;
+	configPath: string;
+	config: DependencyViteConfig;
+}
 
-		if (!fs.existsSync(configPath)) {
-			continue;
-		}
+// Keyed by dependency; `null` when it has no usable config.
+const loaded = new Map<string, LoadedDependencyConfig | null>();
 
+function isSelected(dependency: string, setting: DependencyConfigsSetting = true): boolean {
+	if (typeof setting === 'boolean') return setting;
+	if (setting.exclude?.includes(dependency)) return false;
+	return !setting.include || setting.include.includes(dependency);
+}
+
+/**
+ * Loads a dependency's optional `nativescript.vite.mjs`, once per process.
+ *
+ * Loaded synchronously, so that the flavor configs return the final config and
+ * the app's own config can change any of it. `require()` loads ES modules on
+ * every Node version Vite supports, except ones with a top-level await.
+ */
+function loadDependencyConfig(dependency: string): LoadedDependencyConfig | null {
+	if (loaded.has(dependency)) return loaded.get(dependency)!;
+	let result: LoadedDependencyConfig | null = null;
+	const packagePath = getDependencyPath(dependency);
+	const configPath = packagePath ? path.join(packagePath, 'nativescript.vite.mjs') : undefined;
+	if (configPath && fs.existsSync(configPath)) {
+		let externalModule: any;
 		try {
-			const externalModule = require(configPath);
-			const externalConfig = externalModule?.default ?? externalModule;
-			merges.push(externalConfig());
-			if (verbose) console.log(`Merged external config: ${configPath}`);
+			externalModule = require(configPath);
 		} catch (err: any) {
-			if (err?.code === 'ERR_REQUIRE_ESM' || err?.code === 'ERR_REQUIRE_ASYNC_MODULE' || /require.*ES Module/i.test(String(err))) {
-				try {
-					const mod = await import(pathToFileURL(configPath).href);
-					const externalConfig = mod?.default ?? mod;
-					merges.push(externalConfig());
-					if (verbose) console.log(`Merged external config: ${configPath}`);
-				} catch (importErr) {
-					console.warn(`Unable to apply external config ${configPath}: ${importErr}`);
-				}
-			} else {
-				console.warn(`Unable to apply external config ${configPath}: ${err}`);
+			if (err?.code === 'ERR_REQUIRE_ASYNC_MODULE') {
+				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead; until then, the app can leave it out with the flavor config's \`dependencyConfigs: { exclude: ['${dependency}'] }\`.`);
 			}
+			if (err?.code === 'ERR_REQUIRE_ESM') {
+				throw new Error(`${configPath} (from ${dependency}) is an ES module, which this Node.js version can't load synchronously. Use the Node.js version Vite requires (^20.19.0 or >=22.12.0).`);
+			}
+			console.warn(`Unable to apply external config ${configPath}: ${err}`);
+		}
+		const config = externalModule?.default ?? externalModule;
+		if (typeof config === 'function' || (typeof config === 'object' && config !== null)) {
+			result = { dependency, configPath, config };
+		} else if (externalModule) {
+			console.warn(`Unable to apply external config ${configPath}: its default export must be a Vite config or a function.`);
 		}
 	}
-
-	return merges;
+	loaded.set(dependency, result);
+	return result;
 }
 
-function loadExternalConfigs(): Promise<UserConfig[]> {
-	cached ??= collectExternalConfigs();
-	return cached;
+/** The selected dependencies' `nativescript.vite.mjs`, in dependency order. */
+export function loadExternalConfigs(setting?: DependencyConfigsSetting): LoadedDependencyConfig[] {
+	return getAllDependencies()
+		.filter((dependency) => isSelected(dependency, setting))
+		.map(loadDependencyConfig)
+		.filter((entry): entry is LoadedDependencyConfig => !!entry);
 }
+
+// Marks a config the dependency configs were applied to; survives `mergeConfig`.
+const APPLIED_MARKER = 'ns-dependency-configs-applied';
 
 /**
- * Vite plugins that apply every dependency's optional `nativescript.vite.mjs`
- * config to the build.
+ * Applies the dependency configs to a flavor's config. A flavor config returns
+ * its config through this, last, having passed `dependencyConfigs: 'last'` to
+ * `baseConfig` (or to the flavor config it builds on), so that each dependency
+ * config sees the flavor's whole config, and the app's own config sees theirs.
+ * Without that, `baseConfig` applies them.
  *
- * Discovery runs only once Vite resolves the config — which it awaits — rather
- * than synchronously while assembling the base config. That is what lets ESM
- * configs (including ones using top-level await, which can't be `require()`d)
- * load via `import()` and still apply, without forcing the config factory or
- * any app's `vite.config.ts` to become async.
- *
- * Vite ignores `plugins` returned from a `config` hook, so each config's
- * `plugins` are contributed through a thenable entry that Vite flattens into
- * the plugin list; everything else is merged by the `config` hook.
+ * Applying them again duplicates what they add, so a config they were applied
+ * to is returned as it is.
  */
-export function externalConfigsPlugin(): PluginOption[] {
-	const configPlugin: Plugin = {
-		name: 'ns-external-configs',
-		async config() {
-			const merges = await loadExternalConfigs();
-			if (!merges.length) {
-				return undefined;
-			}
-			return merges.reduce<UserConfig>((acc, { plugins: _plugins, ...config }) => mergeConfig(acc, config), {});
-		},
-	};
+export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
+	if (dependencyConfigs === 'last') return config;
+	if ((config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
+		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or to the flavor config it builds on, to apply them after its own config.`);
+		return config;
+	}
+	const dependencies = loadExternalConfigs(dependencyConfigs);
+	if (!dependencies.length) return config;
+	config = { ...config, plugins: [...(config.plugins ?? []), { name: APPLIED_MARKER }] };
+	const cliFlags = getCliFlags();
+	const targetMode = mode === 'development' ? 'development' : 'production';
+	const context: DependencyConfigContext = { mode: targetMode, platform: resolvePlatform(cliFlags), hmr: targetMode === 'development' && !!cliFlags.hmr, flavor };
+	const verbose = resolveVerboseFlag();
 
-	// Vite only calls `.then` on plugin entries, so a thenable keeps discovery
-	// lazy instead of starting it whenever the base config is built.
-	const externalPlugins: PromiseLike<PluginOption[]> = {
-		then: (onfulfilled, onrejected) =>
-			loadExternalConfigs()
-				.then((configs) => configs.map((config) => config.plugins ?? []))
-				.then(onfulfilled, onrejected),
-	};
-
-	return [configPlugin, externalPlugins as Promise<PluginOption[]>];
+	for (const { configPath, config: dependencyConfig } of dependencies) {
+		try {
+			const result = typeof dependencyConfig === 'function' ? dependencyConfig(config, context) : dependencyConfig;
+			if (result) config = mergeConfig(config, result);
+			if (verbose) console.log(`Applied external config: ${configPath}`);
+		} catch (err) {
+			console.warn(`Unable to apply external config ${configPath}: ${err}`);
+		}
+	}
+	return config;
 }

@@ -22,7 +22,7 @@ import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
-import { externalConfigsPlugin } from '../helpers/external-configs.js';
+import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
@@ -79,7 +79,12 @@ function resolvePackageRoots() {
 	return packageRoots;
 }
 
-export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }): UserConfig => {
+/**
+ * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` this config
+ * gets, or `'last'` when its caller applies them itself, with
+ * `applyDependencyConfigs`, after adding its own config.
+ */
+export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; flavor?: string } & DependencyConfigsOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -267,8 +272,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...nativeImports,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
-			// Apply any dependency-provided `nativescript.vite.mjs` configs.
-			...externalConfigsPlugin(),
 			createPlatformCssPlugin(platform),
 			postcssConfigPlugin({ platform, postcssImport }),
 			...createNativeClassTransformerPlugin(),
@@ -458,5 +461,5 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		},
 	} as UserConfig;
 
-	return baseViteConfig;
+	return applyDependencyConfigs(baseViteConfig, { mode, flavor, dependencyConfigs });
 };

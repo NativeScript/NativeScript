@@ -4,6 +4,7 @@ export * from './configuration/typescript.js';
 
 // App components plugin for custom Android Activity/Application classes
 export { appComponentsPlugin, type AppComponentsOptions } from './helpers/app-components.js';
+export type { DependencyConfigContext, DependencyConfigsOptions, DependencyConfigsSetting, DependencyViteConfig } from './helpers/external-configs.js';
 
 // Helper for parsing `--env.foo=bar` style flags forwarded by the NativeScript
 // CLI (and any other `vite … -- --env.X=Y` invocation). Exposed so apps with a
