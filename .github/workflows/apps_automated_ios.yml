@@ -65,6 +65,9 @@ jobs:
         with:
           node-version: 23.5.0
 
+      - name: Install xcodeproj
+        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
+
       - name: Setup
         run: |
           npm run setup
