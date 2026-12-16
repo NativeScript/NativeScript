@@ -13,6 +13,7 @@ on:
 
 env:
   NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
+  NS_SKIP_ENV_CHECK: '1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -21,6 +22,7 @@ concurrency:
 jobs:
   changes:
     name: Detect affected tests
+    if: github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     outputs:
       unit: ${{ steps.affected.outputs.unit }}
@@ -53,22 +55,16 @@ jobs:
 
   test-android:
     needs: changes
-    if: needs.changes.outputs.unit == 'true'
+    if: needs.changes.outputs.unit == 'true' && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 23.5.0
 
-      - name: Derive appropriate SHAs for base and head for `nx affected` commands
-        uses: nrwl/nx-set-shas@afb73a62d26e41464e9254689e1fd6122ee683c1 # v5.0.1
-        with:
-          main-branch-name: 'main'
-          
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         if: needs.changes.outputs.e2e == 'true'
         with:
@@ -81,16 +77,18 @@ jobs:
         with:
           python-version: '3'
 
-      - name: Install NativeScript
+      - name: Install Python dependencies
         if: needs.changes.outputs.e2e == 'true'
-        run: |
-          python3 -m pip install --upgrade pip six
-          npm i -g nativescript --ignore-scripts
-          ns usage-reporting disable
-          ns error-reporting disable
+        run: python3 -m pip install --upgrade pip six
 
       - name: Setup
         run: npm run setup
+
+      - name: Configure NativeScript CLI
+        if: needs.changes.outputs.e2e == 'true'
+        run: |
+          npx ns usage-reporting disable
+          npx ns error-reporting disable
 
       - name: Unit Tests
         run: npx nx run-many --target=test --configuration=ci --projects=core

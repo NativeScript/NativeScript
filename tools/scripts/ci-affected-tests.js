@@ -32,6 +32,8 @@ const WEBPACK_TESTS_ONLY = [/^packages\/webpack5\/__tests__\//, /^packages\/webp
 // Native or platform-qualified sources that only one platform builds.
 const platformOnly = (target) => [new RegExp(`\\.${target}\\.[a-z]+$`), new RegExp(`^packages/core/platforms/${target}/`), new RegExp(`^packages/(ui-mobile-base|winter-tc)/${target}/`), new RegExp(`^packages/(ui-mobile-base|winter-tc)/build\\.${target}\\.sh$`), new RegExp(`^\\.github/workflows/apps_automated_${target}\\.yml$`)];
 const APPLE_ONLY = [/\.(visionos|tvos)\.[a-z]+$/];
+// Core unit tests run in Node on the Linux (Android) workflow and resolve .ios.ts.
+const IOS_CORE_SOURCE = /^packages\/core\/.*\.ios\.[a-z]+$/;
 
 const matches = (rules, file) => rules.some((rule) => rule.test(file));
 
@@ -47,6 +49,10 @@ lines.on('line', (line) => {
 		return;
 	}
 	if (matches(UNIT_ONLY, file)) {
+		unit = true;
+		return;
+	}
+	if (platform === 'android' && IOS_CORE_SOURCE.test(file)) {
 		unit = true;
 		return;
 	}

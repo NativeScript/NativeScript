@@ -365,7 +365,9 @@ export function test_raises_onerror_Event(done) {
 	xhr.onerror = () => {
 		done(null);
 	};
-	xhr.open('GET', 'https://no-such-domain.nativescript.org');
+	// Use a closed loopback port so the request fails deterministically without
+	// waiting on slow/flaky external recursive DNS timeouts.
+	xhr.open('GET', 'https://127.0.0.1:1');
 	xhr.send();
 }
 

@@ -22,9 +22,9 @@ on:
         default: next
       ios-runner:
         description: 'macOS runner label'
-        default: xcode-27
+        default: offstage-macos
       xcode-version:
-        description: 'Xcode version for setup-xcode'
+        description: 'Xcode version for setup-xcode (ignored on offstage-* runners)'
         default: latest-stable
       runtime-types:
         description: '@nativescript/runtime-types version the iOS typings are checked with'
@@ -106,8 +106,10 @@ jobs:
       VARIANT: ${{ inputs.variant }}
       RUNTIME: ${{ inputs.ios-runtime }}
       RUNTIME_TYPES: ${{ inputs.runtime-types }}
+      NS_SKIP_ENV_CHECK: '1'
     steps:
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        if: ${{ !startsWith(inputs.ios-runner, 'offstage-') }}
         with:
           xcode-version: ${{ inputs.xcode-version }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,6 +119,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Install xcodeproj
+        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
       - name: Install NativeScript
         run: |
           npm i -g nativescript --ignore-scripts
