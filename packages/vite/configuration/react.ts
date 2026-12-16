@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
-import { applyDependencyConfigs } from '../helpers/external-configs.js';
+import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
 
@@ -19,7 +19,7 @@ const jsxRuntimeShimPath = resolve(dirname(__dirname), 'shims', 'react-jsx-runti
 // So, unlike the native-element `react-nativescript` path, there is NO
 // `react-dom -> react-nativescript` aliasing here: the web markup renders as-is
 // through dominative + masonkit, exactly like the Solid flavor.
-export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): UserConfig => {
+export const reactConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
 	const config = mergeConfig(baseConfig({ mode, flavor: 'react' }), {
 		plugins: [
 			...getTypeCheckPlugins('react', options.typeCheck),
@@ -43,5 +43,5 @@ export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): Us
 			include: ['react', 'react-reconciler'],
 		},
 	});
-	return applyDependencyConfigs(config, { mode, flavor: 'react' });
+	return applyDependencyConfigs(config, { mode, flavor: 'react', dependencyConfigs: options.dependencyConfigs });
 };

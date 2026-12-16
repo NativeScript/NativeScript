@@ -95,8 +95,8 @@ describe('dependency configs', () => {
 	it('loads each file once per process, and runs its function on every flavor config', async () => {
 		dependencies.list = [['legacy-dep', legacyDir]];
 		const { applyDependencyConfigs, loadExternalConfigs } = await load();
-		const loaded = loadExternalConfigs();
-		expect(loadExternalConfigs()).toBe(loaded);
+		const [loaded] = loadExternalConfigs();
+		expect(loadExternalConfigs()[0]).toBe(loaded);
 		applyDependencyConfigs(flavorConfig(), { mode: 'production', flavor: 'typescript' });
 		applyDependencyConfigs(flavorConfig(), { mode: 'production', flavor: 'typescript' });
 		expect(globals.__nsExternalConfigCalls).toBe(2);
@@ -113,9 +113,23 @@ describe('dependency configs', () => {
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining(path.join(throwingDir, 'nativescript.vite.mjs')));
 	});
 
-	it('names the dependency whose config uses a top-level await', async () => {
+	it('applies only the dependencies dependencyConfigs selects, and loads no other', async () => {
+		dependencies.list = [
+			['object-dep', objectDir],
+			['legacy-dep', legacyDir],
+			['tla-dep', tlaDir],
+		];
+		const { applyDependencyConfigs } = await load();
+		const defines = (dependencyConfigs: unknown) => applyDependencyConfigs(flavorConfig(), { mode: 'development', flavor: 'typescript', dependencyConfigs: dependencyConfigs as any }).define;
+		expect(defines({ exclude: ['tla-dep', 'legacy-dep'] })).toEqual({ __BASE__: 'true', __OBJECT__: '"object"' });
+		expect(defines({ include: ['legacy-dep', 'object-dep'], exclude: ['object-dep'] })).toEqual({ __BASE__: 'true', __LEGACY__: '"legacy"' });
+		expect(defines(false)).toEqual({ __BASE__: 'true' });
+		expect(globals.__nsExternalConfigCalls).toBe(1);
+	});
+
+	it('names the dependency whose config uses a top-level await, and how to leave it out', async () => {
 		dependencies.list = [['tla-dep', tlaDir]];
 		const { loadExternalConfigs } = await load();
-		expect(() => loadExternalConfigs()).toThrow(/tla-dep.*top-level await/);
+		expect(() => loadExternalConfigs()).toThrow(/tla-dep.*top-level await.*exclude: \['tla-dep'\]/);
 	});
 });

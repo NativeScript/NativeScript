@@ -241,9 +241,20 @@ export default defineConfig(({ mode }) => {
 });
 ```
 
-`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win. A
-config built on `baseConfig` from `@nativescript/vite/framework` applies dependency configs
-by returning through `applyDependencyConfigs(config, { mode, flavor })`.
+`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
+
+To choose which dependencies' configs apply, pass `dependencyConfigs` to the flavor config.
+Left-out dependencies' files aren't loaded at all:
+
+```ts
+typescriptConfig({ mode }, { dependencyConfigs: { exclude: ['some-plugin'] } }); // all but these
+typescriptConfig({ mode }, { dependencyConfigs: { include: ['@nativescript/tailwind'] } }); // only these
+typescriptConfig({ mode }, { dependencyConfigs: false }); // none
+```
+
+A package in both lists is excluded. A config built on `baseConfig` from
+`@nativescript/vite/framework` applies dependency configs by returning through
+`applyDependencyConfigs(config, { mode, flavor, dependencyConfigs })`.
 
 ### Runtime builtin modules (`ns:` / `node:`)
 

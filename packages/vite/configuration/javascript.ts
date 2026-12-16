@@ -1,7 +1,7 @@
 import { mergeConfig, type Plugin, type UserConfig } from 'vite';
 import path from 'node:path';
 import { baseConfig } from './base.js';
-import { applyDependencyConfigs } from '../helpers/external-configs.js';
+import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getProjectAppPath, resolveProjectGlobalCssPath } from '../helpers/utils.js';
 import { resolveProjectMainEntryPath } from '../hmr/server/vite-plugin.js';
@@ -81,7 +81,7 @@ function createBundlerContextPlugin(opts: { excludeGlobalStylesheet?: boolean } 
 	};
 }
 
-export const javascriptConfig = ({ mode }): UserConfig => {
+export const javascriptConfig = ({ mode }, options: DependencyConfigsOptions = {}): UserConfig => {
 	// Declare the flavor explicitly (like every other config) so baseConfig's
 	// flavor — which gates the virtual:ns-ui-registration plugin paired with
 	// the entry's import emission — never depends on deps-based detection.
@@ -89,5 +89,5 @@ export const javascriptConfig = ({ mode }): UserConfig => {
 	const config = mergeConfig(baseConfig({ mode, flavor: 'javascript' }), {
 		plugins: [createXmlLoaderPlugin('ns-xml-loader-js'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-js')],
 	});
-	return applyDependencyConfigs(config, { mode, flavor: 'javascript' });
+	return applyDependencyConfigs(config, { mode, flavor: 'javascript', dependencyConfigs: options.dependencyConfigs });
 };

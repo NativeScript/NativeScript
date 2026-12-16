@@ -24,55 +24,75 @@ export interface DependencyConfigContext {
  */
 export type DependencyViteConfig = UserConfig | ((config: UserConfig, context: DependencyConfigContext) => UserConfig | void);
 
+/**
+ * Which dependencies' `nativescript.vite.mjs` apply, by package name: all of
+ * them (`true`, the default), none (`false`), only those in `include`, or all
+ * but those in `exclude`. A package in both lists is excluded.
+ */
+export type DependencyConfigsSetting = boolean | { include?: string[]; exclude?: string[] };
+
+export interface DependencyConfigsOptions {
+	/** Default `true`: every dependency's `nativescript.vite.mjs` applies. */
+	dependencyConfigs?: DependencyConfigsSetting;
+}
+
 interface LoadedDependencyConfig {
+	dependency: string;
 	configPath: string;
 	config: DependencyViteConfig;
 }
 
-let cached: LoadedDependencyConfig[] | null = null;
+// Keyed by dependency; `null` when it has no usable config.
+const loaded = new Map<string, LoadedDependencyConfig | null>();
+
+function isSelected(dependency: string, setting: DependencyConfigsSetting = true): boolean {
+	if (typeof setting === 'boolean') return setting;
+	if (setting.exclude?.includes(dependency)) return false;
+	return !setting.include || setting.include.includes(dependency);
+}
 
 /**
- * Each dependency's optional `nativescript.vite.mjs`, in dependency order,
- * loaded once per process.
+ * Loads a dependency's optional `nativescript.vite.mjs`, once per process.
  *
  * Loaded synchronously, so that the flavor configs return the final config and
  * the app's own config can change any of it. `require()` loads ES modules on
  * every Node version Vite supports, except ones with a top-level await.
  */
-export function loadExternalConfigs(): LoadedDependencyConfig[] {
-	if (cached) return cached;
-	const configs: LoadedDependencyConfig[] = [];
-
-	for (const dependency of getAllDependencies()) {
-		const packagePath = getDependencyPath(dependency);
-		if (!packagePath) continue;
-
-		const configPath = path.join(packagePath, 'nativescript.vite.mjs');
-		if (!fs.existsSync(configPath)) continue;
-
+function loadDependencyConfig(dependency: string): LoadedDependencyConfig | null {
+	if (loaded.has(dependency)) return loaded.get(dependency)!;
+	let result: LoadedDependencyConfig | null = null;
+	const packagePath = getDependencyPath(dependency);
+	const configPath = packagePath ? path.join(packagePath, 'nativescript.vite.mjs') : undefined;
+	if (configPath && fs.existsSync(configPath)) {
 		let externalModule: any;
 		try {
 			externalModule = require(configPath);
 		} catch (err: any) {
 			if (err?.code === 'ERR_REQUIRE_ASYNC_MODULE') {
-				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead.`);
+				throw new Error(`${configPath} (from ${dependency}) uses a top-level await, so it can't be loaded while the app's Vite config is built. Its package should do that work in a plugin hook instead; until then, the app can leave it out with the flavor config's \`dependencyConfigs: { exclude: ['${dependency}'] }\`.`);
 			}
 			if (err?.code === 'ERR_REQUIRE_ESM') {
 				throw new Error(`${configPath} (from ${dependency}) is an ES module, which this Node.js version can't load synchronously. Use the Node.js version Vite requires (^20.19.0 or >=22.12.0).`);
 			}
 			console.warn(`Unable to apply external config ${configPath}: ${err}`);
-			continue;
 		}
 		const config = externalModule?.default ?? externalModule;
-		if (typeof config !== 'function' && (typeof config !== 'object' || config === null)) {
+		if (typeof config === 'function' || (typeof config === 'object' && config !== null)) {
+			result = { dependency, configPath, config };
+		} else if (externalModule) {
 			console.warn(`Unable to apply external config ${configPath}: its default export must be a Vite config or a function.`);
-			continue;
 		}
-		configs.push({ configPath, config });
 	}
+	loaded.set(dependency, result);
+	return result;
+}
 
-	cached = configs;
-	return configs;
+/** The selected dependencies' `nativescript.vite.mjs`, in dependency order. */
+export function loadExternalConfigs(setting?: DependencyConfigsSetting): LoadedDependencyConfig[] {
+	return getAllDependencies()
+		.filter((dependency) => isSelected(dependency, setting))
+		.map(loadDependencyConfig)
+		.filter((entry): entry is LoadedDependencyConfig => !!entry);
 }
 
 /**
@@ -80,13 +100,13 @@ export function loadExternalConfigs(): LoadedDependencyConfig[] {
  * returns its config through this, last, so that each dependency config sees
  * the flavor's whole config, and the app's own config sees theirs.
  */
-export function applyDependencyConfigs(config: UserConfig, { mode, flavor }: { mode: string; flavor: string }): UserConfig {
+export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
 	const cliFlags = getCliFlags();
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const context: DependencyConfigContext = { mode: targetMode, platform: resolvePlatform(cliFlags), hmr: targetMode === 'development' && !!cliFlags.hmr, flavor };
 	const verbose = resolveVerboseFlag();
 
-	for (const { configPath, config: dependencyConfig } of loadExternalConfigs()) {
+	for (const { configPath, config: dependencyConfig } of loadExternalConfigs(dependencyConfigs)) {
 		try {
 			const result = typeof dependencyConfig === 'function' ? dependencyConfig(config, context) : dependencyConfig;
 			if (result) config = mergeConfig(config, result);

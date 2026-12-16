@@ -71,24 +71,24 @@ export default defineConfig(({ mode }) => octaneConfig({ mode }));
 ```ts
 // src/index.ts
 import { mergeConfig, type UserConfig } from 'vite';
-import { applyDependencyConfigs, baseConfig, getTypeCheckPlugins, registerFrameworkFlavor, type TypeCheckControlOptions } from '@nativescript/vite/framework';
+import { applyDependencyConfigs, baseConfig, getTypeCheckPlugins, registerFrameworkFlavor, type DependencyConfigsOptions, type TypeCheckControlOptions } from '@nativescript/vite/framework';
 import { frameworkVitePlugin } from 'my-framework/vite-plugin'; // the framework's own Vite plugin
 
 registerFrameworkFlavor({ flavor: 'octane' });
 
-export interface OctaneConfigOptions extends TypeCheckControlOptions {}
+export interface OctaneConfigOptions extends TypeCheckControlOptions, DependencyConfigsOptions {}
 
 export const octaneConfig = ({ mode }: { mode: string }, options: OctaneConfigOptions = {}): UserConfig => {
   const config = mergeConfig(baseConfig({ mode, flavor: 'octane' }), {
     plugins: [...getTypeCheckPlugins('typescript', options.typeCheck), frameworkVitePlugin()],
   });
-  return applyDependencyConfigs(config, { mode, flavor: 'octane' });
+  return applyDependencyConfigs(config, { mode, flavor: 'octane', dependencyConfigs: options.dependencyConfigs });
 };
 ```
 
 Register at module scope, before `baseConfig` runs. The flavor name must not be a built-in one. Registering the same name again replaces the definition.
 
-`applyDependencyConfigs` applies the app's dependency configs (`nativescript.vite.mjs`, such as `@nativescript/tailwind`'s) to the config. Call it last, on the whole config, so they see everything the flavor adds; without it the app gets none of them.
+`applyDependencyConfigs` applies the app's dependency configs (`nativescript.vite.mjs`, such as `@nativescript/tailwind`'s) to the config. Call it last, on the whole config, so they see everything the flavor adds; without it the app gets none of them. Pass on the app's `dependencyConfigs` option, which chooses the dependencies whose configs apply.
 
 `getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
 
@@ -135,7 +135,7 @@ registerFrameworkFlavor({
 ## Checklist
 
 - [ ] `registerFrameworkFlavor` runs at module scope, before `baseConfig({ flavor })`.
-- [ ] The config helper returns its config through `applyDependencyConfigs`, last.
+- [ ] The config helper returns its config through `applyDependencyConfigs`, last, with the app's `dependencyConfigs` option.
 - [ ] The config helper adds the framework's own Vite plugin, and that plugin emits stock Vite HMR payloads and uses `import.meta.hot`.
 - [ ] `package.json` declares `nativescript.vite.flavor` (+ `config` for `init`).
 - [ ] `server`, if set, has the same `flavor` and only the members the framework needs.
@@ -143,7 +143,7 @@ registerFrameworkFlavor({
 
 ## Reference
 
-- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `applyDependencyConfigs`, `getTypeCheckPlugins`, `resolveTypeCheckMode`; types `DependencyConfigContext`, `DependencyViteConfig`, `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`, `TypeCheckMode`.
+- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `applyDependencyConfigs`, `getTypeCheckPlugins`, `resolveTypeCheckMode`; types `DependencyConfigContext`, `DependencyConfigsOptions`, `DependencyConfigsSetting`, `DependencyViteConfig`, `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`, `TypeCheckMode`.
 - Project layout helpers, so a flavor's plugins agree with the NativeScript build: `getCliFlags`, `resolveVerboseFlag`, `getMonorepoWorkspaceRoot`, `getPackageJson`, `getProjectTSConfigPath`, `getProjectAppPath`, `getProjectAppRelativePath`, `resolveProjectMainEntryPath`, `viteUrlForFile`.
 - `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy; bootImports?(context); suppressLog?(message) }`, documented in `hmr/framework-flavors.ts`.
 - `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?(); entryBoundary?; verifyTransform?(); gatedEvents? }`, documented in `hmr/server/framework-strategy.ts`.
