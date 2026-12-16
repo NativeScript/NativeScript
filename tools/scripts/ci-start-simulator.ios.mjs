@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 /**
- * Ensures an available iOS Simulator exists, erases it, and boots it for CI.
- * Writes SIMULATOR_UDID to $GITHUB_ENV when running in GitHub Actions.
+ * Ensures an available iOS Simulator exists, erases it, and starts booting it for CI.
+ * Does not block on `bootstatus` so the simulator finishes booting while webpack/Xcode build.
  *
  * Usage: node tools/scripts/ci-start-simulator.ios.mjs [--dry-run]
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const STANDARD_IOS_RUNTIME = /^com\.apple\.CoreSimulator\.SimRuntime\.iOS-\d+-\d+$/;
@@ -101,10 +100,6 @@ async function main() {
 		return;
 	}
 
-	if (process.env.GITHUB_ENV) {
-		appendFileSync(process.env.GITHUB_ENV, `SIMULATOR_UDID=${target.udid}\n`);
-	}
-
 	simctl(['shutdown', target.udid], { ignoreError: true });
 	simctl(['erase', target.udid], { inherit: true });
 
@@ -115,8 +110,6 @@ async function main() {
 		await delay(30_000);
 		simctl(['boot', target.udid], { inherit: true });
 	}
-
-	simctl(['bootstatus', target.udid, '-b'], { inherit: true });
 }
 
 main().catch((error) => {

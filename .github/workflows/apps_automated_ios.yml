@@ -21,6 +21,7 @@ concurrency:
 jobs:
   changes:
     name: Detect affected tests
+    if: github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     outputs:
       unit: ${{ steps.affected.outputs.unit }}
@@ -53,8 +54,8 @@ jobs:
 
   test-ios:
     needs: changes
-    # Core unit tests also run in the Android workflow, on a Linux runner.
-    if: needs.changes.outputs.e2e == 'true'
+    # Core unit tests run on Linux in apps_automated_android.yml; this job runs iOS E2E only.
+    if: needs.changes.outputs.e2e == 'true' && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: offstage-macos
 
     steps:
@@ -64,33 +65,14 @@ jobs:
         with:
           node-version: 23.5.0
 
-      - name: Derive appropriate SHAs for base and head for `nx affected` commands
-        uses: nrwl/nx-set-shas@afb73a62d26e41464e9254689e1fd6122ee683c1 # v5.0.1
-        with:
-          main-branch-name: 'main'
-
-      - name: Install CocoaPods
-        run: ./tools/scripts/ci-install-cocoapods.ios.sh
-
-      - name: Install NativeScript
-        run: |
-          npm i -g nativescript --ignore-scripts
-          ns usage-reporting disable
-          ns error-reporting disable
-          # ns doctor
-
       - name: Setup
-        run: npm run setup
-
-      - name: Unit Tests
-        run: npx nx run-many --target=test --configuration=ci --projects=core
+        run: |
+          npm run setup
+          npx ns usage-reporting disable
+          npx ns error-reporting disable
 
       - name: Start iOS Simulator
         run: node tools/scripts/ci-start-simulator.ios.mjs
 
       - name: Run tests on iOS Simulator
         run: npx nx test apps-automated -c=ios
-
-      - name: Shutdown iOS Simulator
-        if: always() && env.SIMULATOR_UDID != ''
-        run: xcrun simctl shutdown "$SIMULATOR_UDID" 2>/dev/null || true
