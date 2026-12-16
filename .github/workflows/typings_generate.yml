@@ -120,9 +120,7 @@ jobs:
           package-manager-cache: false
       - name: Install NativeScript
         run: |
-          npm i -g --prefix "$RUNNER_TEMP/npm-global" nativescript --ignore-scripts
-          echo "$RUNNER_TEMP/npm-global/bin" >> "$GITHUB_PATH"
-          export PATH="$RUNNER_TEMP/npm-global/bin:$PATH"
+          npm i -g nativescript --ignore-scripts
           ns usage-reporting disable
           ns error-reporting disable
       - name: Generate the typings
