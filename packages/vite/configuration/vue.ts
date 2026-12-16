@@ -6,7 +6,7 @@ import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helper
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 
 export const vueConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
-	const config = mergeConfig(baseConfig({ mode, flavor: 'vue' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'vue', dependencyConfigs: 'last' }), {
 		resolve: {
 			// Compiled SFCs import from 'vue'; the real package would add runtime-dom and
 			// a second runtime-core, whose HMR records never see nativescript-vue's components.

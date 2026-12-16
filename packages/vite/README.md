@@ -253,8 +253,7 @@ typescriptConfig({ mode }, { dependencyConfigs: false }); // none
 ```
 
 A package in both lists is excluded. A config built on `baseConfig` from
-`@nativescript/vite/framework` applies dependency configs by returning through
-`applyDependencyConfigs(config, { mode, flavor, dependencyConfigs })`.
+`@nativescript/vite/framework` passes the same `dependencyConfigs` to `baseConfig`.
 
 ### Runtime builtin modules (`ns:` / `node:`)
 

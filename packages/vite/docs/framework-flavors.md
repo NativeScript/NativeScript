@@ -79,7 +79,7 @@ registerFrameworkFlavor({ flavor: 'octane' });
 export interface OctaneConfigOptions extends TypeCheckControlOptions, DependencyConfigsOptions {}
 
 export const octaneConfig = ({ mode }: { mode: string }, options: OctaneConfigOptions = {}): UserConfig => {
-  const config = mergeConfig(baseConfig({ mode, flavor: 'octane' }), {
+  const config = mergeConfig(baseConfig({ mode, flavor: 'octane', dependencyConfigs: 'last' }), {
     plugins: [...getTypeCheckPlugins('typescript', options.typeCheck), frameworkVitePlugin()],
   });
   return applyDependencyConfigs(config, { mode, flavor: 'octane', dependencyConfigs: options.dependencyConfigs });
@@ -88,7 +88,7 @@ export const octaneConfig = ({ mode }: { mode: string }, options: OctaneConfigOp
 
 Register at module scope, before `baseConfig` runs. The flavor name must not be a built-in one. Registering the same name again replaces the definition.
 
-`applyDependencyConfigs` applies the app's dependency configs (`nativescript.vite.mjs`, such as `@nativescript/tailwind`'s) to the config. Call it last, on the whole config, so they see everything the flavor adds; without it the app gets none of them. Pass on the app's `dependencyConfigs` option, which chooses the dependencies whose configs apply.
+`applyDependencyConfigs` applies the app's dependency configs (`nativescript.vite.mjs`, such as `@nativescript/tailwind`'s) to the config. Call it last, on the whole config, so they see everything the flavor adds, and pass `dependencyConfigs: 'last'` to `baseConfig` so it leaves them to you. A flavor that doesn't still gets them, from `baseConfig`, but they don't see what it adds. Pass on the app's `dependencyConfigs` option, which chooses the dependencies whose configs apply.
 
 `getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
 
@@ -135,7 +135,7 @@ registerFrameworkFlavor({
 ## Checklist
 
 - [ ] `registerFrameworkFlavor` runs at module scope, before `baseConfig({ flavor })`.
-- [ ] The config helper returns its config through `applyDependencyConfigs`, last, with the app's `dependencyConfigs` option.
+- [ ] The config helper passes `dependencyConfigs: 'last'` to `baseConfig`, and returns its config through `applyDependencyConfigs`, last, with the app's `dependencyConfigs` option.
 - [ ] The config helper adds the framework's own Vite plugin, and that plugin emits stock Vite HMR payloads and uses `import.meta.hot`.
 - [ ] `package.json` declares `nativescript.vite.flavor` (+ `config` for `init`).
 - [ ] `server`, if set, has the same `flavor` and only the members the framework needs.

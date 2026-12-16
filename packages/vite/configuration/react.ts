@@ -20,7 +20,7 @@ const jsxRuntimeShimPath = resolve(dirname(__dirname), 'shims', 'react-jsx-runti
 // `react-dom -> react-nativescript` aliasing here: the web markup renders as-is
 // through dominative + masonkit, exactly like the Solid flavor.
 export const reactConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
-	const config = mergeConfig(baseConfig({ mode, flavor: 'react' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'react', dependencyConfigs: 'last' }), {
 		plugins: [
 			...getTypeCheckPlugins('react', options.typeCheck),
 			rendererWrapperPlugin('@nativescript-community/react', '@nativescript/vite/hmr/frameworks/react/client/renderer.js'),

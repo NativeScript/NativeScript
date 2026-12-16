@@ -41,7 +41,7 @@ const buildSolidPlugins = (prod: boolean) => [
 
 export const solidConfig = ({ mode }, options: TypeCheckControlOptions & DependencyConfigsOptions = {}): UserConfig => {
 	const prod = mode !== 'development';
-	const config = mergeConfig(baseConfig({ mode, flavor: 'solid' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'solid', dependencyConfigs: 'last' }), {
 		plugins: [...getTypeCheckPlugins('solid', options.typeCheck), ...buildSolidPlugins(prod)],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'solid', dependencyConfigs: options.dependencyConfigs });

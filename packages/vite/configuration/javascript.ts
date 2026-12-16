@@ -86,7 +86,7 @@ export const javascriptConfig = ({ mode }, options: DependencyConfigsOptions = {
 	// flavor — which gates the virtual:ns-ui-registration plugin paired with
 	// the entry's import emission — never depends on deps-based detection.
 	const hmrActive = mode === 'development' && !!getCliFlags().hmr;
-	const config = mergeConfig(baseConfig({ mode, flavor: 'javascript' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'javascript', dependencyConfigs: 'last' }), {
 		plugins: [createXmlLoaderPlugin('ns-xml-loader-js'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-js')],
 	});
 	return applyDependencyConfigs(config, { mode, flavor: 'javascript', dependencyConfigs: options.dependencyConfigs });

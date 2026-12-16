@@ -76,7 +76,7 @@ describe('dependency configs', () => {
 		const config = applyDependencyConfigs(flavorConfig(), { mode: 'development', flavor: 'typescript' });
 		expect(config.define).toEqual({ __BASE__: 'true', __OBJECT__: '"object"', __LEGACY__: '"legacy"' });
 		expect(config.build?.sourcemap).toBe('hidden');
-		expect((config.plugins as any[]).map((plugin) => plugin.name)).toEqual(['flavor-plugin', 'legacy-plugin']);
+		expect((config.plugins as any[]).map((plugin) => plugin.name).filter((name) => name !== 'ns-dependency-configs-applied')).toEqual(['flavor-plugin', 'legacy-plugin']);
 	});
 
 	it("gives a function the flavor's config, with what earlier dependencies applied, to change in place", async () => {

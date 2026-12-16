@@ -95,18 +95,29 @@ export function loadExternalConfigs(setting?: DependencyConfigsSetting): LoadedD
 		.filter((entry): entry is LoadedDependencyConfig => !!entry);
 }
 
+// Marks a config the dependency configs were applied to; survives `mergeConfig`.
+const APPLIED_MARKER = 'ns-dependency-configs-applied';
+
 /**
- * Applies the dependency configs to a flavor's config. Every flavor config
- * returns its config through this, last, so that each dependency config sees
- * the flavor's whole config, and the app's own config sees theirs.
+ * Applies the dependency configs to a flavor's config. A flavor config returns
+ * its config through this, last, having passed `dependencyConfigs: 'last'` to
+ * `baseConfig`, so that each dependency config sees the flavor's whole config,
+ * and the app's own config sees theirs. Without that, `baseConfig` applies them.
  */
 export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
+	if ((config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
+		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config, by baseConfig; pass \`dependencyConfigs: 'last'\` to baseConfig to apply them after the flavor's own config.`);
+		return config;
+	}
+	const dependencies = loadExternalConfigs(dependencyConfigs);
+	if (!dependencies.length) return config;
+	config = { ...config, plugins: [...(config.plugins ?? []), { name: APPLIED_MARKER }] };
 	const cliFlags = getCliFlags();
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const context: DependencyConfigContext = { mode: targetMode, platform: resolvePlatform(cliFlags), hmr: targetMode === 'development' && !!cliFlags.hmr, flavor };
 	const verbose = resolveVerboseFlag();
 
-	for (const { configPath, config: dependencyConfig } of loadExternalConfigs(dependencyConfigs)) {
+	for (const { configPath, config: dependencyConfig } of dependencies) {
 		try {
 			const result = typeof dependencyConfig === 'function' ? dependencyConfig(config, context) : dependencyConfig;
 			if (result) config = mergeConfig(config, result);

@@ -44,7 +44,7 @@ export const svelteConfig = ({ mode }: { mode: string }, options: DependencyConf
 	assertSupportedSvelte();
 	assertHmrSupported(mode);
 
-	const config = mergeConfig(baseConfig({ mode, flavor: 'svelte' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'svelte', dependencyConfigs: 'last' }), {
 		resolve: {
 			conditions: SVELTE_5_CONDITIONS,
 			extensions: svelteExtensions(),

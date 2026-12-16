@@ -25,10 +25,14 @@ vi.mock('../helpers/utils.js', async (importOriginal) => ({
 
 describe('flavor configs with dependency configs', () => {
 	let typescriptConfig: typeof import('./typescript.js').typescriptConfig;
+	let baseConfig: typeof import('./base.js').baseConfig;
+	let applyDependencyConfigs: typeof import('../helpers/external-configs.js').applyDependencyConfigs;
 
 	beforeAll(async () => {
 		vi.spyOn(process, 'cwd').mockReturnValue(path.resolve(import.meta.dirname, '..'));
 		({ typescriptConfig } = await import('./typescript.js'));
+		({ baseConfig } = await import('./base.js'));
+		({ applyDependencyConfigs } = await import('../helpers/external-configs.js'));
 	});
 
 	afterAll(() => {
@@ -43,5 +47,21 @@ describe('flavor configs with dependency configs', () => {
 		expect(names(config)).not.toContain('ns-xml-loader-ts');
 		expect(config.build?.sourcemap).toBe('hidden');
 		expect(mergeConfig(config, { build: { sourcemap: true } }).build?.sourcemap).toBe(true);
+	});
+
+	it("are applied by baseConfig for a flavor that doesn't apply them last, without the flavor's own config", () => {
+		const config = mergeConfig(baseConfig({ mode: 'production', flavor: 'typescript' }), { plugins: [{ name: 'ns-xml-loader-ts' }] });
+		expect((globalThis as any).__nsDependencySawPlugins).not.toContain('ns-xml-loader-ts');
+		expect(config.build?.sourcemap).toBe('hidden');
+	});
+
+	it('are applied once, when a flavor applies them again without telling baseConfig', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const flavor = mergeConfig(baseConfig({ mode: 'production', flavor: 'typescript' }), { plugins: [{ name: 'ns-xml-loader-ts' }] });
+		(globalThis as any).__nsDependencySawPlugins = undefined;
+		expect(applyDependencyConfigs(flavor, { mode: 'production', flavor: 'typescript' })).toBe(flavor);
+		expect((globalThis as any).__nsDependencySawPlugins).toBeUndefined();
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("dependencyConfigs: 'last'"));
+		warn.mockRestore();
 	});
 });

@@ -22,6 +22,7 @@ import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
+import { applyDependencyConfigs, type DependencyConfigsSetting } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
@@ -78,7 +79,12 @@ function resolvePackageRoots() {
 	return packageRoots;
 }
 
-export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }): UserConfig => {
+/**
+ * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` this config
+ * gets, or `'last'` when its caller applies them itself, with
+ * `applyDependencyConfigs`, after adding its own config.
+ */
+export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; flavor?: string; dependencyConfigs?: DependencyConfigsSetting | 'last' }): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -455,5 +461,5 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		},
 	} as UserConfig;
 
-	return baseViteConfig;
+	return dependencyConfigs === 'last' ? baseViteConfig : applyDependencyConfigs(baseViteConfig, { mode, flavor, dependencyConfigs });
 };
