@@ -212,19 +212,9 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 	if (existsSync(fontsDir)) {
 		staticCopyTargets.push({ src: `${fontsDir}/**/*`.replace(/\\/g, '/'), dest: 'fonts', rename: { stripBase: fontsStripBase } });
 	}
-	// Under HMR `vite serve` writes the app's output itself (`hmr/server/dev-output.ts`).
-	// The only build such a process runs is an Android custom `Application`
-	// chunk, which needs none of the full build's CLI messages or static copies.
-	const devOutput = hmrActive
-		? {
-				platform,
-				outDir: path.resolve(projectRoot, distOutputFolder),
-				copyDirs: [
-					{ dir: assetsDir, dest: 'assets' },
-					{ dir: fontsDir, dest: 'fonts' },
-				],
-			}
-		: undefined;
+	// Under HMR `vite serve` writes the app's output itself (`hmr/server/dev-output.ts`),
+	// static copies included.
+	const devOutput = hmrActive ? { platform, outDir: path.resolve(projectRoot, distOutputFolder) } : undefined;
 
 	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them.
 	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
@@ -310,10 +300,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			// Copy static assets and fonts when present in project app root.
-			// Under HMR the dev output copies them, and the CLI restarts the app on
-			// its message; this plugin's serve half would answer the same change
-			// with a `full-reload`, i.e. a second restart.
-			...(staticCopyTargets.length && !hmrActive && !offlineFallbackBuild
+			...(staticCopyTargets.length && !offlineFallbackBuild
 				? viteStaticCopy({
 						targets: staticCopyTargets,
 						watch: { reloadPageOnChange: true },

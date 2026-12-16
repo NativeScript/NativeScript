@@ -383,6 +383,30 @@ A build (release, or a `--no-hmr` run) writes these files at the app root:
 
 Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
 
+### Copying other files
+
+The `assets/` and `fonts/` folders are copied with [`vite-plugin-static-copy`](https://github.com/sapphi-red/vite-plugin-static-copy). To ship other files, such as fonts or images kept in a shared folder outside the app, add your own `viteStaticCopy()` to the config. `dest` is relative to the app root on the device:
+
+```ts
+import { defineConfig, mergeConfig, UserConfig } from 'vite';
+import { viteStaticCopy } from 'vite-plugin-static-copy';
+import { typescriptConfig } from '@nativescript/vite/typescript';
+
+export default defineConfig(({ mode }): UserConfig => {
+	return mergeConfig(typescriptConfig({ mode }), {
+		plugins: [
+			viteStaticCopy({
+				// `stripBase` drops the source folders from the copied path: ../../libs/shared/fonts → 3.
+				targets: [{ src: '../../libs/shared/fonts/*', dest: 'fonts', rename: { stripBase: 3 } }],
+				watch: { reloadPageOnChange: true },
+			}),
+		],
+	});
+});
+```
+
+Every `viteStaticCopy()` in the config copies into builds and HMR dev sessions alike. In an HMR session the dev server runs the copies into the files the CLI syncs to the device, rather than serving them over HTTP as it would for a browser. With `watch.reloadPageOnChange`, a change to a copied file copies again and restarts the app with it; without it, the change reaches the device at the next `ns run`. Other copy plugins run only in builds (`--no-hmr` and release).
+
 ### CSS
 
 `url()` in CSS is never rewritten, in dev or in builds. Core resolves it on the device, so `url(~/assets/x.png)` loads the copied `assets/x.png` at runtime.
