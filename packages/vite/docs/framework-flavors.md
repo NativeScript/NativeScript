@@ -97,7 +97,7 @@ const config = mergeConfig(typescriptConfig({ mode }, { dependencyConfigs: 'last
 return applyDependencyConfigs(config, { mode, flavor: 'octane', dependencyConfigs: options.dependencyConfigs });
 ```
 
-`applyDependencyConfigs` leaves a config they were already applied to as it is, with a warning, since applying them again duplicates what they add. Pass `force: true` to apply them again anyway.
+`applyDependencyConfigs` leaves a config they were already applied to as it is, with a warning, since applying them again duplicates what they add. Each call to a flavor config builds and returns a separate config, so an app can build several and change each one.
 
 `getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
 

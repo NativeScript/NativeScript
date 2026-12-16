@@ -102,6 +102,35 @@ export function loadExternalConfigs(setting?: DependencyConfigsSetting): LoadedD
 // Marks a config the dependency configs were applied to; survives `mergeConfig`.
 const APPLIED_MARKER = 'ns-dependency-configs-applied';
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== 'object' || value === null) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Copies the plain objects and arrays of a config. `mergeConfig` shares nested
+ * objects between its inputs and its result, so without this a function that
+ * changes its config in place could change other configs built from the same
+ * objects, or a dependency's own exported config. Plugins (and other class
+ * instances, functions, RegExps) are kept, not copied: they may hold state.
+ */
+function copyConfig<T>(value: T, inPlugins = false, seen = new Map<object, unknown>()): T {
+	if (Array.isArray(value)) {
+		if (seen.has(value)) return seen.get(value) as T;
+		const copy: unknown[] = [];
+		seen.set(value, copy);
+		for (const item of value) copy.push(copyConfig(item, inPlugins, seen));
+		return copy as T;
+	}
+	if (inPlugins || !isPlainObject(value)) return value;
+	if (seen.has(value)) return seen.get(value) as T;
+	const copy: Record<string, unknown> = Object.create(Object.getPrototypeOf(value));
+	seen.set(value, copy);
+	for (const [key, item] of Object.entries(value)) copy[key] = copyConfig(item, key === 'plugins', seen);
+	return copy as T;
+}
+
 /**
  * Applies the dependency configs to a flavor's config. A flavor config returns
  * its config through this, last, having passed `dependencyConfigs: 'last'` to
@@ -110,16 +139,17 @@ const APPLIED_MARKER = 'ns-dependency-configs-applied';
  * Without that, `baseConfig` applies them.
  *
  * Applying them again duplicates what they add, so a config they were applied
- * to is returned as it is, unless `force` is set.
+ * to is returned as it is. Otherwise the result is a copy that shares no plain
+ * objects or arrays with any other config, so the app may change it in place.
  */
-export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs, force }: { mode: string; flavor: string; force?: boolean } & DependencyConfigsOptions): UserConfig {
+export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
 	if (dependencyConfigs === 'last') return config;
-	if (!force && (config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
-		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or to the flavor config it builds on, to apply them after its own config, or \`force: true\` to apply them again.`);
+	if ((config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
+		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or to the flavor config it builds on, to apply them after its own config.`);
 		return config;
 	}
 	const dependencies = loadExternalConfigs(dependencyConfigs);
-	if (!dependencies.length) return config;
+	if (!dependencies.length) return copyConfig(config);
 	config = { ...config, plugins: [...(config.plugins ?? []), { name: APPLIED_MARKER }] };
 	const cliFlags = getCliFlags();
 	const targetMode = mode === 'development' ? 'development' : 'production';
@@ -128,12 +158,18 @@ export function applyDependencyConfigs(config: UserConfig, { mode, flavor, depen
 
 	for (const { configPath, config: dependencyConfig } of dependencies) {
 		try {
-			const result = typeof dependencyConfig === 'function' ? dependencyConfig(config, context) : dependencyConfig;
+			let result: UserConfig | void;
+			if (typeof dependencyConfig === 'function') {
+				config = copyConfig(config);
+				result = dependencyConfig(config, context);
+			} else {
+				result = dependencyConfig;
+			}
 			if (result) config = mergeConfig(config, result);
 			if (verbose) console.log(`Applied external config: ${configPath}`);
 		} catch (err) {
 			console.warn(`Unable to apply external config ${configPath}: ${err}`);
 		}
 	}
-	return config;
+	return copyConfig(config);
 }

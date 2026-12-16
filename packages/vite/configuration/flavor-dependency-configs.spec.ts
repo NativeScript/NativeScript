@@ -74,10 +74,14 @@ describe('flavor configs with dependency configs', () => {
 		expect(config.build?.sourcemap).toBe('hidden');
 	});
 
-	it('are applied again with force', () => {
-		const config = typescriptConfig({ mode: 'production' });
-		(globalThis as any).__nsDependencySawPlugins = undefined;
-		applyDependencyConfigs(config, { mode: 'production', flavor: 'typescript', force: true });
-		expect((globalThis as any).__nsDependencySawPlugins).toBeDefined();
+	it('are applied to each config a flavor config builds, which the app can change separately', () => {
+		const first = typescriptConfig({ mode: 'production' });
+		const second = typescriptConfig({ mode: 'production' });
+		expect(second.build?.sourcemap).toBe('hidden');
+		second.build!.sourcemap = false;
+		second.resolve!.conditions!.push('second-only');
+		expect(first.build?.sourcemap).toBe('hidden');
+		expect(first.resolve?.conditions).not.toContain('second-only');
+		expect(mergeConfig({ define: { __APP__: 'true' } }, first).build?.sourcemap).toBe('hidden');
 	});
 });
