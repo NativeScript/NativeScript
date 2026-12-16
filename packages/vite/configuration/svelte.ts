@@ -1,7 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { mergeConfig, type UserConfig } from 'vite';
-import { baseConfig, type NativeScriptBaseOptions } from './base.js';
-import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
+import { baseConfig, type BaseConfigOptions } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getMajorVersion, getProjectSvelteVersion } from '../helpers/svelte-version.js';
 import { getFrameworkFlavor } from '../hmr/framework-flavors.js';
@@ -40,16 +40,16 @@ function svelteExtensions(): string[] {
  * @param env Vite config env; `mode` selects development or production.
  * @returns The merged Vite user config.
  */
-export const svelteConfig = ({ mode }: { mode: string }, options: DependencyConfigsOptions & NativeScriptBaseOptions = {}): UserConfig => {
+export const svelteConfig = ({ mode }: { mode: string }, options: { baseConfig?: BaseConfigOptions } = {}): UserConfig => {
 	assertSupportedSvelte();
 	assertHmrSupported(mode);
 
-	const config = mergeConfig(baseConfig({ ...options, mode, flavor: 'svelte', dependencyConfigs: 'last' }), {
+	const config = mergeConfig(baseConfig({ ...options.baseConfig, mode, flavor: 'svelte', dependencyConfigs: 'last' }), {
 		resolve: {
 			conditions: SVELTE_5_CONDITIONS,
 			extensions: svelteExtensions(),
 		},
 		plugins: [svelte()],
 	});
-	return applyDependencyConfigs(config, { mode, flavor: 'svelte', dependencyConfigs: options.dependencyConfigs });
+	return applyDependencyConfigs(config, { mode, flavor: 'svelte', dependencyConfigs: options.baseConfig?.dependencyConfigs });
 };

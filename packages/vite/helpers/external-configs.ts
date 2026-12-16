@@ -105,7 +105,8 @@ const APPLIED_MARKER = 'ns-dependency-configs-applied';
 /**
  * Applies the dependency configs to a flavor's config. A flavor config returns
  * its config through this, last, having passed `dependencyConfigs: 'last'` to
- * `baseConfig` (or to the flavor config it builds on), so that each dependency
+ * `baseConfig` (or in the `baseConfig` option of the flavor config it builds
+ * on), so that each dependency
  * config sees the flavor's whole config, and the app's own config sees theirs.
  * Without that, `baseConfig` applies them.
  *
@@ -115,7 +116,7 @@ const APPLIED_MARKER = 'ns-dependency-configs-applied';
 export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
 	if (dependencyConfigs === 'last') return config;
 	if ((config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
-		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or to the flavor config it builds on, to apply them after its own config.`);
+		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or in the \`baseConfig\` option of the flavor config it builds on, to apply them after its own config.`);
 		return config;
 	}
 	const dependencies = loadExternalConfigs(dependencyConfigs);

@@ -105,8 +105,8 @@ export default defineConfig(({ mode }) =>
 );
 ```
 
-Every flavor config, including a framework package's, takes it as an option too
-(`typescriptConfig({ mode }, { offlineFallback: 'build' })`), and
+Every flavor config, including a framework package's, takes it in its `baseConfig` option too
+(`typescriptConfig({ mode }, { baseConfig: { offlineFallback: 'build' } })`), and
 `--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
 
 ## Custom HMR sessions
@@ -291,13 +291,13 @@ return mergeConfig(config, { css: { postcss: { plugins: [myPlugin] } } });
 
 A dependency avoids this by exporting a function that creates its objects on each call.
 
-To choose which dependencies' configs apply, pass `dependencyConfigs` to the flavor config.
+To choose which dependencies' configs apply, pass `dependencyConfigs` in the flavor config's `baseConfig` option.
 Left-out dependencies' files aren't loaded at all:
 
 ```ts
-typescriptConfig({ mode }, { dependencyConfigs: { exclude: ['some-plugin'] } }); // all but these
-typescriptConfig({ mode }, { dependencyConfigs: { include: ['@nativescript/tailwind'] } }); // only these
-typescriptConfig({ mode }, { dependencyConfigs: false }); // none
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { exclude: ['some-plugin'] } } }); // all but these
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { include: ['@nativescript/tailwind'] } } }); // only these
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: false } }); // none
 ```
 
 A package in both lists is excluded. A config built on `baseConfig` from
