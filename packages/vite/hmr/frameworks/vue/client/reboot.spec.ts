@@ -14,11 +14,22 @@ const fakes = vi.hoisted(() => {
 		if (state.resetError !== undefined) throw state.resetError;
 		state.root = state.nextRoot;
 	});
-	return { ELEMENT_REF, state, Application };
+	// Hoisted so it outlives vi.resetModules, as the real registry outlives a reboot.
+	const defaultViewMeta: Record<string, unknown> = { viewFlags: 0 };
+	const elementMap: Record<string, { meta: any; resolver?: () => unknown }> = {};
+	function registerElement(elementName: string, resolver?: () => unknown, meta?: Record<string, unknown>) {
+		const normalizedName = elementName.replace(/-/g, '').toLowerCase();
+		const mergedMeta = Object.assign({}, defaultViewMeta, meta);
+		if (elementMap[normalizedName] && !mergedMeta.overwriteExisting) {
+			throw new Error(`Element for ${elementName} already registered.\nIf this is intentional set 'overwriteExisting: true' in 'meta'`);
+		}
+		elementMap[normalizedName] = { meta: mergedMeta, resolver };
+	}
+	return { ELEMENT_REF, state, Application, defaultViewMeta, elementMap, registerElement };
 });
 
 vi.mock('@nativescript/core', () => ({ Application: fakes.Application, Frame: { topmost: () => null } }));
-vi.mock('nativescript-vue', () => ({ ELEMENT_REF: fakes.ELEMENT_REF }));
+vi.mock('nativescript-vue', () => ({ ELEMENT_REF: fakes.ELEMENT_REF, defaultViewMeta: fakes.defaultViewMeta, registerElement: fakes.registerElement }));
 
 // A root view as nativescript-vue's `app.start()` leaves it: its element sits
 // in an NSVRoot that Vue tagged with the app.
@@ -53,6 +64,8 @@ beforeEach(async () => {
 	current = createVueRoot();
 	next = createVueRoot();
 	Object.assign(fakes.state, { root: current.view, nextRoot: next.view, resetError: undefined });
+	for (const key of Object.keys(fakes.elementMap)) delete fakes.elementMap[key];
+	for (const key of Object.keys(fakes.defaultViewMeta)) if (key !== 'viewFlags') delete fakes.defaultViewMeta[key];
 });
 
 const start = () => application.run({ create: () => fakes.state.nextRoot });
@@ -108,5 +121,55 @@ describe('Vue soft reboot', () => {
 		start();
 		await expect(reboot.whenHmrRebootSettled()).resolves.toBeUndefined();
 		expect(next.app.unmount).not.toHaveBeenCalled();
+	});
+
+	describe('element registrations', () => {
+		class OldImage {}
+		class NewImage {}
+
+		it('lets the re-evaluated entry register its elements again, the new registration replacing the old', async () => {
+			fakes.registerElement('Img', () => OldImage);
+
+			reboot.prepareHmrReboot();
+			expect(() => fakes.registerElement('Img', () => NewImage)).not.toThrow();
+			start();
+			await expect(reboot.whenHmrRebootSettled()).resolves.toBeUndefined();
+
+			expect(fakes.elementMap.img.resolver?.()).toBe(NewImage);
+		});
+
+		it('throws on a duplicate registration again once the reboot has settled', async () => {
+			fakes.registerElement('Img', () => OldImage);
+			reboot.prepareHmrReboot();
+			fakes.registerElement('Img', () => NewImage);
+			start();
+			await reboot.whenHmrRebootSettled();
+
+			expect(() => fakes.registerElement('Img', () => OldImage)).toThrow('Element for Img already registered.');
+			expect(fakes.defaultViewMeta).toEqual({ viewFlags: 0 });
+		});
+
+		it('keeps allowing them through a retry after a failed reboot', async () => {
+			fakes.registerElement('Img', () => OldImage);
+			reboot.prepareHmrReboot();
+			fakes.registerElement('Img', () => NewImage);
+			reboot.prepareHmrReboot();
+			expect(() => fakes.registerElement('Img', () => NewImage)).not.toThrow();
+			start();
+			await reboot.whenHmrRebootSettled();
+
+			expect(() => fakes.registerElement('Img', () => OldImage)).toThrow('Element for Img already registered.');
+			expect(fakes.defaultViewMeta).toEqual({ viewFlags: 0 });
+		});
+
+		it("restores the app's own overwriteExisting default after the reboot", async () => {
+			fakes.defaultViewMeta.overwriteExisting = false;
+			reboot.prepareHmrReboot();
+			expect(fakes.defaultViewMeta.overwriteExisting).toBe(true);
+			start();
+			await reboot.whenHmrRebootSettled();
+
+			expect(fakes.defaultViewMeta).toEqual({ viewFlags: 0, overwriteExisting: false });
+		});
 	});
 });
