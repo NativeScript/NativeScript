@@ -102,28 +102,6 @@ describe('dependency configs', () => {
 		expect(globals.__nsExternalConfigCalls).toBe(2);
 	});
 
-	it('keeps changes made to one config out of other configs built from the same objects', async () => {
-		dependencies.list = [['chain-dep', chainDir]];
-		const { applyDependencyConfigs } = await load();
-		const base = flavorConfig();
-		const first = applyDependencyConfigs({ ...base, define: { __FIRST__: 'true' } }, { mode: 'development', flavor: 'typescript' });
-		const second = applyDependencyConfigs({ ...base, define: { __SECOND__: 'true' } }, { mode: 'development', flavor: 'typescript' });
-		expect(first.resolve?.conditions).toEqual(['module']);
-		expect(base.resolve?.conditions).toEqual(['browser', 'module']);
-		expect(base.build?.rolldownOptions?.output).toEqual({ entryFileNames: 'bundle.mjs', chunkFileNames: 'chunk.mjs' });
-		second.resolve!.conditions!.push('second');
-		expect(first.resolve?.conditions).toEqual(['module']);
-		expect((first.plugins as any[])[0]).toBe((base.plugins as any[])[0]);
-	});
-
-	it("keeps an app's changes out of a dependency's exported config", async () => {
-		dependencies.list = [['object-dep', objectDir]];
-		const { applyDependencyConfigs } = await load();
-		const config = applyDependencyConfigs({ plugins: [] }, { mode: 'development', flavor: 'typescript' });
-		config.build!.sourcemap = true;
-		expect(applyDependencyConfigs({ plugins: [] }, { mode: 'development', flavor: 'typescript' }).build?.sourcemap).toBe('hidden');
-	});
-
 	it('skips a config that throws, with a warning, and applies the others', async () => {
 		dependencies.list = [
 			['throwing-dep', throwingDir],

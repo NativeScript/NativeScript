@@ -209,8 +209,9 @@ one, in dependency order, as their last step, and return the result.
 
 Its default export is either a Vite config, which is merged in, or a function. The function
 gets the config built so far (the flavor's whole config, plus what earlier dependencies
-applied) and what the build is for. It can change that config in place, to remove or
-replace what merging can't, and it can return a config to merge:
+applied) and what the build is for. Like a Vite plugin's `config` hook, it can change that
+config in place, to remove or replace what merging can't, and it can return a config to
+merge:
 
 ```js
 // nativescript.vite.mjs
@@ -242,6 +243,13 @@ export default defineConfig(({ mode }) => {
 ```
 
 `mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
+
+As in Vite, nothing is copied for you. `mergeConfig` shares nested objects between the configs
+it merges and its result, and that includes the objects a dependency's `nativescript.vite.mjs`
+exports. Each flavor config call builds a new config, so two `typescriptConfig({ mode })` calls
+give two configs you can change separately. If you derive several configs from one object, or
+keep one around after changing another in place, deep-clone the parts you change first.
+`structuredClone` can't copy plugins or functions, so clone those parts, not the whole config.
 
 To choose which dependencies' configs apply, pass `dependencyConfigs` to the flavor config.
 Left-out dependencies' files aren't loaded at all:
