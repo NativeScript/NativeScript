@@ -1,5 +1,6 @@
 import { build, type Plugin, type PluginOption, type ViteDevServer } from 'vite';
 import fs from 'node:fs';
+import path from 'node:path';
 
 /** The two plugins `viteStaticCopy()` from `vite-plugin-static-copy` returns. */
 const STATIC_COPY_BUILD = 'vite-plugin-static-copy:build';
@@ -112,47 +113,92 @@ export async function runStaticCopies(plugins: Plugin[], options: { root: string
 }
 
 export interface DevStaticCopy {
-	/** The output of the last successful copy, laid out as in a build's output. */
-	readonly dir: string;
-	/** Copies again, after any copy in flight; resolves whether it succeeded. */
-	run(): Promise<boolean>;
+	/** Copies again, after any copy in flight. */
+	run(): Promise<void>;
+	/**
+	 * The files the last copies wrote, by output-relative path, with the
+	 * staged file holding each one's content. A plugin whose copy failed
+	 * keeps the files of its last good copy.
+	 */
+	files(): Map<string, string>;
 }
 
 export interface DevStaticCopyOptions {
 	plugins: () => Plugin[];
 	root: string;
 	mode: string;
+	/** Staging directory, emptied on creation. */
 	dir: string;
 	error: (message: string) => void;
 }
 
-/** Keeps `dir` holding what the static copies write; a failed copy leaves the last good one. */
-export function createDevStaticCopy(options: DevStaticCopyOptions): DevStaticCopy {
-	const next = `${options.dir}.next`;
-	let queue: Promise<unknown> = Promise.resolve();
+/** Output-relative posix paths of the files under `dir`. */
+function listFiles(dir: string): string[] {
+	if (!fs.existsSync(dir)) return [];
+	return (fs.readdirSync(dir, { recursive: true, withFileTypes: true }) as fs.Dirent[]).filter((entry) => entry.isFile()).map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
+}
 
-	const copy = async (): Promise<boolean> => {
-		fs.rmSync(next, { recursive: true, force: true });
-		fs.mkdirSync(next, { recursive: true });
-		try {
-			const plugins = options.plugins();
-			if (plugins.length) await runStaticCopies(plugins, { root: options.root, mode: options.mode, outDir: next });
-		} catch (error: any) {
-			fs.rmSync(next, { recursive: true, force: true });
-			options.error(`[NativeScript] could not copy the static files: ${error?.message ?? error}`);
-			return false;
+/**
+ * Runs each `viteStaticCopy()` build half into its own staging directory,
+ * so that one failing copy (e.g. a target that matches no file, which the
+ * plugin throws for) leaves the others' output, and its own last good one.
+ */
+export function createDevStaticCopy(options: DevStaticCopyOptions): DevStaticCopy {
+	fs.rmSync(options.dir, { recursive: true, force: true });
+	let count = 0;
+	let queue: Promise<void> = Promise.resolve();
+
+	const copy = async (): Promise<void> => {
+		const plugins = options.plugins();
+		count = plugins.length;
+		for (const [index, plugin] of plugins.entries()) {
+			const dir = path.join(options.dir, String(index));
+			const next = `${dir}.next`;
+			try {
+				fs.rmSync(next, { recursive: true, force: true });
+				fs.mkdirSync(next, { recursive: true });
+				await runStaticCopies([plugin], { root: options.root, mode: options.mode, outDir: next });
+				fs.rmSync(dir, { recursive: true, force: true });
+				fs.renameSync(next, dir);
+			} catch (error: any) {
+				fs.rmSync(next, { recursive: true, force: true });
+				options.error(`[NativeScript] could not copy the static files: ${error?.message ?? error}`);
+			}
 		}
-		fs.rmSync(options.dir, { recursive: true, force: true });
-		fs.renameSync(next, options.dir);
-		return true;
 	};
 
 	return {
-		dir: options.dir,
 		run() {
-			const result = queue.then(copy);
-			queue = result;
-			return result;
+			queue = queue.then(copy).catch((error: any) => options.error(`[NativeScript] could not copy the static files: ${error?.message ?? error}`));
+			return queue;
+		},
+		files() {
+			const files = new Map<string, string>();
+			for (let index = 0; index < count; index++) {
+				const dir = path.join(options.dir, String(index));
+				for (const rel of listFiles(dir)) files.set(rel, path.join(dir, rel));
+			}
+			return files;
+		},
+	};
+}
+
+/**
+ * Drops every `viteStaticCopy()` build half from a build of the app's own
+ * config that writes no app output: in an HMR session the dev output runs
+ * them. Their hooks are removed in place, since Vite has resolved the
+ * plugin list before `config` hooks run.
+ */
+export function nsSkipStaticCopyPlugin(): Plugin {
+	return {
+		name: 'ns-skip-static-copy',
+		async config(config) {
+			for (const plugin of await flattenPlugins(config.plugins)) {
+				if (plugin.name !== STATIC_COPY_BUILD) continue;
+				for (const key of Object.keys(plugin)) {
+					if (key !== 'name') delete (plugin as unknown as Record<string, unknown>)[key];
+				}
+			}
 		},
 	};
 }

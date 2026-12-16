@@ -8,6 +8,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 // it here or in anything this file pulls in; go through helpers/typescript.ts.
 import { getCliFlags } from '../helpers/cli-flags.js';
 import { isOfflineFallbackBuild, offlineFallbackBuildOutputPlugin } from '../helpers/dev-server-options.js';
+import { nsSkipStaticCopyPlugin } from '../hmr/server/dev-static-copy.js';
 import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
 import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../helpers/project.js';
@@ -278,7 +279,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			nativescriptWorkerLoaderStubPlugin(),
 			// The fallback build's directory holds the dev server's own package.json.
 			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
-			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder))] : []),
+			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder)), nsSkipStaticCopyPlugin()] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same
@@ -300,7 +301,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs }: { mode: string; 
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			// Copy static assets and fonts when present in project app root.
-			...(staticCopyTargets.length && !offlineFallbackBuild
+			...(staticCopyTargets.length
 				? viteStaticCopy({
 						targets: staticCopyTargets,
 						watch: { reloadPageOnChange: true },
