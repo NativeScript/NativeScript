@@ -203,10 +203,30 @@ export default {
 
 ### Dependency configs (`nativescript.vite.mjs`)
 
-A dependency can ship a `nativescript.vite.mjs` whose default export returns a Vite config
-(`@nativescript/tailwind` does, for its PostCSS chain). The flavor configs merge every
-such config over `@nativescript/vite`'s defaults and return the result, dependency plugins
-included, so your `vite.config` gets the final config and has the last word on all of it:
+A dependency listed in the app's `package.json` can ship a `nativescript.vite.mjs` at its
+root (`@nativescript/tailwind` does, for its PostCSS chain). The flavor configs apply each
+one, in dependency order, as their last step, and return the result.
+
+Its default export is either a Vite config, which is merged in, or a function. The function
+gets the config built so far (the flavor's whole config, plus what earlier dependencies
+applied) and what the build is for. It can change that config in place, to remove or
+replace what merging can't, and it can return a config to merge:
+
+```js
+// nativescript.vite.mjs
+export default (config, { mode, platform, hmr, flavor }) => {
+	config.resolve.conditions = config.resolve.conditions.filter((condition) => condition !== 'browser');
+	return { define: { __MY_PLUGIN_PLATFORM__: JSON.stringify(platform) } };
+};
+```
+
+Its plugins go at the end of the plugin list; one that must run earlier sets `enforce: 'pre'`.
+
+The file is loaded synchronously while the flavor config runs, so it can't use a top-level
+`await`; the build stops with an error naming the dependency. Async work belongs in a plugin
+hook.
+
+Your `vite.config` gets the final config, so it has the last word on all of it:
 
 ```ts
 import { defineConfig, type PluginOption } from 'vite';
@@ -221,11 +241,9 @@ export default defineConfig(({ mode }) => {
 });
 ```
 
-`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
-
-These configs are loaded synchronously while the flavor config runs, so a
-`nativescript.vite.mjs` can't use a top-level `await`; the build stops with an error naming
-the dependency. Async work belongs in a plugin hook.
+`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win. A
+config built on `baseConfig` from `@nativescript/vite/framework` applies dependency configs
+by returning through `applyDependencyConfigs(config, { mode, flavor })`.
 
 ### Runtime builtin modules (`ns:` / `node:`)
 

@@ -2,10 +2,11 @@ import vue from '@vitejs/plugin-vue';
 import vueJsx from '@vitejs/plugin-vue-jsx';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 
 export const vueConfig = ({ mode }, options: TypeCheckControlOptions = {}): UserConfig => {
-	return mergeConfig(baseConfig({ mode, flavor: 'vue' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'vue' }), {
 		resolve: {
 			// Compiled SFCs import from 'vue'; the real package would add runtime-dom and
 			// a second runtime-core, whose HMR records never see nativescript-vue's components.
@@ -35,4 +36,5 @@ export const vueConfig = ({ mode }, options: TypeCheckControlOptions = {}): User
 			vueJsx(),
 		],
 	});
+	return applyDependencyConfigs(config, { mode, flavor: 'vue' });
 };

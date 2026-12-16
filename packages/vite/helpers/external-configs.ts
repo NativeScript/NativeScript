@@ -1,27 +1,47 @@
-import type { PluginOption, UserConfig } from 'vite';
+import type { UserConfig } from 'vite';
 import { mergeConfig } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
 
+import { getCliFlags, resolvePlatform } from './cli-flags.js';
 import { getAllDependencies, getDependencyPath } from './utils.js';
 import { resolveVerboseFlag } from './logging.js';
 const require = createRequire(import.meta.url);
 
-let cached: UserConfig[] | null = null;
+/** What a dependency config function is told about the build. */
+export interface DependencyConfigContext {
+	mode: 'development' | 'production';
+	platform: string | undefined;
+	hmr: boolean;
+	flavor: string;
+}
 
 /**
- * The config each dependency's optional `nativescript.vite.mjs` returns, in
- * dependency order, loaded once per process.
- *
- * Loaded synchronously, so that the flavor configs return the merged config
- * and the app's own config can change any of it. `require()` loads ES modules
- * on every Node version Vite supports, except ones with a top-level await.
+ * The default export of a dependency's `nativescript.vite.mjs`: a config to
+ * merge, or a function given the config built so far, which it may change in
+ * place, and that may return a config to merge.
  */
-export function loadExternalConfigs(): UserConfig[] {
+export type DependencyViteConfig = UserConfig | ((config: UserConfig, context: DependencyConfigContext) => UserConfig | void);
+
+interface LoadedDependencyConfig {
+	configPath: string;
+	config: DependencyViteConfig;
+}
+
+let cached: LoadedDependencyConfig[] | null = null;
+
+/**
+ * Each dependency's optional `nativescript.vite.mjs`, in dependency order,
+ * loaded once per process.
+ *
+ * Loaded synchronously, so that the flavor configs return the final config and
+ * the app's own config can change any of it. `require()` loads ES modules on
+ * every Node version Vite supports, except ones with a top-level await.
+ */
+export function loadExternalConfigs(): LoadedDependencyConfig[] {
 	if (cached) return cached;
-	const configs: UserConfig[] = [];
-	const verbose = resolveVerboseFlag();
+	const configs: LoadedDependencyConfig[] = [];
 
 	for (const dependency of getAllDependencies()) {
 		const packagePath = getDependencyPath(dependency);
@@ -43,25 +63,37 @@ export function loadExternalConfigs(): UserConfig[] {
 			console.warn(`Unable to apply external config ${configPath}: ${err}`);
 			continue;
 		}
-		try {
-			const externalConfig = externalModule?.default ?? externalModule;
-			configs.push(externalConfig());
-			if (verbose) console.log(`Merged external config: ${configPath}`);
-		} catch (err) {
-			console.warn(`Unable to apply external config ${configPath}: ${err}`);
+		const config = externalModule?.default ?? externalModule;
+		if (typeof config !== 'function' && (typeof config !== 'object' || config === null)) {
+			console.warn(`Unable to apply external config ${configPath}: its default export must be a Vite config or a function.`);
+			continue;
 		}
+		configs.push({ configPath, config });
 	}
 
 	cached = configs;
 	return configs;
 }
 
-/** The plugins the dependency configs add. */
-export function externalConfigPlugins(configs: UserConfig[]): PluginOption[] {
-	return configs.flatMap((config) => config.plugins ?? []);
-}
+/**
+ * Applies the dependency configs to a flavor's config. Every flavor config
+ * returns its config through this, last, so that each dependency config sees
+ * the flavor's whole config, and the app's own config sees theirs.
+ */
+export function applyDependencyConfigs(config: UserConfig, { mode, flavor }: { mode: string; flavor: string }): UserConfig {
+	const cliFlags = getCliFlags();
+	const targetMode = mode === 'development' ? 'development' : 'production';
+	const context: DependencyConfigContext = { mode: targetMode, platform: resolvePlatform(cliFlags), hmr: targetMode === 'development' && !!cliFlags.hmr, flavor };
+	const verbose = resolveVerboseFlag();
 
-/** `config` with each dependency config merged over it, except their plugins (see {@link externalConfigPlugins}). */
-export function mergeExternalConfigs(config: UserConfig, configs: UserConfig[]): UserConfig {
-	return configs.reduce<UserConfig>((merged, { plugins: _plugins, ...external }) => mergeConfig(merged, external), config);
+	for (const { configPath, config: dependencyConfig } of loadExternalConfigs()) {
+		try {
+			const result = typeof dependencyConfig === 'function' ? dependencyConfig(config, context) : dependencyConfig;
+			if (result) config = mergeConfig(config, result);
+			if (verbose) console.log(`Applied external config: ${configPath}`);
+		} catch (err) {
+			console.warn(`Unable to apply external config ${configPath}: ${err}`);
+		}
+	}
+	return config;
 }

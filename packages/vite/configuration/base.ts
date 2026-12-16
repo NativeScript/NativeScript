@@ -22,7 +22,6 @@ import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
-import { externalConfigPlugins, loadExternalConfigs, mergeExternalConfigs } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
@@ -80,7 +79,6 @@ function resolvePackageRoots() {
 }
 
 export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }): UserConfig => {
-	const externalConfigs = loadExternalConfigs();
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -268,8 +266,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...nativeImports,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
-			// The plugins of any dependency-provided `nativescript.vite.mjs` configs.
-			...externalConfigPlugins(externalConfigs),
 			createPlatformCssPlugin(platform),
 			postcssConfigPlugin({ platform, postcssImport }),
 			...createNativeClassTransformerPlugin(),
@@ -459,5 +455,5 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		},
 	} as UserConfig;
 
-	return mergeExternalConfigs(baseViteConfig, externalConfigs);
+	return baseViteConfig;
 };

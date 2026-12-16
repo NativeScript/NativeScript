@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
 
@@ -40,7 +41,8 @@ const buildSolidPlugins = (prod: boolean) => [
 
 export const solidConfig = ({ mode }, options: TypeCheckControlOptions = {}): UserConfig => {
 	const prod = mode !== 'development';
-	return mergeConfig(baseConfig({ mode, flavor: 'solid' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'solid' }), {
 		plugins: [...getTypeCheckPlugins('solid', options.typeCheck), ...buildSolidPlugins(prod)],
 	});
+	return applyDependencyConfigs(config, { mode, flavor: 'solid' });
 };

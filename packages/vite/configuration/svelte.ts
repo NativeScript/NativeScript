@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getMajorVersion, getProjectSvelteVersion } from '../helpers/svelte-version.js';
 import { getFrameworkFlavor } from '../hmr/framework-flavors.js';
@@ -43,11 +44,12 @@ export const svelteConfig = ({ mode }: { mode: string }): UserConfig => {
 	assertSupportedSvelte();
 	assertHmrSupported(mode);
 
-	return mergeConfig(baseConfig({ mode, flavor: 'svelte' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'svelte' }), {
 		resolve: {
 			conditions: SVELTE_5_CONDITIONS,
 			extensions: svelteExtensions(),
 		},
 		plugins: [svelte()],
 	});
+	return applyDependencyConfigs(config, { mode, flavor: 'svelte' });
 };

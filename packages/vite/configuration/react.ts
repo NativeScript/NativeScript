@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { mergeConfig, type UserConfig } from 'vite';
 import { baseConfig } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getTypeCheckPlugins, type TypeCheckControlOptions } from '../helpers/typescript-check.js';
 import { rendererWrapperPlugin } from '../hmr/frameworks/dominative/server/renderer-wrapper.js';
 
@@ -19,7 +20,7 @@ const jsxRuntimeShimPath = resolve(dirname(__dirname), 'shims', 'react-jsx-runti
 // `react-dom -> react-nativescript` aliasing here: the web markup renders as-is
 // through dominative + masonkit, exactly like the Solid flavor.
 export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): UserConfig => {
-	return mergeConfig(baseConfig({ mode, flavor: 'react' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'react' }), {
 		plugins: [
 			...getTypeCheckPlugins('react', options.typeCheck),
 			rendererWrapperPlugin('@nativescript-community/react', '@nativescript/vite/hmr/frameworks/react/client/renderer.js'),
@@ -42,4 +43,5 @@ export const reactConfig = ({ mode }, options: TypeCheckControlOptions = {}): Us
 			include: ['react', 'react-reconciler'],
 		},
 	});
+	return applyDependencyConfigs(config, { mode, flavor: 'react' });
 };

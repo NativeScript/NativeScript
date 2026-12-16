@@ -1,0 +1,47 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mergeConfig, type UserConfig } from 'vite';
+
+const dependency = vi.hoisted(() => ({ dir: '' }));
+dependency.dir = mkdtempSync(path.join(tmpdir(), 'ns-flavor-dep-'));
+writeFileSync(
+	path.join(dependency.dir, 'nativescript.vite.mjs'),
+	`export default (config) => {
+	const plugins = config.plugins.flat(Infinity);
+	globalThis.__nsDependencySawPlugins = plugins.map((plugin) => plugin?.name);
+	config.plugins = plugins.filter((plugin) => plugin?.name !== 'ns-xml-loader-ts');
+	return { build: { sourcemap: 'hidden' } };
+};
+`,
+);
+
+vi.mock('../helpers/utils.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../helpers/utils.js')>()),
+	getAllDependencies: () => ['fixture-dep'],
+	getDependencyPath: () => dependency.dir,
+}));
+
+describe('flavor configs with dependency configs', () => {
+	let typescriptConfig: typeof import('./typescript.js').typescriptConfig;
+
+	beforeAll(async () => {
+		vi.spyOn(process, 'cwd').mockReturnValue(path.resolve(import.meta.dirname, '..'));
+		({ typescriptConfig } = await import('./typescript.js'));
+	});
+
+	afterAll(() => {
+		vi.restoreAllMocks();
+	});
+
+	const names = (config: UserConfig) => (config.plugins as any[]).flat(Infinity).map((plugin) => plugin?.name);
+
+	it("apply them last, over the flavor's own plugins, and return the result for the app config to change", () => {
+		const config = typescriptConfig({ mode: 'production' });
+		expect((globalThis as any).__nsDependencySawPlugins).toContain('ns-xml-loader-ts');
+		expect(names(config)).not.toContain('ns-xml-loader-ts');
+		expect(config.build?.sourcemap).toBe('hidden');
+		expect(mergeConfig(config, { build: { sourcemap: true } }).build?.sourcemap).toBe(true);
+	});
+});

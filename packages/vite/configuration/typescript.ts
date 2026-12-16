@@ -1,6 +1,7 @@
 import { mergeConfig, type Plugin, type UserConfig } from 'vite';
 import path from 'node:path';
 import { baseConfig } from './base.js';
+import { applyDependencyConfigs } from '../helpers/external-configs.js';
 import { getCliFlags, resolvePlatform } from '../helpers/cli-flags.js';
 import { getPackageJson, getProjectFilePath, getProjectRootPath } from '../helpers/project.js';
 import { getProjectAppPath, resolveProjectGlobalCssPath } from '../helpers/utils.js';
@@ -84,7 +85,8 @@ export const typescriptConfig = ({ mode }, options: TypeCheckControlOptions = {}
 	// Note: the virtual:ns-ui-registration plugin is registered by baseConfig
 	// from the declared flavor, paired with the entry import emission.
 	const hmrActive = mode === 'development' && !!getCliFlags().hmr;
-	return mergeConfig(baseConfig({ mode, flavor: 'typescript' }), {
+	const config = mergeConfig(baseConfig({ mode, flavor: 'typescript' }), {
 		plugins: [...getTypeCheckPlugins('typescript', options.typeCheck), createXmlLoaderPlugin('ns-xml-loader-ts'), createBundlerContextPlugin({ excludeGlobalStylesheet: hmrActive }), createEntryBundlerContextImportPlugin('ns-bundler-context-entry-ts')],
 	});
+	return applyDependencyConfigs(config, { mode, flavor: 'typescript' });
 };
