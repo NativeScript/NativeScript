@@ -405,7 +405,9 @@ export default defineConfig(({ mode }): UserConfig => {
 });
 ```
 
-Every `viteStaticCopy()` in the config copies into builds and HMR dev sessions alike. In an HMR session the dev server runs the copies into the files the CLI syncs to the device, rather than serving them over HTTP as it would for a browser. With `watch.reloadPageOnChange`, a change to a copied file copies again and restarts the app with it; without it, the change reaches the device at the next `ns run`. Other copy plugins run only in builds (`--no-hmr` and release).
+Every `viteStaticCopy()` in the config copies into builds and HMR dev sessions alike. In an HMR session the dev server runs the copies into the directory the CLI syncs to the device (`.ns-vite-build/<platform>`), rather than serving the files over HTTP as it would for a browser. The session starts by emptying that directory, except the offline copy in `ns-vite-dev-snapshot/`. From then on, every file in it goes to the device, including files a target with an absolute `dest` writes there. As in a build, a target that writes outside it doesn't reach the device.
+
+With `watch.reloadPageOnChange`, a change to a copied file copies it again, syncs the changed and deleted files to the device, and then restarts the app. Without it, `vite-plugin-static-copy` reports no change, and the change reaches the device at the next `ns run`. Other copy plugins run only in builds (`--no-hmr` and release).
 
 ### CSS
 

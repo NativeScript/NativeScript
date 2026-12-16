@@ -45,9 +45,10 @@ describe('HMR static copies', () => {
 
 		const staged = path.join(root, 'node_modules/.vite/ios/ns-static-copy');
 		const errors: string[] = [];
-		expect(await createDevStaticCopy({ plugins: () => builds, root, mode: 'development', dir: staged, error: (message) => errors.push(message) }).run()).toBe(true);
+		const copy = createDevStaticCopy({ plugins: () => builds, root, mode: 'development', dir: staged, error: (message) => errors.push(message) });
+		await copy.run();
 		expect(errors).toEqual([]);
-		expect(fs.readFileSync(path.join(staged, 'fonts/icons.ttf'), 'utf8')).toBe('ttf');
-		expect(fs.readFileSync(path.join(staged, 'assets/images/logo.png'), 'utf8')).toBe('png');
+		expect(fs.readFileSync(copy.files().get('fonts/icons.ttf')!, 'utf8')).toBe('ttf');
+		expect(fs.readFileSync(copy.files().get('assets/images/logo.png')!, 'utf8')).toBe('png');
 	});
 });

@@ -4,13 +4,14 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HotUpdateOptions } from 'vite';
 import type { CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
-import { createDevOutputWriter, nsDevApplicationHotUpdatePlugin, type DevOutputProcessState, type DevOutputWriterOptions } from './dev-output.js';
+import { cleanDevOutput, createDevOutputWriter, nsDevApplicationHotUpdatePlugin, type DevOutputProcessState, type DevOutputWriterOptions } from './dev-output.js';
+import type { CliSyncFilesMessage } from './offline-snapshot.js';
 
 describe('createDevOutputWriter', () => {
 	let root: string;
 	let outDir: string;
-	let assets: string;
-	let sent: CliBuildMessage[];
+	let staged: string;
+	let sent: Array<CliBuildMessage | CliSyncFilesMessage>;
 	let state: DevOutputProcessState;
 	let files: Record<string, string>;
 
@@ -20,79 +21,136 @@ describe('createDevOutputWriter', () => {
 	};
 	const read = (rel: string) => fs.readFileSync(path.join(outDir, rel), 'utf8');
 	const exists = (rel: string) => fs.existsSync(path.join(outDir, rel));
+	const copies = () => new Map(['assets/logo.png', 'assets/img/nested.txt', 'assets/.nomedia', 'fonts/icons.ttf'].filter((rel) => fs.existsSync(path.join(staged, rel))).map((rel) => [rel, path.join(staged, rel)]));
 	const writer = (overrides: Partial<DevOutputWriterOptions> = {}) =>
 		createDevOutputWriter({
-			root,
 			outDir,
-			copyDirs: [
-				{ dir: assets, dest: 'assets' },
-				{ dir: path.join(root, 'app/fonts'), dest: 'fonts' },
-			],
 			files: () => files,
+			copies,
 			send: (message) => sent.push(message),
 			state,
 			...overrides,
 		});
+	const later = (rel: string, content: string) => {
+		write(rel, content);
+		const time = new Date(Date.now() + 5_000);
+		fs.utimesSync(rel, time, time);
+	};
 
 	beforeEach(() => {
 		root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-output-'));
 		outDir = path.join(root, '.ns-vite-build/ios');
-		assets = path.join(root, 'app/assets');
+		staged = path.join(root, 'node_modules/.vite/ios/ns-static-copy/0');
 		sent = [];
 		state = { initialSent: false };
 		files = { 'bundle.mjs': 'boot', 'package.json': '{}' };
-		write(path.join(assets, 'logo.png'), 'png');
-		write(path.join(assets, 'img/nested.txt'), 'nested');
-		write(path.join(assets, '.nomedia'), '');
+		write(path.join(staged, 'assets/logo.png'), 'png');
+		write(path.join(staged, 'assets/img/nested.txt'), 'nested');
+		write(path.join(staged, 'assets/.nomedia'), '');
 	});
 
 	afterEach(() => {
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 
-	it('writes the generated files and the copies, drops stale output, and sends the initial build', () => {
-		write(path.join(outDir, 'bundle.mjs.map'), 'stale map');
-		write(path.join(outDir, 'assets/removed.png'), 'stale');
+	it('writes the generated files and the copies, and lists every file of the output in the initial build', () => {
+		write(path.join(outDir, 'media/placed.png'), 'placed');
+		write(path.join(outDir, 'ns-vite-dev-snapshot/manifest.json'), '{}');
 		writer().sync();
 		expect(read('bundle.mjs')).toBe('boot');
 		expect(read('package.json')).toBe('{}');
 		expect(read('assets/logo.png')).toBe('png');
 		expect(read('assets/img/nested.txt')).toBe('nested');
 		expect(read('assets/.nomedia')).toBe('');
-		expect(exists('bundle.mjs.map')).toBe(false);
-		expect(exists('assets/removed.png')).toBe(false);
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).toMatchObject({ buildType: 'initial', isHMR: false });
-		expect(sent[0].emittedFiles.sort()).toEqual(['assets/.nomedia', 'assets/img/nested.txt', 'assets/logo.png', 'bundle.mjs', 'package.json']);
-		expect(sent[0].removedFiles).toBeUndefined();
+		expect((sent[0] as CliBuildMessage).emittedFiles.sort()).toEqual(['assets/.nomedia', 'assets/img/nested.txt', 'assets/logo.png', 'bundle.mjs', 'media/placed.png', 'package.json']);
 	});
 
-	it('leaves the offline snapshot, which the dev server writes on its own, in place', () => {
-		write(path.join(outDir, 'ns-vite-dev-snapshot/manifest.json'), '{}');
+	it('sends the initial build once per process, and nothing for a sync that changes nothing', () => {
 		writer().sync();
-		expect(read('ns-vite-dev-snapshot/manifest.json')).toBe('{}');
-		expect(sent[0].removedFiles).toBeUndefined();
+		expect(writer().sync()).toEqual({ built: false, files: [] });
+		expect(sent).toHaveLength(1);
 	});
 
-	it('sends the initial build once per process, then only what a later sync changed', () => {
-		expect(writer().sync()).toBe(true);
-		expect(writer().sync()).toBe(false);
-		expect(sent).toHaveLength(1);
-		files = { ...files, 'bundle.mjs': 'boot 2' };
-		fs.rmSync(path.join(assets, 'logo.png'));
-		expect(writer().sync()).toBe(true);
+	it('has the CLI sync changed and removed copies without a build, which would restart the app', () => {
+		writer().sync();
+		write(path.join(staged, 'assets/logo.png'), 'png 2');
+		fs.rmSync(path.join(staged, 'assets/img/nested.txt'));
+		write(path.join(staged, 'fonts/icons.ttf'), 'ttf');
+		expect(writer().sync()).toEqual({ built: false, files: ['assets/logo.png', 'fonts/icons.ttf', 'assets/img/nested.txt'] });
+		expect(read('assets/logo.png')).toBe('png 2');
+		expect(exists('assets/img/nested.txt')).toBe(false);
+		expect(sent[1]).toEqual({ type: 'nativescript:sync-files', files: ['assets/logo.png', 'fonts/icons.ttf'], removedFiles: ['assets/img/nested.txt'] });
 		expect(sent).toHaveLength(2);
-		expect(sent[1]).toMatchObject({ buildType: 'incremental', emittedFiles: ['bundle.mjs'], removedFiles: ['assets/logo.png'] });
+	});
+
+	it('syncs files something else writes to the output, and leaves them there', () => {
+		writer().sync();
+		later(path.join(outDir, 'media/placed.png'), 'placed');
+		expect(writer().sync().files).toEqual(['media/placed.png']);
+		later(path.join(outDir, 'media/placed.png'), 'placed 2');
+		expect(writer().sync().files).toEqual(['media/placed.png']);
+		later(path.join(outDir, 'media/placed.png'), 'placed 2');
+		expect(writer().sync().files).toEqual([]);
+		fs.rmSync(path.join(outDir, 'media/placed.png'));
+		expect(writer().sync().files).toEqual(['media/placed.png']);
+		expect(sent.slice(1)).toEqual([
+			{ type: 'nativescript:sync-files', files: ['media/placed.png'] },
+			{ type: 'nativescript:sync-files', files: ['media/placed.png'] },
+			{ type: 'nativescript:sync-files', files: [], removedFiles: ['media/placed.png'] },
+		]);
+	});
+
+	it('sends a build for changed generated files, after the sync of the other files the restart needs', () => {
+		writer().sync();
+		files = { 'bundle.mjs': 'boot', 'Application.mjs': 'app' };
+		write(path.join(staged, 'assets/logo.png'), 'png 2');
+		expect(writer().sync()).toEqual({ built: true, files: ['assets/logo.png'] });
+		expect(exists('package.json')).toBe(false);
+		expect(sent.slice(1)).toEqual([{ type: 'nativescript:sync-files', files: ['assets/logo.png'] }, expect.objectContaining({ buildType: 'incremental', emittedFiles: ['Application.mjs'], removedFiles: ['package.json'] })]);
+	});
+
+	it('never reports the offline snapshot, which the dev server syncs on its own', () => {
+		writer().sync();
+		later(path.join(outDir, 'ns-vite-dev-snapshot/manifest.json'), '{}');
+		expect(writer().sync()).toEqual({ built: false, files: [] });
+		expect(sent).toHaveLength(1);
+	});
+});
+
+describe('cleanDevOutput', () => {
+	let root: string;
+
+	beforeEach(() => {
+		root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-output-clean-'));
+	});
+
+	afterEach(() => {
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	const write = (file: string) => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, 'x');
+	};
+
+	it('removes what an earlier build left, but not the offline snapshot', () => {
+		const outDir = path.join(root, '.ns-vite-build/android');
+		write(path.join(outDir, 'bundle.mjs'));
+		write(path.join(outDir, 'chunks/old-abc123.mjs'));
+		write(path.join(outDir, 'ns-vite-dev-snapshot/bundle.mjs'));
+		cleanDevOutput(root, outDir);
+		expect(fs.readdirSync(outDir)).toEqual(['ns-vite-dev-snapshot']);
+		expect(fs.existsSync(path.join(outDir, 'ns-vite-dev-snapshot/bundle.mjs'))).toBe(true);
 	});
 
 	it('deletes nothing in an output directory outside the project', () => {
 		const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-output-outside-'));
 		try {
-			write(path.join(outside, 'keep.txt'), 'keep');
-			outDir = outside;
-			writer().sync();
-			expect(read('keep.txt')).toBe('keep');
-			expect(read('bundle.mjs')).toBe('boot');
+			write(path.join(outside, 'keep.txt'));
+			cleanDevOutput(root, outside);
+			expect(fs.existsSync(path.join(outside, 'keep.txt'))).toBe(true);
 		} finally {
 			fs.rmSync(outside, { recursive: true, force: true });
 		}

@@ -6,7 +6,7 @@ import { createServer, type Plugin, type PluginOption, type ViteDevServer } from
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import type { CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
 import { createDevOutputWriter } from './dev-output.js';
-import { createDevStaticCopy, nsDevStaticCopyPlugin, type DevStaticCopySource } from './dev-static-copy.js';
+import { createDevStaticCopy, nsDevStaticCopyPlugin, nsSkipStaticCopyPlugin, runStaticCopies, type DevStaticCopySource } from './dev-static-copy.js';
 
 describe('dev static copies', () => {
 	let workspace: string;
@@ -52,17 +52,21 @@ describe('dev static copies', () => {
 		fs.rmSync(workspace, { recursive: true, force: true });
 	});
 
+	const fileList = (copy: ReturnType<typeof copier>) => [...copy.files().keys()].sort();
+	const content = (copy: ReturnType<typeof copier>, rel: string) => fs.readFileSync(copy.files().get(rel)!, 'utf8');
+
 	it("writes a config's viteStaticCopy targets outside the app root into the dev output", async () => {
 		const other: Plugin = { name: 'other', apply: 'build', writeBundle: () => write(path.join(staged, 'other.txt'), 'x') };
 		const source = await collect([other, [Promise.resolve(viteStaticCopy({ targets: sharedTargets() }))]]);
 		expect(source.plugins.map((plugin) => plugin.name)).toEqual(['vite-plugin-static-copy:build']);
 
-		expect(await copier(source).run()).toBe(true);
-		expect(listed(staged)).toEqual(['assets/images/logo.png', 'fonts/icons.ttf']);
+		const copy = copier(source);
+		await copy.run();
+		expect(fileList(copy)).toEqual(['assets/images/logo.png', 'fonts/icons.ttf']);
 
 		const outDir = path.join(root, '.ns-vite-build/ios');
 		const sent: CliBuildMessage[] = [];
-		createDevOutputWriter({ root, outDir, copyDirs: [{ dir: staged, dest: '' }], files: () => ({ 'bundle.mjs': 'boot' }), send: (message) => sent.push(message), state: { initialSent: false } }).sync();
+		createDevOutputWriter({ outDir, files: () => ({ 'bundle.mjs': 'boot' }), copies: () => copy.files(), send: (message) => sent.push(message as CliBuildMessage), state: { initialSent: false } }).sync();
 		expect(fs.readFileSync(path.join(outDir, 'fonts/icons.ttf'), 'utf8')).toBe('ttf');
 		expect(sent[0].emittedFiles.sort()).toEqual(['assets/images/logo.png', 'bundle.mjs', 'fonts/icons.ttf']);
 		expect(errors).toEqual([]);
@@ -74,19 +78,44 @@ describe('dev static copies', () => {
 		write(path.join(shared, 'fonts/icons.ttf'), 'ttf 2');
 		fs.rmSync(path.join(shared, 'images/logo.png'));
 		write(path.join(shared, 'images/banner.png'), 'banner');
-		expect(await copy.run()).toBe(true);
-		expect(listed(staged)).toEqual(['assets/images/banner.png', 'fonts/icons.ttf']);
-		expect(fs.readFileSync(path.join(staged, 'fonts/icons.ttf'), 'utf8')).toBe('ttf 2');
+		await copy.run();
+		expect(fileList(copy)).toEqual(['assets/images/banner.png', 'fonts/icons.ttf']);
+		expect(content(copy, 'fonts/icons.ttf')).toBe('ttf 2');
 
 		fs.rmSync(path.join(shared, 'images'), { recursive: true });
-		expect(await copy.run()).toBe(false);
+		await copy.run();
 		expect(errors).toEqual([expect.stringContaining('No file was found to copy')]);
-		expect(listed(staged)).toEqual(['assets/images/banner.png', 'fonts/icons.ttf']);
+		expect(fileList(copy)).toEqual(['assets/images/banner.png', 'fonts/icons.ttf']);
+	});
+
+	it("keeps the other plugins' copies when one fails", async () => {
+		const copy = copier(await collect([viteStaticCopy({ targets: [{ src: `${shared}/missing/*`, dest: 'missing' }] }), viteStaticCopy({ targets: sharedTargets() })]));
+		await copy.run();
+		expect(errors).toEqual([expect.stringContaining('No file was found to copy')]);
+		expect(fileList(copy)).toEqual(['assets/images/logo.png', 'fonts/icons.ttf']);
+	});
+
+	it('copies again after a run that failed outside the copy itself', async () => {
+		const copy = copier(await collect([viteStaticCopy({ targets: sharedTargets() })]));
+		write(staged, 'not a directory');
+		await copy.run();
+		expect(errors).toHaveLength(1);
+		fs.rmSync(staged);
+		await copy.run();
+		expect(fileList(copy)).toEqual(['assets/images/logo.png', 'fonts/icons.ttf']);
 	});
 
 	it('leaves an empty copy without static-copy plugins', async () => {
-		expect(await copier(await collect([])).run()).toBe(true);
-		expect(listed(staged)).toEqual([]);
+		const copy = copier(await collect([]));
+		await copy.run();
+		expect(fileList(copy)).toEqual([]);
+	});
+
+	it('drops the copies from a build of the app config that runs nsSkipStaticCopyPlugin', async () => {
+		const [, buildHalf] = viteStaticCopy({ targets: sharedTargets() }) as Plugin[];
+		const outDir = path.join(root, 'out');
+		await runStaticCopies([buildHalf, nsSkipStaticCopyPlugin()], { root, mode: 'development', outDir });
+		expect(listed(outDir)).toEqual([]);
 	});
 
 	describe('serve half', () => {

@@ -29,7 +29,7 @@ describe('baseConfig in the offline fallback build', () => {
 		return emitFile.mock.calls.some(([file]) => file.fileName === 'package.json');
 	};
 
-	it('pins its output directory over the app config, keeps it between rebuilds, and copies no assets', () => {
+	it('pins its output directory over the app config, keeps it between rebuilds, and copies no assets', async () => {
 		const build = baseConfig({ mode: 'development', flavor: 'typescript' });
 		expect(plugin(build, 'ns-offline-fallback-build-output')).toBeUndefined();
 		expect(pluginNames(build).filter((name) => name?.startsWith('vite-plugin-static-copy'))).not.toEqual([]);
@@ -39,7 +39,9 @@ describe('baseConfig in the offline fallback build', () => {
 		const output = plugin(config, 'ns-offline-fallback-build-output');
 		expect(output.enforce).toBe('post');
 		expect(output.config()).toEqual({ build: { outDir: config.build?.outDir, emptyOutDir: false } });
-		expect(pluginNames(config).filter((name) => name?.startsWith('vite-plugin-static-copy'))).toEqual([]);
+		// The dev server copies them, into the app root; the app's own copies are dropped the same way.
+		await plugin(config, 'ns-skip-static-copy').config(config);
+		expect(Object.keys(plugin(config, 'vite-plugin-static-copy:build'))).toEqual(['name']);
 		// The dev server writes the directory's package.json.
 		expect(emitsPackageJson(config)).toBe(false);
 	});
