@@ -9,12 +9,13 @@ import { getApplicationAppComponent } from '../../helpers/app-components.js';
 import { buildDevApplication, createDevApplicationChunk, type DevApplicationChunk } from './dev-application-build.js';
 import { requestAppRestart } from './app-restart.js';
 import { OFFLINE_SNAPSHOT_DIR } from '../../runtime/dev-boot-loader.js';
+import { createDevStaticCopy, type DevStaticCopySource } from './dev-static-copy.js';
 
 /** How long the first sync waits for the boot graph warm-up before writing anyway. */
 const WARM_WAIT_CAP_MS = 30_000;
 
 export interface DevOutputCopyDir {
-	/** Absolute source directory; it may not exist yet. */
+	/** Absolute source directory, laid out as in a build's output; it may not exist. */
 	dir: string;
 	/** Output-relative destination directory. */
 	dest: string;
@@ -24,16 +25,17 @@ export interface DevOutputOptions {
 	platform: string;
 	/** The directory the CLI copies into the app (`build.outDir`). */
 	outDir: string;
-	copyDirs: DevOutputCopyDir[];
+	/** The static copies the build runs, copied into the output too. */
+	staticCopy?: DevStaticCopySource;
 }
 
-export interface DevOutputWriterOptions extends Omit<DevOutputOptions, 'platform'> {
+export interface DevOutputWriterOptions {
 	root: string;
+	outDir: string;
+	copyDirs: DevOutputCopyDir[];
 	/** Generated files by output-relative path, read on every sync. */
 	files: () => Record<string, string | Uint8Array>;
 	send?: (message: CliBuildMessage) => void;
-	warn: (message: string) => void;
-	debounceMs?: number;
 	state?: DevOutputProcessState;
 }
 
@@ -52,19 +54,15 @@ export interface DevOutputWriter {
 	 * afterwards only what changed. True when it sent the CLI a message.
 	 */
 	sync(): boolean;
-	/** A watcher event; ignored until the first {@link DevOutputWriter.sync}. */
-	onFileEvent(event: 'add' | 'change' | 'unlink', file: string): void;
 }
-
-const toPosix = (value: string) => value.split(path.sep).join('/');
 
 function isInside(parent: string, child: string): boolean {
 	const relative = path.relative(parent, child);
 	return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-/** Output-relative posix paths of the files under `dir`, without dot-named entries unless `dot`. */
-function listFiles(dir: string, dot = false): string[] {
+/** Output-relative posix paths of the files under `dir`. */
+function listFiles(dir: string): string[] {
 	const out: string[] = [];
 	const walk = (current: string, relative: string) => {
 		let entries: fs.Dirent[];
@@ -74,7 +72,6 @@ function listFiles(dir: string, dot = false): string[] {
 			return;
 		}
 		for (const entry of entries) {
-			if (!dot && entry.name.startsWith('.')) continue;
 			const rel = relative ? `${relative}/${entry.name}` : entry.name;
 			if (entry.isDirectory()) walk(path.join(current, entry.name), rel);
 			else out.push(rel);
@@ -97,34 +94,11 @@ function writeIfChanged(file: string, content: string | Uint8Array): boolean {
 
 export function createDevOutputWriter(options: DevOutputWriterOptions): DevOutputWriter {
 	const state = options.state ?? processState;
-	const debounceMs = options.debounceMs ?? 100;
 	// Deleting files the sources no longer have is only safe in a directory
 	// this project owns, as Vite's `emptyOutDir` decides for builds.
 	const mayDelete = isInside(options.root, options.outDir);
-	let ready = false;
-	const pending = new Set<string>();
-	let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const send = (message: CliBuildMessage) => options.send?.(message);
-
-	const copyTarget = (file: string): string | undefined => {
-		for (const { dir, dest } of options.copyDirs) {
-			if (!isInside(dir, file)) continue;
-			const relative = toPosix(path.relative(dir, file));
-			if (relative.split('/').some((segment) => segment.startsWith('.'))) return undefined;
-			return path.posix.join(dest, relative);
-		}
-		return undefined;
-	};
-
-	const flush = () => {
-		flushTimer = undefined;
-		const emitted: string[] = [];
-		const removed: string[] = [];
-		for (const rel of pending) (fs.existsSync(path.join(options.outDir, rel)) ? emitted : removed).push(rel);
-		pending.clear();
-		if (emitted.length || removed.length) send(cliBuildMessage(emitted, 'incremental', removed));
-	};
 
 	return {
 		sync() {
@@ -143,13 +117,12 @@ export function createDevOutputWriter(options: DevOutputWriterOptions): DevOutpu
 			}
 			const removed: string[] = [];
 			if (mayDelete) {
-				for (const rel of listFiles(options.outDir, true)) {
+				for (const rel of listFiles(options.outDir)) {
 					if (desired.has(rel) || rel.startsWith(`${OFFLINE_SNAPSHOT_DIR}/`)) continue;
 					fs.rmSync(path.join(options.outDir, rel), { force: true });
 					removed.push(rel);
 				}
 			}
-			ready = true;
 			if (!state.initialSent) {
 				state.initialSent = true;
 				send(cliBuildMessage([...desired], 'initial'));
@@ -158,26 +131,6 @@ export function createDevOutputWriter(options: DevOutputWriterOptions): DevOutpu
 			if (!changed.length && !removed.length) return false;
 			send(cliBuildMessage(changed, 'incremental', removed));
 			return true;
-		},
-		onFileEvent(event, file) {
-			if (!ready) return;
-			const rel = copyTarget(file);
-			if (!rel) return;
-			const target = path.join(options.outDir, rel);
-			try {
-				if (event === 'unlink') {
-					if (!fs.existsSync(target)) return;
-					fs.rmSync(target, { force: true });
-				} else if (!writeIfChanged(target, fs.readFileSync(file))) {
-					return;
-				}
-			} catch (error: any) {
-				options.warn(`[NativeScript] could not update ${rel} in ${options.outDir}: ${error?.message ?? error}`);
-				return;
-			}
-			pending.add(rel);
-			clearTimeout(flushTimer);
-			flushTimer = setTimeout(flush, debounceMs);
 		},
 	};
 }
@@ -211,17 +164,26 @@ const DEV_BOOT_LOADER_FILE = fileURLToPath(new URL('../../runtime/dev-boot-loade
 
 /**
  * Writes the files the CLI copies into the app (`bundle.mjs`, `package.json`,
- * the app's static directories, and on Android a custom `Application` chunk)
- * once the server listens and its boot graph is warm, keeps them current from
- * Vite's watcher, and sends the CLI a build's messages, so `vite serve`
- * alone runs a dev session. The only build the process runs is that
- * `Application` chunk (`dev-application-build.ts`).
+ * what the config's static copies write, and on Android a custom
+ * `Application` chunk) once the server listens and its boot graph is warm,
+ * keeps them current, and sends the CLI a build's messages, so `vite serve`
+ * alone runs a dev session. The only builds the process runs are that
+ * `Application` chunk (`dev-application-build.ts`) and the static copies
+ * (`dev-static-copy.ts`).
  */
 export function startDevOutput(server: ViteDevServer, options: DevOutputOptions & { verbose?: boolean }, warmedUp: Promise<void>): void {
 	const logger = server.config.logger;
 	const applicationComponent = options.platform === 'android' ? getApplicationAppComponent() : undefined;
 	// A rebuild before the first sync must not send the CLI's `initial` message early.
 	let synced = false;
+	const resync = (what: string) => {
+		try {
+			return writer.sync();
+		} catch (error: any) {
+			logger.error(`[NativeScript] could not write ${what} to ${options.outDir}: ${error?.message ?? error}`, { timestamp: true });
+			return undefined;
+		}
+	};
 	const application = applicationComponent
 		? createDevApplicationChunk({
 				component: applicationComponent,
@@ -229,13 +191,8 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 				// The CLI syncs the chunk and restarts the app, which evaluates it from disk.
 				onRebuilt: (files) => {
 					if (!synced) return;
-					let sent: boolean;
-					try {
-						sent = writer.sync();
-					} catch (error: any) {
-						logger.error(`[NativeScript] could not write the custom Application chunk to ${options.outDir}: ${error?.message ?? error}`, { timestamp: true });
-						return;
-					}
+					const sent = resync('the custom Application chunk');
+					if (sent === undefined) return;
 					// The hot-update hook dropped the served app's update of these files, and an unchanged chunk gets the CLI no message to restart on.
 					const served = sent ? [] : files.filter((file) => server.environments.client.moduleGraph.getModulesByFile(normalizePath(file))?.size);
 					if (served.length) requestAppRestart(`${served.map((file) => path.relative(server.config.root, file) || file).join(', ')} changed`);
@@ -245,30 +202,46 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 			})
 		: undefined;
 	currentApplication = application;
-	const writer = createDevOutputWriter({
-		...options,
+	const staticCopy = createDevStaticCopy({
+		plugins: () => options.staticCopy?.plugins ?? [],
 		root: server.config.root,
+		mode: server.config.mode,
+		dir: path.join(server.config.cacheDir, 'ns-static-copy'),
+		error: (message) => logger.error(message, { timestamp: true }),
+	});
+	const writer = createDevOutputWriter({
+		root: server.config.root,
+		outDir: options.outDir,
+		copyDirs: [{ dir: staticCopy.dir, dest: '' }],
 		files: () => ({
 			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(!!options.verbose)),
 			'package.json': JSON.stringify(nsConfigToJson(), null, 2),
 			...application?.files(),
 		}),
 		send: typeof process.send === 'function' ? (message) => process.send!(message) : undefined,
-		warn: (message) => logger.warn(message, { timestamp: true }),
 	});
-	for (const event of ['add', 'change', 'unlink'] as const) {
-		server.watcher.on(event, (file: string) => {
-			writer.onFileEvent(event, file);
-			application?.onFileEvent(file);
-		});
+	if (application) {
+		for (const event of ['add', 'change', 'unlink'] as const) server.watcher.on(event, (file: string) => application.onFileEvent(file));
+	}
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+	if (options.staticCopy) {
+		options.staticCopy.onChange = () => {
+			clearTimeout(copyTimer);
+			copyTimer = setTimeout(() => {
+				void staticCopy.run().then((copied) => {
+					if (copied && synced) resync('the static files');
+				});
+			}, 100);
+		};
 	}
 	const applicationBuilt = application ? application.build() : Promise.resolve(true);
+	const copied = staticCopy.run();
 	let capTimer: ReturnType<typeof setTimeout> | undefined;
 	const capped = new Promise<void>((resolve) => {
 		capTimer = setTimeout(resolve, WARM_WAIT_CAP_MS);
 		capTimer.unref?.();
 	});
-	void Promise.all([Promise.race([warmedUp, capped]), applicationBuilt]).then(([, built]) => {
+	void Promise.all([Promise.race([warmedUp, capped]), applicationBuilt, copied]).then(([, built]) => {
 		clearTimeout(capTimer);
 		const firstSync = !processState.initialSent;
 		// The CLI's native build, binding generator included, runs on the first message.
