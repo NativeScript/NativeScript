@@ -55,14 +55,10 @@ jobs:
     needs: changes
     # Core unit tests also run in the Android workflow, on a Linux runner.
     if: needs.changes.outputs.e2e == 'true'
-    # runs-on: macos-latest
-    runs-on: warp-macos-15-arm64-6x
+    runs-on: offstage-macos
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # - name: ActionDebugger By Warpbuild
-      #   uses: Warpbuilds/action-debugger@v1.3
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -73,9 +69,25 @@ jobs:
         with:
           main-branch-name: 'main'
 
+      - name: Install CocoaPods
+        run: |
+          if ! command -v pod >/dev/null 2>&1; then
+            RUBY_DIR="$RUNNER_TEMP/portable-ruby"
+            mkdir -p "$RUBY_DIR"
+            curl -fsSL "https://github.com/Homebrew/homebrew-portable-ruby/releases/download/3.3.8/portable-ruby-3.3.8.arm64_big_sur.bottle.tar.gz" \
+              | tar -xz -C "$RUBY_DIR"
+            RUBY_BIN="$RUBY_DIR/portable-ruby/3.3.8/bin"
+            echo "$RUBY_BIN" >> "$GITHUB_PATH"
+            export PATH="$RUBY_BIN:$PATH"
+            gem install cocoapods --no-document
+            pod --version
+          fi
+
       - name: Install NativeScript
         run: |
-          npm i -g nativescript --ignore-scripts
+          npm i -g --prefix "$RUNNER_TEMP/npm-global" nativescript --ignore-scripts
+          echo "$RUNNER_TEMP/npm-global/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/npm-global/bin:$PATH"
           ns usage-reporting disable
           ns error-reporting disable
           # ns doctor
@@ -87,9 +99,77 @@ jobs:
         run: npx nx run-many --target=test --configuration=ci --projects=core
 
       - name: Start iOS Simulator
-        uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
-        with:
-          model: 'iPhone 16 Pro'
+        run: |
+          UDID=$(node -e '
+            const { execFileSync } = require("child_process");
+            const standardIos = /^com\.apple\.CoreSimulator\.SimRuntime\.iOS-\d+-\d+$/;
+            const preferred = ["iPhone 18 Pro", "iPhone 17 Pro", "iPhone 16 Pro"];
+            const sortNewest = (a, b) => b.localeCompare(a, undefined, { numeric: true });
+
+            const list = JSON.parse(execFileSync("xcrun", ["simctl", "list", "--json", "devices", "available"], { encoding: "utf8" }));
+            const allIosKeys = Object.keys(list.devices).filter((k) => k.includes("SimRuntime.iOS-"));
+            const runtimeKeys = [
+              ...allIosKeys.filter((k) => standardIos.test(k)).sort(sortNewest),
+              ...allIosKeys.filter((k) => !standardIos.test(k)).sort(sortNewest),
+            ];
+
+            let picked = null;
+            for (const rt of runtimeKeys) {
+              const devs = (list.devices[rt] || []).filter((d) => d.isAvailable !== false && /^iPhone/.test(d.name));
+              for (const name of preferred) {
+                picked = devs.find((d) => d.name === name);
+                if (picked) break;
+              }
+              if (!picked && devs.length) picked = devs[0];
+              if (picked) {
+                console.error(`Picked existing simulator: ${picked.name} (${rt}) [${picked.udid}]`);
+                console.log(picked.udid);
+                process.exit(0);
+              }
+            }
+
+            const allRuntimes = JSON.parse(execFileSync("xcrun", ["simctl", "list", "--json", "runtimes", "available"], { encoding: "utf8" }))
+              .runtimes
+              .filter((r) => r.isAvailable && r.identifier.includes("SimRuntime.iOS-"));
+            const runtimes = [
+              ...allRuntimes.filter((r) => standardIos.test(r.identifier)).sort((a, b) => sortNewest(a.version, b.version)),
+              ...allRuntimes.filter((r) => !standardIos.test(r.identifier)).sort((a, b) => sortNewest(a.version, b.version)),
+            ];
+            if (!runtimes.length) {
+              console.error("No available iOS simulator runtimes found");
+              process.exit(1);
+            }
+
+            const rt = runtimes[0];
+            const supported = (rt.supportedDeviceTypes || []).filter((t) => t.productFamily === "iPhone" || /^iPhone/.test(t.name));
+            let dt = null;
+            for (const name of preferred) {
+              dt = supported.find((t) => t.name === name);
+              if (dt) break;
+            }
+            if (!dt) dt = supported[0];
+            if (!dt) {
+              console.error(`No supported iPhone device types for runtime ${rt.identifier}`);
+              process.exit(1);
+            }
+
+            const created = execFileSync("xcrun", ["simctl", "create", "CI iPhone", dt.identifier, rt.identifier], { encoding: "utf8" }).trim();
+            console.error(`Created simulator: ${dt.name} (${rt.identifier}) [${created}]`);
+            console.log(created);
+          ')
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+          xcrun simctl erase "$UDID"
+          if ! xcrun simctl boot "$UDID"; then
+            echo "Initial simulator boot failed; retrying after 30s..."
+            sleep 30
+            xcrun simctl boot "$UDID"
+          fi
+          xcrun simctl bootstatus "$UDID" -b
 
       - name: Run tests on iOS Simulator
         run: npx nx test apps-automated -c=ios
+
+      - name: Shutdown iOS Simulator
+        if: always() && env.SIMULATOR_UDID != ''
+        run: xcrun simctl shutdown "$SIMULATOR_UDID" 2>/dev/null || true
