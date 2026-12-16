@@ -244,12 +244,21 @@ export default defineConfig(({ mode }) => {
 
 `mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
 
-As in Vite, nothing is copied for you. `mergeConfig` shares nested objects between the configs
-it merges and its result, and that includes the objects a dependency's `nativescript.vite.mjs`
-exports. Each flavor config call builds a new config, so two `typescriptConfig({ mode })` calls
-give two configs you can change separately. If you derive several configs from one object, or
-keep one around after changing another in place, deep-clone the parts you change first.
-`structuredClone` can't copy plugins or functions, so clone those parts, not the whole config.
+As in Vite, nothing is copied for you: `mergeConfig` shares nested objects between the configs
+it merges and its result. Each flavor config call builds a new config, but an object that a
+dependency's `nativescript.vite.mjs` creates once, outside its function, is shared by every call,
+and your config is evaluated again when the dev server restarts. So change nested values with
+`mergeConfig`, or by replacing them, rather than in place:
+
+```ts
+// Adds the plugin again on each restart if the dependency shares the array:
+config.css.postcss.plugins.push(myPlugin);
+
+// Safe:
+return mergeConfig(config, { css: { postcss: { plugins: [myPlugin] } } });
+```
+
+A dependency avoids this by exporting a function that creates its objects on each call.
 
 To choose which dependencies' configs apply, pass `dependencyConfigs` to the flavor config.
 Left-out dependencies' files aren't loaded at all:
