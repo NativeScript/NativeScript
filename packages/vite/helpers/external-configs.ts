@@ -32,8 +32,12 @@ export type DependencyViteConfig = UserConfig | ((config: UserConfig, context: D
 export type DependencyConfigsSetting = boolean | { include?: string[]; exclude?: string[] };
 
 export interface DependencyConfigsOptions {
-	/** Default `true`: every dependency's `nativescript.vite.mjs` applies. */
-	dependencyConfigs?: DependencyConfigsSetting;
+	/**
+	 * Default `true`: every dependency's `nativescript.vite.mjs` applies.
+	 * `'last'` applies none here: the caller applies them, with
+	 * `applyDependencyConfigs`, after adding its own config.
+	 */
+	dependencyConfigs?: DependencyConfigsSetting | 'last';
 }
 
 interface LoadedDependencyConfig {
@@ -101,12 +105,17 @@ const APPLIED_MARKER = 'ns-dependency-configs-applied';
 /**
  * Applies the dependency configs to a flavor's config. A flavor config returns
  * its config through this, last, having passed `dependencyConfigs: 'last'` to
- * `baseConfig`, so that each dependency config sees the flavor's whole config,
- * and the app's own config sees theirs. Without that, `baseConfig` applies them.
+ * `baseConfig` (or to the flavor config it builds on), so that each dependency
+ * config sees the flavor's whole config, and the app's own config sees theirs.
+ * Without that, `baseConfig` applies them.
+ *
+ * Applying them again duplicates what they add, so a config they were applied
+ * to is returned as it is, unless `force` is set.
  */
-export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs }: { mode: string; flavor: string } & DependencyConfigsOptions): UserConfig {
-	if ((config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
-		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config, by baseConfig; pass \`dependencyConfigs: 'last'\` to baseConfig to apply them after the flavor's own config.`);
+export function applyDependencyConfigs(config: UserConfig, { mode, flavor, dependencyConfigs, force }: { mode: string; flavor: string; force?: boolean } & DependencyConfigsOptions): UserConfig {
+	if (dependencyConfigs === 'last') return config;
+	if (!force && (config.plugins ?? []).flat(Infinity as 1).some((plugin: any) => plugin?.name === APPLIED_MARKER)) {
+		console.warn(`[NativeScript] the dependency configs were already applied to this ${flavor} config; pass \`dependencyConfigs: 'last'\` to baseConfig, or to the flavor config it builds on, to apply them after its own config, or \`force: true\` to apply them again.`);
 		return config;
 	}
 	const dependencies = loadExternalConfigs(dependencyConfigs);

@@ -64,4 +64,20 @@ describe('flavor configs with dependency configs', () => {
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("dependencyConfigs: 'last'"));
 		warn.mockRestore();
 	});
+
+	it("are left to a flavor built on another flavor, given 'last', to apply after its own config", () => {
+		(globalThis as any).__nsDependencySawPlugins = undefined;
+		const inner = typescriptConfig({ mode: 'production' }, { dependencyConfigs: 'last' });
+		expect((globalThis as any).__nsDependencySawPlugins).toBeUndefined();
+		const config = applyDependencyConfigs(mergeConfig(inner, { plugins: [{ name: 'wrapper-plugin' }] }), { mode: 'production', flavor: 'wrapper' });
+		expect((globalThis as any).__nsDependencySawPlugins).toEqual(expect.arrayContaining(['ns-xml-loader-ts', 'wrapper-plugin']));
+		expect(config.build?.sourcemap).toBe('hidden');
+	});
+
+	it('are applied again with force', () => {
+		const config = typescriptConfig({ mode: 'production' });
+		(globalThis as any).__nsDependencySawPlugins = undefined;
+		applyDependencyConfigs(config, { mode: 'production', flavor: 'typescript', force: true });
+		expect((globalThis as any).__nsDependencySawPlugins).toBeDefined();
+	});
 });

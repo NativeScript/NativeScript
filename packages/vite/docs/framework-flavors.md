@@ -90,6 +90,15 @@ Register at module scope, before `baseConfig` runs. The flavor name must not be 
 
 `applyDependencyConfigs` applies the app's dependency configs (`nativescript.vite.mjs`, such as `@nativescript/tailwind`'s) to the config. Call it last, on the whole config, so they see everything the flavor adds, and pass `dependencyConfigs: 'last'` to `baseConfig` so it leaves them to you. A flavor that doesn't still gets them, from `baseConfig`, but they don't see what it adds. Pass on the app's `dependencyConfigs` option, which chooses the dependencies whose configs apply.
 
+A flavor built on another flavor config instead of `baseConfig` passes `dependencyConfigs: 'last'` to that one, and applies them after its own additions:
+
+```ts
+const config = mergeConfig(typescriptConfig({ mode }, { dependencyConfigs: 'last' }), { plugins: [frameworkVitePlugin()] });
+return applyDependencyConfigs(config, { mode, flavor: 'octane', dependencyConfigs: options.dependencyConfigs });
+```
+
+`applyDependencyConfigs` leaves a config they were already applied to as it is, with a warning, since applying them again duplicates what they add. Pass `force: true` to apply them again anyway.
+
 `getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
 
 A flavor that runs its own checker (e.g. Angular's compiler) reads the switch with `resolveTypeCheckMode(options.typeCheck)` and the app's tsconfig with `getProjectTSConfigPath()`, so `--env.typecheck`, `NS_VITE_TYPECHECK` and the `typeCheck` option take the same values and precedence as in the built-in flavors. It returns `'error'` (fail the build on a type error), `'warn'` (report without failing) or `'off'` (no check); with nothing set it returns `'error'`, where the built-in TypeScript check instead follows the tsconfig's `noEmitOnError`.
