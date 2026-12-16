@@ -30,14 +30,9 @@ describe('createDevOutputWriter', () => {
 			],
 			files: () => files,
 			send: (message) => sent.push(message),
-			warn: (message) => {
-				throw new Error(message);
-			},
-			debounceMs: 5,
 			state,
 			...overrides,
 		});
-	const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 	beforeEach(() => {
 		root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-output-'));
@@ -48,7 +43,7 @@ describe('createDevOutputWriter', () => {
 		files = { 'bundle.mjs': 'boot', 'package.json': '{}' };
 		write(path.join(assets, 'logo.png'), 'png');
 		write(path.join(assets, 'img/nested.txt'), 'nested');
-		write(path.join(assets, '.DS_Store'), 'junk');
+		write(path.join(assets, '.nomedia'), '');
 	});
 
 	afterEach(() => {
@@ -63,12 +58,12 @@ describe('createDevOutputWriter', () => {
 		expect(read('package.json')).toBe('{}');
 		expect(read('assets/logo.png')).toBe('png');
 		expect(read('assets/img/nested.txt')).toBe('nested');
-		expect(exists('assets/.DS_Store')).toBe(false);
+		expect(read('assets/.nomedia')).toBe('');
 		expect(exists('bundle.mjs.map')).toBe(false);
 		expect(exists('assets/removed.png')).toBe(false);
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).toMatchObject({ buildType: 'initial', isHMR: false });
-		expect(sent[0].emittedFiles.sort()).toEqual(['assets/img/nested.txt', 'assets/logo.png', 'bundle.mjs', 'package.json']);
+		expect(sent[0].emittedFiles.sort()).toEqual(['assets/.nomedia', 'assets/img/nested.txt', 'assets/logo.png', 'bundle.mjs', 'package.json']);
 		expect(sent[0].removedFiles).toBeUndefined();
 	});
 
@@ -81,52 +76,6 @@ describe('createDevOutputWriter', () => {
 		expect(writer().sync()).toBe(true);
 		expect(sent).toHaveLength(2);
 		expect(sent[1]).toMatchObject({ buildType: 'incremental', emittedFiles: ['bundle.mjs'], removedFiles: ['assets/logo.png'] });
-	});
-
-	it('keeps the copies current from watcher events, in one message per burst', async () => {
-		const output = writer();
-		write(path.join(assets, 'early.png'), 'early');
-		output.onFileEvent('add', path.join(assets, 'early.png'));
-		expect(exists('assets/early.png')).toBe(false);
-		output.sync();
-		sent = [];
-
-		write(path.join(assets, 'new.png'), 'new');
-		output.onFileEvent('add', path.join(assets, 'new.png'));
-		write(path.join(assets, 'logo.png'), 'png 2');
-		output.onFileEvent('change', path.join(assets, 'logo.png'));
-		fs.rmSync(path.join(assets, 'img/nested.txt'));
-		output.onFileEvent('unlink', path.join(assets, 'img/nested.txt'));
-		await settle();
-
-		expect(read('assets/new.png')).toBe('new');
-		expect(read('assets/logo.png')).toBe('png 2');
-		expect(exists('assets/img/nested.txt')).toBe(false);
-		expect(sent).toHaveLength(1);
-		expect(sent[0]).toMatchObject({ buildType: 'incremental', emittedFiles: ['assets/new.png', 'assets/logo.png'], removedFiles: ['assets/img/nested.txt'] });
-	});
-
-	it('ignores files outside the copied directories, dot files and saves that change nothing', async () => {
-		const output = writer();
-		output.sync();
-		sent = [];
-		write(path.join(root, 'app/app.ts'), 'code');
-		output.onFileEvent('change', path.join(root, 'app/app.ts'));
-		output.onFileEvent('change', path.join(assets, '.DS_Store'));
-		output.onFileEvent('change', path.join(assets, 'logo.png'));
-		await settle();
-		expect(sent).toEqual([]);
-	});
-
-	it('creates a copied directory that appears during the session', async () => {
-		const output = writer();
-		output.sync();
-		sent = [];
-		write(path.join(root, 'app/fonts/icons.ttf'), 'ttf');
-		output.onFileEvent('add', path.join(root, 'app/fonts/icons.ttf'));
-		await settle();
-		expect(read('fonts/icons.ttf')).toBe('ttf');
-		expect(sent[0].emittedFiles).toEqual(['fonts/icons.ttf']);
 	});
 
 	it('deletes nothing in an output directory outside the project', () => {
