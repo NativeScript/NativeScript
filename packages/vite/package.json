@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/vite",
-	"version": "8.4.0-next.6",
+	"version": "8.4.0-next.25",
 	"license": "MIT",
 	"description": "Vite for NativeScript",
 	"main": "./index.js",
@@ -29,6 +29,11 @@
 			"types": "./configuration/solid.d.ts",
 			"import": "./configuration/solid.js",
 			"default": "./configuration/solid.js"
+		},
+		"./svelte": {
+			"types": "./configuration/svelte.d.ts",
+			"import": "./configuration/svelte.js",
+			"default": "./configuration/svelte.js"
 		},
 		"./vue": {
 			"types": "./configuration/vue.d.ts",
@@ -72,6 +77,7 @@
 		"singleProcessDev": [
 			"ios",
 			"visionos",
+			"tvos",
 			"android",
 			"windows",
 			"linux"
@@ -79,6 +85,7 @@
 		"devServerFile": [
 			"ios",
 			"visionos",
+			"tvos",
 			"android",
 			"windows",
 			"linux"
@@ -96,11 +103,12 @@
 		"magic-string": "^0.30.11",
 		"minimist": "^1.2.8",
 		"sass": ">=1.70.0 <2",
-		"vite": "^8.3.0",
+		"vite": "^8.4.3",
 		"vite-plugin-static-copy": "^4.0.1"
 	},
 	"peerDependencies": {
 		"@solidjs/vite-plugin": "^3.0.1",
+		"@sveltejs/vite-plugin-svelte": "^7.0.0",
 		"@vitejs/plugin-vue": "^6.0.5",
 		"@vitejs/plugin-vue-jsx": "^5.1.5",
 		"@vue/compiler-sfc": "^3.5.0",
@@ -110,6 +118,9 @@
 	},
 	"peerDependenciesMeta": {
 		"@solidjs/vite-plugin": {
+			"optional": true
+		},
+		"@sveltejs/vite-plugin-svelte": {
 			"optional": true
 		},
 		"@vitejs/plugin-vue": {
@@ -133,6 +144,7 @@
 	},
 	"devDependencies": {
 		"@solidjs/vite-plugin": "^3.0.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/css": "^0.0.38",
 		"@types/node": "^24.9.1",
 		"@vitejs/plugin-vue": "^6.0.5",

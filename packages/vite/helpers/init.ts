@@ -28,6 +28,7 @@ interface BuildDependency {
 const FLAVOR_BUILD_DEPS: Record<string, readonly BuildDependency[]> = {
 	vue: [{ name: '@vitejs/plugin-vue' }, { name: '@vitejs/plugin-vue-jsx' }, { name: 'vue-tsc' }],
 	solid: [{ name: '@solidjs/vite-plugin' }],
+	svelte: [{ name: '@sveltejs/vite-plugin-svelte' }],
 };
 
 function readPackageJson(): PackageJson {
@@ -103,6 +104,11 @@ function getFlavorImportAndConfig(flavor: string): { importLine: string; configE
 			return {
 				importLine: "import { solidConfig } from '@nativescript/vite/solid';",
 				configExpr: 'solidConfig({ mode })',
+			};
+		case 'svelte':
+			return {
+				importLine: "import { svelteConfig } from '@nativescript/vite/svelte';",
+				configExpr: 'svelteConfig({ mode })',
 			};
 		case 'vue':
 			return {

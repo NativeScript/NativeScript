@@ -1,7 +1,11 @@
-declare let __registerDomainDispatcher;
-declare let __inspectorSendEvent;
+import { emit } from '../inspector';
+import { serveDomainObject } from '../inspector/domain-object';
+
+/** Serves the class's methods as `domain`'s commands, from one instance created now. */
 export function DomainDispatcher(domain: string): ClassDecorator {
-	return (klass) => __registerDomainDispatcher(domain, klass);
+	return (klass) => {
+		serveDomainObject(domain, new (klass as unknown as new () => object)());
+	};
 }
 // Heap
 // Heap domain exposes JavaScript heap attributes and capabilities.
@@ -51,36 +55,21 @@ export namespace HeapDomain {
 	export class HeapFrontend {
 		// Information about the garbage collection.
 		garbageCollected(collection: GarbageCollection): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Heap.garbageCollected',
-					params: { collection: collection },
-				}),
-			);
+			emit('Heap.garbageCollected', { collection: collection });
 		}
 		// Tracking started.
 		trackingStart(timestamp: number, snapshotData: HeapSnapshotData): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Heap.trackingStart',
-					params: {
-						timestamp: timestamp,
-						snapshotData: snapshotData,
-					},
-				}),
-			);
+			emit('Heap.trackingStart', {
+				timestamp: timestamp,
+				snapshotData: snapshotData,
+			});
 		}
 		// Tracking stopped.
 		trackingComplete(timestamp: number, snapshotData: HeapSnapshotData): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Heap.trackingComplete',
-					params: {
-						timestamp: timestamp,
-						snapshotData: snapshotData,
-					},
-				}),
-			);
+			emit('Heap.trackingComplete', {
+				timestamp: timestamp,
+				snapshotData: snapshotData,
+			});
 		}
 	}
 }
@@ -324,90 +313,55 @@ export namespace DebuggerDomain {
 	export class DebuggerFrontend {
 		// Called when global has been cleared and debugger client should reset its state. Happens upon navigation or reload.
 		globalObjectCleared(): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.globalObjectCleared',
-					params: {},
-				}),
-			);
+			emit('Debugger.globalObjectCleared', {});
 		}
 		// Fired when virtual machine parses script. This event is also fired for all known and uncollected scripts upon enabling debugger.
 		scriptParsed(scriptId: ScriptId, url: string, startLine: number, startColumn: number, endLine: number, endColumn: number, isContentScript?: boolean, sourceURL?: string, sourceMapURL?: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.scriptParsed',
-					params: {
-						scriptId: scriptId,
-						url: url,
-						startLine: startLine,
-						startColumn: startColumn,
-						endLine: endLine,
-						endColumn: endColumn,
-						isContentScript: isContentScript,
-						sourceURL: sourceURL,
-						sourceMapURL: sourceMapURL,
-					},
-				}),
-			);
+			emit('Debugger.scriptParsed', {
+				scriptId: scriptId,
+				url: url,
+				startLine: startLine,
+				startColumn: startColumn,
+				endLine: endLine,
+				endColumn: endColumn,
+				isContentScript: isContentScript,
+				sourceURL: sourceURL,
+				sourceMapURL: sourceMapURL,
+			});
 		}
 		// Fired when virtual machine fails to parse the script.
 		scriptFailedToParse(url: string, scriptSource: string, startLine: number, errorLine: number, errorMessage: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.scriptFailedToParse',
-					params: {
-						url: url,
-						scriptSource: scriptSource,
-						startLine: startLine,
-						errorLine: errorLine,
-						errorMessage: errorMessage,
-					},
-				}),
-			);
+			emit('Debugger.scriptFailedToParse', {
+				url: url,
+				scriptSource: scriptSource,
+				startLine: startLine,
+				errorLine: errorLine,
+				errorMessage: errorMessage,
+			});
 		}
 		// Fired when breakpoint is resolved to an actual script and location.
 		breakpointResolved(breakpointId: BreakpointId, location: Location): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.breakpointResolved',
-					params: { breakpointId: breakpointId, location: location },
-				}),
-			);
+			emit('Debugger.breakpointResolved', { breakpointId: breakpointId, location: location });
 		}
 		// Fired when the virtual machine stopped on breakpoint or exception or any other stop criteria.
 		paused(callFrames: CallFrame[], reason: any /* XHR,DOM,EventListener,exception,assert,CSPViolation,DebuggerStatement,Breakpoint,PauseOnNextStatement,other */, data?: Object): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.paused',
-					params: {
-						callFrames: callFrames,
-						reason: reason,
-						data: data,
-					},
-				}),
-			);
+			emit('Debugger.paused', {
+				callFrames: callFrames,
+				reason: reason,
+				data: data,
+			});
 		}
 		// Fired when the virtual machine resumed execution.
 		resumed(): void {
-			__inspectorSendEvent(JSON.stringify({ method: 'Debugger.resumed', params: {} }));
+			emit('Debugger.resumed', {});
 		}
 		// Fires when a new probe sample is collected.
 		didSampleProbe(sample: ProbeSample): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.didSampleProbe',
-					params: { sample: sample },
-				}),
-			);
+			emit('Debugger.didSampleProbe', { sample: sample });
 		}
 		// Fired when a "sound" breakpoint action is triggered on a breakpoint.
 		playBreakpointActionSound(breakpointActionId: BreakpointActionIdentifier): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Debugger.playBreakpointActionSound',
-					params: { breakpointActionId: breakpointActionId },
-				}),
-			);
+			emit('Debugger.playBreakpointActionSound', { breakpointActionId: breakpointActionId });
 		}
 	}
 }
@@ -751,12 +705,7 @@ export namespace RuntimeDomain {
 	export class RuntimeFrontend {
 		// Issued when new execution context is created.
 		executionContextCreated(context: ExecutionContextDescription): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Runtime.executionContextCreated',
-					params: { context: context },
-				}),
-			);
+			emit('Runtime.executionContextCreated', { context: context });
 		}
 	}
 }
@@ -825,43 +774,23 @@ export namespace ConsoleDomain {
 	export class ConsoleFrontend {
 		// Issued when new console message is added.
 		messageAdded(message: ConsoleMessage): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Console.messageAdded',
-					params: { message: message },
-				}),
-			);
+			emit('Console.messageAdded', { message: message });
 		}
 		// Issued when subsequent message(s) are equal to the previous one(s).
 		messageRepeatCountUpdated(count: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Console.messageRepeatCountUpdated',
-					params: { count: count },
-				}),
-			);
+			emit('Console.messageRepeatCountUpdated', { count: count });
 		}
 		// Issued when console is cleared. This happens either upon <code>clearMessages</code> command or after page navigation.
 		messagesCleared(): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Console.messagesCleared',
-					params: {},
-				}),
-			);
+			emit('Console.messagesCleared', {});
 		}
 		// Issued from console.takeHeapSnapshot.
 		heapSnapshot(timestamp: number, snapshotData: HeapDomain.HeapSnapshotData, title?: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Console.heapSnapshot',
-					params: {
-						timestamp: timestamp,
-						snapshotData: snapshotData,
-						title: title,
-					},
-				}),
-			);
+			emit('Console.heapSnapshot', {
+				timestamp: timestamp,
+				snapshotData: snapshotData,
+				title: title,
+			});
 		}
 	}
 }
@@ -1122,101 +1051,46 @@ export namespace PageDomain {
 	}
 	export class PageFrontend {
 		domContentEventFired(timestamp: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.domContentEventFired',
-					params: { timestamp: timestamp },
-				}),
-			);
+			emit('Page.domContentEventFired', { timestamp: timestamp });
 		}
 		loadEventFired(timestamp: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.loadEventFired',
-					params: { timestamp: timestamp },
-				}),
-			);
+			emit('Page.loadEventFired', { timestamp: timestamp });
 		}
 		// Fired once navigation of the frame has completed. Frame is now associated with the new loader.
 		frameNavigated(frame: Frame): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameNavigated',
-					params: { frame: frame },
-				}),
-			);
+			emit('Page.frameNavigated', { frame: frame });
 		}
 		// Fired when frame has been detached from its parent.
 		frameDetached(frameId: NetworkDomain.FrameId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameDetached',
-					params: { frameId: frameId },
-				}),
-			);
+			emit('Page.frameDetached', { frameId: frameId });
 		}
 		// Fired when frame has started loading.
 		frameStartedLoading(frameId: NetworkDomain.FrameId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameStartedLoading',
-					params: { frameId: frameId },
-				}),
-			);
+			emit('Page.frameStartedLoading', { frameId: frameId });
 		}
 		// Fired when frame has stopped loading.
 		frameStoppedLoading(frameId: NetworkDomain.FrameId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameStoppedLoading',
-					params: { frameId: frameId },
-				}),
-			);
+			emit('Page.frameStoppedLoading', { frameId: frameId });
 		}
 		// Fired when frame schedules a potential navigation.
 		frameScheduledNavigation(frameId: NetworkDomain.FrameId, delay: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameScheduledNavigation',
-					params: { frameId: frameId, delay: delay },
-				}),
-			);
+			emit('Page.frameScheduledNavigation', { frameId: frameId, delay: delay });
 		}
 		// Fired when frame no longer has a scheduled navigation.
 		frameClearedScheduledNavigation(frameId: NetworkDomain.FrameId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.frameClearedScheduledNavigation',
-					params: { frameId: frameId },
-				}),
-			);
+			emit('Page.frameClearedScheduledNavigation', { frameId: frameId });
 		}
 		// Fired when a JavaScript initiated dialog (alert, confirm, prompt, or onbeforeunload) is about to open.
 		javascriptDialogOpening(message: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.javascriptDialogOpening',
-					params: { message: message },
-				}),
-			);
+			emit('Page.javascriptDialogOpening', { message: message });
 		}
 		// Fired when a JavaScript initiated dialog (alert, confirm, prompt, or onbeforeunload) has been closed.
 		javascriptDialogClosed(): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.javascriptDialogClosed',
-					params: {},
-				}),
-			);
+			emit('Page.javascriptDialogClosed', {});
 		}
 		// Fired when the JavaScript is enabled/disabled on the page
 		scriptsEnabled(isEnabled: boolean): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Page.scriptsEnabled',
-					params: { isEnabled: isEnabled },
-				}),
-			);
+			emit('Page.scriptsEnabled', { isEnabled: isEnabled });
 		}
 	}
 }
@@ -1370,188 +1244,118 @@ export namespace NetworkDomain {
 	export class NetworkFrontend {
 		// Fired when page is about to send HTTP request.
 		requestWillBeSent(requestId: RequestId, frameId: FrameId, loaderId: LoaderId, documentURL: string, request: Request, timestamp: Timestamp, initiator: Initiator, redirectResponse?: Response, type?: PageDomain.ResourceType): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.requestWillBeSent',
-					params: {
-						requestId: requestId,
-						frameId: frameId,
-						loaderId: loaderId,
-						documentURL: documentURL,
-						request: request,
-						timestamp: timestamp,
-						initiator: initiator,
-						redirectResponse: redirectResponse,
-						type: type,
-					},
-				}),
-			);
+			emit('Network.requestWillBeSent', {
+				requestId: requestId,
+				frameId: frameId,
+				loaderId: loaderId,
+				documentURL: documentURL,
+				request: request,
+				timestamp: timestamp,
+				initiator: initiator,
+				redirectResponse: redirectResponse,
+				type: type,
+			});
 		}
 		// Fired if request ended up loading from cache.
 		requestServedFromCache(requestId: RequestId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.requestServedFromCache',
-					params: { requestId: requestId },
-				}),
-			);
+			emit('Network.requestServedFromCache', { requestId: requestId });
 		}
 		// Fired when HTTP response is available.
 		responseReceived(requestId: RequestId, frameId: FrameId, loaderId: LoaderId, timestamp: Timestamp, type: PageDomain.ResourceType, response: Response): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.responseReceived',
-					params: {
-						requestId: requestId,
-						frameId: frameId,
-						loaderId: loaderId,
-						timestamp: timestamp,
-						type: type,
-						response: response,
-					},
-				}),
-			);
+			emit('Network.responseReceived', {
+				requestId: requestId,
+				frameId: frameId,
+				loaderId: loaderId,
+				timestamp: timestamp,
+				type: type,
+				response: response,
+			});
 		}
 		// Fired when data chunk was received over the network.
 		dataReceived(requestId: RequestId, timestamp: Timestamp, dataLength: number, encodedDataLength: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.dataReceived',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						dataLength: dataLength,
-						encodedDataLength: encodedDataLength,
-					},
-				}),
-			);
+			emit('Network.dataReceived', {
+				requestId: requestId,
+				timestamp: timestamp,
+				dataLength: dataLength,
+				encodedDataLength: encodedDataLength,
+			});
 		}
 		// Fired when HTTP request has finished loading.
 		loadingFinished(requestId: RequestId, timestamp: Timestamp, sourceMapURL?: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.loadingFinished',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						sourceMapURL: sourceMapURL,
-					},
-				}),
-			);
+			emit('Network.loadingFinished', {
+				requestId: requestId,
+				timestamp: timestamp,
+				sourceMapURL: sourceMapURL,
+			});
 		}
 		// Fired when HTTP request has failed to load.
 		loadingFailed(requestId: RequestId, timestamp: Timestamp, errorText: string, canceled?: boolean): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.loadingFailed',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						errorText: errorText,
-						canceled: canceled,
-					},
-				}),
-			);
+			emit('Network.loadingFailed', {
+				requestId: requestId,
+				timestamp: timestamp,
+				errorText: errorText,
+				canceled: canceled,
+			});
 		}
 		// Fired when HTTP request has been served from memory cache.
 		requestServedFromMemoryCache(requestId: RequestId, frameId: FrameId, loaderId: LoaderId, documentURL: string, timestamp: Timestamp, initiator: Initiator, resource: CachedResource): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.requestServedFromMemoryCache',
-					params: {
-						requestId: requestId,
-						frameId: frameId,
-						loaderId: loaderId,
-						documentURL: documentURL,
-						timestamp: timestamp,
-						initiator: initiator,
-						resource: resource,
-					},
-				}),
-			);
+			emit('Network.requestServedFromMemoryCache', {
+				requestId: requestId,
+				frameId: frameId,
+				loaderId: loaderId,
+				documentURL: documentURL,
+				timestamp: timestamp,
+				initiator: initiator,
+				resource: resource,
+			});
 		}
 		// Fired when WebSocket is about to initiate handshake.
 		webSocketWillSendHandshakeRequest(requestId: RequestId, timestamp: Timestamp, request: WebSocketRequest): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketWillSendHandshakeRequest',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						request: request,
-					},
-				}),
-			);
+			emit('Network.webSocketWillSendHandshakeRequest', {
+				requestId: requestId,
+				timestamp: timestamp,
+				request: request,
+			});
 		}
 		// Fired when WebSocket handshake response becomes available.
 		webSocketHandshakeResponseReceived(requestId: RequestId, timestamp: Timestamp, response: WebSocketResponse): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketHandshakeResponseReceived',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						response: response,
-					},
-				}),
-			);
+			emit('Network.webSocketHandshakeResponseReceived', {
+				requestId: requestId,
+				timestamp: timestamp,
+				response: response,
+			});
 		}
 		// Fired upon WebSocket creation.
 		webSocketCreated(requestId: RequestId, url: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketCreated',
-					params: { requestId: requestId, url: url },
-				}),
-			);
+			emit('Network.webSocketCreated', { requestId: requestId, url: url });
 		}
 		// Fired when WebSocket is closed.
 		webSocketClosed(requestId: RequestId, timestamp: Timestamp): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketClosed',
-					params: { requestId: requestId, timestamp: timestamp },
-				}),
-			);
+			emit('Network.webSocketClosed', { requestId: requestId, timestamp: timestamp });
 		}
 		// Fired when WebSocket frame is received.
 		webSocketFrameReceived(requestId: RequestId, timestamp: Timestamp, response: WebSocketFrame): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketFrameReceived',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						response: response,
-					},
-				}),
-			);
+			emit('Network.webSocketFrameReceived', {
+				requestId: requestId,
+				timestamp: timestamp,
+				response: response,
+			});
 		}
 		// Fired when WebSocket frame error occurs.
 		webSocketFrameError(requestId: RequestId, timestamp: Timestamp, errorMessage: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketFrameError',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						errorMessage: errorMessage,
-					},
-				}),
-			);
+			emit('Network.webSocketFrameError', {
+				requestId: requestId,
+				timestamp: timestamp,
+				errorMessage: errorMessage,
+			});
 		}
 		// Fired when WebSocket frame is sent.
 		webSocketFrameSent(requestId: RequestId, timestamp: Timestamp, response: WebSocketFrame): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'Network.webSocketFrameSent',
-					params: {
-						requestId: requestId,
-						timestamp: timestamp,
-						response: response,
-					},
-				}),
-			);
+			emit('Network.webSocketFrameSent', {
+				requestId: requestId,
+				timestamp: timestamp,
+				response: response,
+			});
 		}
 	}
 }
@@ -1743,125 +1547,65 @@ export namespace DOMDomain {
 	export class DOMFrontend {
 		// Fired when <code>Document</code> has been totally updated. Node ids are no longer valid.
 		documentUpdated(): void {
-			__inspectorSendEvent(JSON.stringify({ method: 'DOM.documentUpdated', params: {} }));
+			emit('DOM.documentUpdated', {});
 		}
 		// Fired when backend wants to provide client with the missing DOM structure. This happens upon most of the calls requesting node ids.
 		setChildNodes(parentId: NodeId, nodes: Node[]): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.setChildNodes',
-					params: { parentId: parentId, nodes: nodes },
-				}),
-			);
+			emit('DOM.setChildNodes', { parentId: parentId, nodes: nodes });
 		}
 		// Fired when <code>Element</code>'s attribute is modified.
 		attributeModified(nodeId: NodeId, name: string, value: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.attributeModified',
-					params: { nodeId: nodeId, name: name, value: value },
-				}),
-			);
+			emit('DOM.attributeModified', { nodeId: nodeId, name: name, value: value });
 		}
 		// Fired when <code>Element</code>'s attribute is removed.
 		attributeRemoved(nodeId: NodeId, name: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.attributeRemoved',
-					params: { nodeId: nodeId, name: name },
-				}),
-			);
+			emit('DOM.attributeRemoved', { nodeId: nodeId, name: name });
 		}
 		// Fired when <code>Element</code>'s inline style is modified via a CSS property modification.
 		inlineStyleInvalidated(nodeIds: NodeId[]): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.inlineStyleInvalidated',
-					params: { nodeIds: nodeIds },
-				}),
-			);
+			emit('DOM.inlineStyleInvalidated', { nodeIds: nodeIds });
 		}
 		// Mirrors <code>DOMCharacterDataModified</code> event.
 		characterDataModified(nodeId: NodeId, characterData: string): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.characterDataModified',
-					params: { nodeId: nodeId, characterData: characterData },
-				}),
-			);
+			emit('DOM.characterDataModified', { nodeId: nodeId, characterData: characterData });
 		}
 		// Fired when <code>Container</code>'s child node count has changed.
 		childNodeCountUpdated(nodeId: NodeId, childNodeCount: number): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.childNodeCountUpdated',
-					params: { nodeId: nodeId, childNodeCount: childNodeCount },
-				}),
-			);
+			emit('DOM.childNodeCountUpdated', { nodeId: nodeId, childNodeCount: childNodeCount });
 		}
 		// Mirrors <code>DOMNodeInserted</code> event.
 		childNodeInserted(parentNodeId: NodeId, previousNodeId: NodeId, node: Node): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.childNodeInserted',
-					params: {
-						parentNodeId: parentNodeId,
-						previousNodeId: previousNodeId,
-						node: node,
-					},
-				}),
-			);
+			emit('DOM.childNodeInserted', {
+				parentNodeId: parentNodeId,
+				previousNodeId: previousNodeId,
+				node: node,
+			});
 		}
 		// Mirrors <code>DOMNodeRemoved</code> event.
 		childNodeRemoved(parentNodeId: NodeId, nodeId: NodeId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.childNodeRemoved',
-					params: { parentNodeId: parentNodeId, nodeId: nodeId },
-				}),
-			);
+			emit('DOM.childNodeRemoved', { parentNodeId: parentNodeId, nodeId: nodeId });
 		}
 		// Called when shadow root is pushed into the element.
 		shadowRootPushed(hostId: NodeId, root: Node): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.shadowRootPushed',
-					params: { hostId: hostId, root: root },
-				}),
-			);
+			emit('DOM.shadowRootPushed', { hostId: hostId, root: root });
 		}
 		// Called when shadow root is popped from the element.
 		shadowRootPopped(hostId: NodeId, rootId: NodeId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.shadowRootPopped',
-					params: { hostId: hostId, rootId: rootId },
-				}),
-			);
+			emit('DOM.shadowRootPopped', { hostId: hostId, rootId: rootId });
 		}
 		// Called when a pseudo element is added to an element.
 		pseudoElementAdded(parentId: NodeId, pseudoElement: Node): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.pseudoElementAdded',
-					params: {
-						parentId: parentId,
-						pseudoElement: pseudoElement,
-					},
-				}),
-			);
+			emit('DOM.pseudoElementAdded', {
+				parentId: parentId,
+				pseudoElement: pseudoElement,
+			});
 		}
 		// Called when a pseudo element is removed from an element.
 		pseudoElementRemoved(parentId: NodeId, pseudoElementId: NodeId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'DOM.pseudoElementRemoved',
-					params: {
-						parentId: parentId,
-						pseudoElementId: pseudoElementId,
-					},
-				}),
-			);
+			emit('DOM.pseudoElementRemoved', {
+				parentId: parentId,
+				pseudoElementId: pseudoElementId,
+			});
 		}
 	}
 }
@@ -2124,54 +1868,29 @@ export namespace CSSDomain {
 	export class CSSFrontend {
 		// Fires whenever a MediaQuery result changes (for example, after a browser window has been resized.) The current implementation considers only viewport-dependent media features.
 		mediaQueryResultChanged(): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'CSS.mediaQueryResultChanged',
-					params: {},
-				}),
-			);
+			emit('CSS.mediaQueryResultChanged', {});
 		}
 		// Fires whenever a web font gets loaded.
 		fontsUpdated(): void {
-			__inspectorSendEvent(JSON.stringify({ method: 'CSS.fontsUpdated', params: {} }));
+			emit('CSS.fontsUpdated', {});
 		}
 		// Fired whenever a stylesheet is changed as a result of the client operation.
 		styleSheetChanged(styleSheetId: StyleSheetId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'CSS.styleSheetChanged',
-					params: { styleSheetId: styleSheetId },
-				}),
-			);
+			emit('CSS.styleSheetChanged', { styleSheetId: styleSheetId });
 		}
 		// Fired whenever an active document stylesheet is added.
 		styleSheetAdded(header: CSSStyleSheetHeader): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'CSS.styleSheetAdded',
-					params: { header: header },
-				}),
-			);
+			emit('CSS.styleSheetAdded', { header: header });
 		}
 		// Fired whenever an active document stylesheet is removed.
 		styleSheetRemoved(styleSheetId: StyleSheetId): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'CSS.styleSheetRemoved',
-					params: { styleSheetId: styleSheetId },
-				}),
-			);
+			emit('CSS.styleSheetRemoved', { styleSheetId: styleSheetId });
 		}
 		layoutEditorChange(styleSheetId: StyleSheetId, changeRange: SourceRange): void {
-			__inspectorSendEvent(
-				JSON.stringify({
-					method: 'CSS.layoutEditorChange',
-					params: {
-						styleSheetId: styleSheetId,
-						changeRange: changeRange,
-					},
-				}),
-			);
+			emit('CSS.layoutEditorChange', {
+				styleSheetId: styleSheetId,
+				changeRange: changeRange,
+			});
 		}
 	}
 }

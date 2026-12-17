@@ -1,3 +1,4 @@
+/// <reference types="@nativescript/runtime-types/ios" />
 /// <reference path="interop.d.ts" />
 
 /**

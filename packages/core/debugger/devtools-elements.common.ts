@@ -5,7 +5,7 @@ import { unsetValue } from '../ui/core/properties/property-shared';
 import { getNodeById } from './dom-types';
 import { mainThreadify } from '../utils';
 
-function getAppRootView() {
+export function getAppRootView() {
 	if (__ANDROID__) {
 		const activity = androidGetCurrentActivity();
 		if (!activity) {
@@ -22,7 +22,7 @@ function unsetViewValue(view, name) {
 	view[name] = unsetValue;
 }
 
-function getViewById(nodeId: number): ViewBase {
+export function getViewById(nodeId: number): ViewBase {
 	const node = getNodeById(nodeId);
 	let view;
 	if (node) {

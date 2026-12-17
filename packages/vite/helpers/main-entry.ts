@@ -89,13 +89,16 @@ function coreSpec(subpath?: string | null): string {
 }
 
 /**
- * Strict mode for served code, on unless `NS_VITE_STRICT_REQUIRE` is `0`,
- * `false`, `off` or `no`: the dev boot module first shadows the runtime's
- * global `require`, so served code still reaching it fails loudly.
+ * Strict mode for served code, on only when `NS_VITE_STRICT_REQUIRE` is `1`,
+ * `true`, `on` or `yes`: the dev boot module first shadows the runtime's
+ * global `require`, so served code still reaching it fails loudly for
+ * anything but `ns:` / `node:` builtins, which get through with a warning.
+ * Off, such calls resolve from the app
+ * root, as in a build.
  */
 export function isStrictGlobalRequireEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 	const raw = (env.NS_VITE_STRICT_REQUIRE ?? '').toString().trim().toLowerCase();
-	return !['0', 'false', 'off', 'no'].includes(raw);
+	return ['1', 'true', 'on', 'yes'].includes(raw);
 }
 
 type BootCodeOptions = { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string };
@@ -286,7 +289,7 @@ export function mainEntrySideEffectsPlugin() {
 	};
 }
 
-export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string }) {
+export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor?: string; supportsCssLayers?: boolean }) {
 	let resolvedConfig: ResolvedConfig;
 	// Prefer the flavor the active config DECLARES (threaded from baseConfig)
 	// over deps-based detection: in workspaces whose app package.json doesn't
@@ -307,7 +310,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 			if (opts.hmrActive) return;
 			try {
 				// Rework AST, position-stripped (the form app.css uses; ~halves size).
-				const result = inlineBundleCss(bundle, (cssText) => JSON.stringify(parseCssToAst(cssText, { silent: true }), (key, value) => (key === 'position' ? undefined : value)));
+				const result = inlineBundleCss(bundle, (cssText) => JSON.stringify(parseCssToAst(cssText, { silent: true, preserveLayers: opts.supportsCssLayers }), (key, value) => (key === 'position' ? undefined : value)));
 				if (opts.verbose) {
 					console.info(`[ns-entry] bundle CSS: ${result.assetCount} asset(s), ${result.bytes} bytes, applied=${result.replaced}`);
 				}
@@ -350,7 +353,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 				// plugins) can't resolve the generic specifier on its own.
 				const code = rewritePlatformCssImports(rawCode, path.dirname(appCssPath), opts.platform) ?? rawCode;
 				const result = await preprocessCSS(code, appCssPath, resolvedConfig);
-				const ast = parseCssToAst(result.code, { silent: true });
+				const ast = parseCssToAst(result.code, { silent: true, preserveLayers: opts.supportsCssLayers });
 				// `css` emits `position` metadata on every AST node. NS doesn't
 				// use it, and stripping it ~halves the inlined JSON size — same
 				// thing webpack's css2json-loader does.

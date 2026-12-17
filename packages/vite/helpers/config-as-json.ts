@@ -3,7 +3,7 @@ import { nsConfigToJson } from './utils.js';
 
 const nsConfigVirtualId = '\0nsvite:nsconfig-json';
 
-export default function nsConfigAsJsonPlugin(): Plugin {
+export default function nsConfigAsJsonPlugin(options: { emit?: boolean } = {}): Plugin {
 	// will hold your parsed config object
 	let configObject: Record<string, any>;
 
@@ -35,6 +35,7 @@ export default function nsConfigAsJsonPlugin(): Plugin {
 		// 3. After Rollup has generated all chunks, emit a package.json asset
 		//    into the output directory (dist/ by default)
 		generateBundle(_options, _bundle) {
+			if (options.emit === false) return;
 			// Lazy-init in case no module in the graph imported '~/package.json'
 			// this build. (Under HMR with @nativescript/core external, the
 			// `~/package.json` import that lived inside core's graph is gone, so

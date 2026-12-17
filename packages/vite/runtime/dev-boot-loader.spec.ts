@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import { transformSync } from 'esbuild';
 import { init, parse } from 'es-module-lexer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_FAILED_PATH, DEV_SERVER_FILE, RESTART_PATH, bootFromDevServer, httpGet } from './dev-boot-loader.js';
+import { BOOT_FAILED_PATH, DEV_SERVER_FILE, OFFLINE_SNAPSHOT_DIR, OFFLINE_SNAPSHOT_MANIFEST, RESTART_PATH, bootFromDevServer, httpGet } from './dev-boot-loader.js';
 import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH } from '../hmr/server/dev-routes.js';
 
 const OPTIONS = { bootPath: '/@id/__x00__virtual:ns-dev-boot' };
 const SERVER = { origin: 'http://192.168.1.5:5173', token: 'a+b' };
 const BOOT_URL = `${SERVER.origin}${OPTIONS.bootPath}`;
+const SNAPSHOT_MANIFEST = `./${OFFLINE_SNAPSHOT_DIR}/${OFFLINE_SNAPSHOT_MANIFEST}`;
 
 type Failure = { message: string } | undefined;
 
@@ -22,6 +23,23 @@ function device(options: { server?: unknown; failure?: Failure; others?: (url: s
 		return options.others ? options.others(url) : {};
 	});
 	return { imported, importModule, bootDevSession };
+}
+
+const SNAPSHOT_MODULES = ['env-1a2b3c4d5e.mjs', 'virtual_ns-dev-boot-2b3c4d5e6f.mjs', 'main.ts-3c4d5e6f70.mjs'];
+const SNAPSHOT_FILES = SNAPSHOT_MODULES.map((file) => `./${OFFLINE_SNAPSHOT_DIR}/${file}`);
+
+/** An importer for a device that has an offline snapshot but whose dev server's imports all fail. */
+function snapshotDevice(options: { manifest?: unknown; failing?: string } = {}) {
+	const imported: string[] = [];
+	const importModule = vi.fn(async (url: string, _options?: ImportCallOptions): Promise<any> => {
+		imported.push(url);
+		if (url === DEV_SERVER_FILE) return { default: SERVER };
+		if (url === SNAPSHOT_MANIFEST) return { default: 'manifest' in options ? options.manifest : { modules: SNAPSHOT_MODULES, writtenAt: '2026-12-01T10:00:00.000Z' } };
+		if (url === options.failing) throw new Error('snapshot module threw');
+		if (SNAPSHOT_FILES.includes(url)) return {};
+		throw new Error(`fetch failed: ${url}`);
+	});
+	return { imported, importModule };
 }
 
 function stubIos(requested: string[] = [], resume: () => void = () => {}) {
@@ -186,7 +204,11 @@ describe('bootFromDevServer', () => {
 		const requested: string[] = [];
 		stubIos(requested);
 
-		const boot = (await freshLoader())(OPTIONS, async (url) => (url === DEV_SERVER_FILE ? { default: SERVER } : new Promise(() => {})));
+		const boot = (await freshLoader())(OPTIONS, async (url) => {
+			if (url === DEV_SERVER_FILE) return { default: SERVER };
+			if (url === SNAPSHOT_MANIFEST) throw new Error(`Cannot find module '${url}'`);
+			return new Promise(() => {});
+		});
 		await vi.advanceTimersByTimeAsync(6000);
 		await boot;
 		await vi.advanceTimersByTimeAsync(2000);
@@ -203,9 +225,18 @@ describe('bootFromDevServer', () => {
 				this.build = () => ({});
 			};
 			const InetSocketAddress = vi.fn(function () {});
+			const dialogs: Array<{ activity: unknown; title?: string; message?: string; button?: string }> = [];
+			const AlertDialogBuilder = function (this: any, activity: unknown) {
+				const dialog: (typeof dialogs)[number] = { activity };
+				this.setTitle = (title: string) => ((dialog.title = title), this);
+				this.setMessage = (message: string) => ((dialog.message = message), this);
+				this.setPositiveButton = (button: string) => ((dialog.button = button), this);
+				this.show = () => dialogs.push(dialog);
+			};
 			vi.stubGlobal('android', {
 				os: { StrictMode: { getThreadPolicy: () => ({}), setThreadPolicy: vi.fn(), ThreadPolicy: { Builder } } },
 				app: {
+					AlertDialog: { Builder: AlertDialogBuilder },
 					Application: {
 						ActivityLifecycleCallbacks: function (impl: unknown) {
 							return impl;
@@ -224,13 +255,15 @@ describe('bootFromDevServer', () => {
 					InetSocketAddress,
 				},
 			});
+			const unregisterActivityLifecycleCallbacks = vi.fn();
 			const app = {
 				registerActivityLifecycleCallbacks,
+				unregisterActivityLifecycleCallbacks,
 				getPackageName: () => 'org.example',
 				getPackageManager: () => ({ getLaunchIntentForPackage: () => ({ getComponent: () => ({ getClassName: () => 'org.example.MainActivity' }) }) }),
 			};
 			vi.stubGlobal('com', { tns: { NativeScriptApplication: { getInstance: () => app } } });
-			return { extend, registerActivityLifecycleCallbacks, InetSocketAddress };
+			return { extend, registerActivityLifecycleCallbacks, unregisterActivityLifecycleCallbacks, InetSocketAddress, dialogs };
 		}
 
 		it('registers the launcher activities and reports the failure over HTTP instead of rethrowing', async () => {
@@ -265,7 +298,7 @@ describe('bootFromDevServer', () => {
 			await (
 				await freshLoader()
 			)(OPTIONS, importModule);
-			expect(imported).toEqual([DEV_SERVER_FILE]);
+			expect(imported).toEqual([DEV_SERVER_FILE, SNAPSHOT_MANIFEST]);
 			expect(extend).toHaveBeenCalledTimes(2);
 		});
 
@@ -298,6 +331,164 @@ describe('bootFromDevServer', () => {
 			});
 			expect(connect).not.toHaveBeenCalled();
 			expect(extend).toHaveBeenCalledTimes(2);
+		});
+
+		it('boots the offline snapshot when the port does not connect, and shows the notice over the first resumed activity once', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const { extend, registerActivityLifecycleCallbacks, unregisterActivityLifecycleCallbacks, dialogs } = stubAndroid(() => {
+				throw new Error('connect timed out');
+			});
+			const { requests } = stubAndroidHttp();
+			const { imported, importModule } = snapshotDevice();
+			await (
+				await freshLoader()
+			)(OPTIONS, importModule);
+
+			expect(imported).toEqual([DEV_SERVER_FILE, SNAPSHOT_MANIFEST, ...SNAPSHOT_FILES]);
+			expect(extend).not.toHaveBeenCalled();
+			expect(registerActivityLifecycleCallbacks).toHaveBeenCalledOnce();
+
+			const callbacks = registerActivityLifecycleCallbacks.mock.calls[0][0];
+			const activity = {};
+			callbacks.onActivityResumed(activity);
+			callbacks.onActivityResumed(activity);
+			expect(unregisterActivityLifecycleCallbacks).toHaveBeenCalledWith(callbacks);
+			expect(dialogs).toEqual([{ activity, title: 'Dev server unreachable', message: expect.stringContaining('runs the version it last loaded'), button: 'OK' }]);
+
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(requests.map((request) => request.options.url)).toEqual([expect.stringContaining(`${SERVER.origin}/__ns_dev__/restart?`)]);
+		});
+	});
+
+	describe('offline snapshot on iOS', () => {
+		function list<T>(items: T[]) {
+			return { count: items.length, objectAtIndex: (index: number) => items[index] };
+		}
+
+		/** A key window whose root view controller presents what it is handed, attached to a window once `attached`. */
+		function stubIosScreen(attached = true) {
+			class UIWindowScene {}
+			const presented: any[] = [];
+			const root = {
+				presentedViewController: null,
+				view: { window: attached ? {} : null },
+				presentViewControllerAnimatedCompletion: vi.fn((alert: unknown) => presented.push(alert)),
+			};
+			const scene = Object.assign(new UIWindowScene(), { windows: list([{ keyWindow: true, rootViewController: root }]) });
+			vi.stubGlobal('UIWindowScene', UIWindowScene);
+			vi.stubGlobal('UIApplication', { sharedApplication: { connectedScenes: { allObjects: list([scene]) } } });
+			vi.stubGlobal('UIAlertController', {
+				alertControllerWithTitleMessagePreferredStyle: (title: string, message: string) => ({
+					title,
+					message,
+					actions: [] as unknown[],
+					addAction(action: unknown) {
+						this.actions.push(action);
+					},
+				}),
+			});
+			vi.stubGlobal('UIAlertAction', { actionWithTitleStyleHandler: (title: string) => ({ title }) });
+			return { presented, root };
+		}
+
+		it('imports the snapshot in manifest order instead of launching the fallback app, and alerts over the first screen', async () => {
+			vi.useFakeTimers({ now: 10_000 });
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const requested: string[] = [];
+			const { UIApplicationMain } = stubIos(requested);
+			const { presented } = stubIosScreen();
+			const { imported, importModule } = snapshotDevice();
+
+			await (
+				await freshLoader()
+			)(OPTIONS, importModule);
+
+			expect(imported).toEqual([DEV_SERVER_FILE, `${SERVER.origin}/@vite/env`, SNAPSHOT_MANIFEST, ...SNAPSHOT_FILES]);
+			expect(importModule).toHaveBeenCalledWith(SNAPSHOT_MANIFEST, { with: { type: 'json' } });
+			expect(UIApplicationMain).not.toHaveBeenCalled();
+			expect(warn.mock.calls[0][0]).toContain('booting the offline snapshot');
+
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(presented).toEqual([expect.objectContaining({ title: 'Dev server unreachable', message: expect.stringContaining('runs the version it last loaded'), actions: [{ title: 'OK' }] })]);
+
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(requested).toEqual([expect.stringContaining(`${SERVER.origin}/__ns_dev__/restart?`)]);
+		});
+
+		it('waits for a screen attached to a window before alerting', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			stubIos();
+			const { presented, root } = stubIosScreen(false);
+			await (
+				await freshLoader()
+			)(OPTIONS, snapshotDevice().importModule);
+
+			await vi.advanceTimersByTimeAsync(1500);
+			expect(presented).toEqual([]);
+			root.view.window = {};
+			await vi.advanceTimersByTimeAsync(250);
+			expect(presented).toHaveLength(1);
+		});
+
+		it('launches the fallback app, without the notice, when a snapshot module fails', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const { UIApplicationMain } = stubIos();
+			const { presented } = stubIosScreen();
+			const { imported, importModule } = snapshotDevice({ failing: SNAPSHOT_FILES[1] });
+
+			await (
+				await freshLoader()
+			)(OPTIONS, importModule);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(imported.slice(-2)).toEqual(SNAPSHOT_FILES.slice(0, 2));
+			expect(UIApplicationMain).toHaveBeenCalledWith(0, null, null, 'NSDevBootFallbackAppDelegate');
+			expect(error.mock.calls[0][0]).toContain('the offline snapshot failed to boot');
+			expect(presented).toEqual([]);
+		});
+
+		it("boots a full build's bundle.mjs and says the app runs its last build", async () => {
+			vi.useFakeTimers();
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const { UIApplicationMain } = stubIos();
+			const { presented } = stubIosScreen();
+			const bundle = `./${OFFLINE_SNAPSHOT_DIR}/bundle.mjs`;
+			const imported: string[] = [];
+			const importModule = vi.fn(async (url: string, _options?: ImportCallOptions): Promise<any> => {
+				imported.push(url);
+				if (url === DEV_SERVER_FILE) return { default: SERVER };
+				if (url === SNAPSHOT_MANIFEST) return { default: { modules: ['bundle.mjs'], kind: 'build', writtenAt: '2026-12-01T10:00:00.000Z' } };
+				if (url === bundle) return {};
+				throw new Error(`fetch failed: ${url}`);
+			});
+
+			await (
+				await freshLoader()
+			)(OPTIONS, importModule);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(imported.slice(-2)).toEqual([SNAPSHOT_MANIFEST, bundle]);
+			expect(UIApplicationMain).not.toHaveBeenCalled();
+			expect(warn.mock.calls[0][0]).toContain('booting the offline build');
+			expect(presented[0].message).toContain('runs the last build of the app');
+			expect(presented[0].message).not.toContain('is missing');
+		});
+
+		it('shows the unreachable screen when the manifest names no modules or names one outside the snapshot', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			for (const manifest of [null, {}, { modules: [] }, { modules: ['../bundle.mjs'] }, { modules: ['nested/main.mjs'] }, { modules: [42] }]) {
+				const { UIApplicationMain } = stubIos();
+				const { imported, importModule } = snapshotDevice({ manifest });
+				await (
+					await freshLoader()
+				)(OPTIONS, importModule);
+				expect(imported.at(-1)).toBe(SNAPSHOT_MANIFEST);
+				expect(UIApplicationMain).toHaveBeenCalledWith(0, null, null, 'NSDevBootFallbackAppDelegate');
+			}
 		});
 	});
 });

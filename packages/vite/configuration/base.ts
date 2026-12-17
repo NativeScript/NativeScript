@@ -7,10 +7,13 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 // Plain JavaScript apps load this file without `typescript` installed: never import
 // it here or in anything this file pulls in; go through helpers/typescript.ts.
 import { getCliFlags } from '../helpers/cli-flags.js';
+import { isOfflineFallbackBuild, nativescriptDevServer, offlineFallbackBuildOutputPlugin, type NativeScriptDevServerOptions } from '../helpers/dev-server-options.js';
+import { nsSkipStaticCopyPlugin } from '../hmr/server/dev-static-copy.js';
 import NativeScriptPlugin from '../helpers/resolver.js';
 import nsConfigAsJsonPlugin from '../helpers/config-as-json.js';
 import { getDevServerFsAllow, getPackageJson, getProjectRootPath } from '../helpers/project.js';
 import { aliasCssTree } from '../helpers/css-tree.js';
+import { coreSupportsCssLayers } from '../helpers/css-ast.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
@@ -21,7 +24,7 @@ import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
 import { resolveVerboseFlag, createFilteredViteLogger } from '../helpers/logging.js';
-import { externalConfigsPlugin } from '../helpers/external-configs.js';
+import { applyDependencyConfigs, type DependencyConfigsOptions } from '../helpers/external-configs.js';
 import { getHMRPlugins } from '../hmr/server/index.js';
 import type { Platform } from '../helpers/platform-types.js';
 import { packagePlatformResolverPlugin } from '../helpers/package-platform-aliases.js';
@@ -78,7 +81,18 @@ function resolvePackageRoots() {
 	return packageRoots;
 }
 
-export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }): UserConfig => {
+/**
+ * The options `baseConfig` takes for every flavor. A flavor config takes them
+ * as its `baseConfig` option and passes them on, so an option added here
+ * reaches every flavor without a change to it.
+ *
+ * `dependencyConfigs`: which dependencies' `nativescript.vite.mjs` the config
+ * gets, or `'last'` when its caller applies them itself, with
+ * `applyDependencyConfigs`, after adding its own config.
+ */
+export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {}
+
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -88,9 +102,13 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	const isDevMode = targetMode === 'development';
 	const debug = !!process.env.DEBUG || isDevMode;
 	const hmrActive = isDevMode && !!cliFlags.hmr;
+	// The `vite build --watch` the HMR dev server runs for `offlineFallback: 'build'`.
+	const offlineFallbackBuild = !hmrActive && isOfflineFallbackBuild();
 	let platform = cliFlags.platform as Platform;
 	if (cliFlags.android) {
 		platform = 'android';
+	} else if (cliFlags.tvos) {
+		platform = 'tvos';
 	} else if (cliFlags.ios) {
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
@@ -205,19 +223,9 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 	if (existsSync(fontsDir)) {
 		staticCopyTargets.push({ src: `${fontsDir}/**/*`.replace(/\\/g, '/'), dest: 'fonts', rename: { stripBase: fontsStripBase } });
 	}
-	// Under HMR `vite serve` writes the app's output itself (`hmr/server/dev-output.ts`).
-	// The only build such a process runs is an Android custom `Application`
-	// chunk, which needs none of the full build's CLI messages or static copies.
-	const devOutput = hmrActive
-		? {
-				platform,
-				outDir: path.resolve(projectRoot, distOutputFolder),
-				copyDirs: [
-					{ dir: assetsDir, dest: 'assets' },
-					{ dir: fontsDir, dest: 'fonts' },
-				],
-			}
-		: undefined;
+	// Under HMR `vite serve` writes the app's output itself (`hmr/server/dev-output.ts`),
+	// static copies included.
+	const devOutput = hmrActive ? { platform, outDir: path.resolve(projectRoot, distOutputFolder) } : undefined;
 
 	// --env.legacyInterop: compile ns:interop/ns:native for runtimes without them.
 	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
@@ -269,8 +277,6 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...nativeImports,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
-			// Apply any dependency-provided `nativescript.vite.mjs` configs.
-			...externalConfigsPlugin(),
 			optimizeDepsRespectExcludePlugin(),
 			createPlatformCssPlugin(platform),
 			postcssConfigPlugin({ platform, postcssImport }),
@@ -283,7 +289,10 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			// Stub legacy webpack `nativescript-worker-loader!` imports so they don't
 			// fail static resolution under Rolldown (see helper for full rationale).
 			nativescriptWorkerLoaderStubPlugin(),
-			nsConfigAsJsonPlugin(),
+			// The fallback build's directory holds the dev server's own package.json.
+			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
+			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder)), nsSkipStaticCopyPlugin()] : []),
+			...(offlineFallback ? [nativescriptDevServer({ offlineFallback })] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same
@@ -294,7 +303,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...(flavor === 'typescript' || flavor === 'javascript' ? [createUiRegistrationPlugin(flavor as 'typescript' | 'javascript')] : []),
 			// Ensure globals and Android activity are included early via virtual entry
 			mainEntrySideEffectsPlugin(),
-			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor }),
+			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor, supportsCssLayers: coreSupportsCssLayers(NS_CORE_ROOT) }),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
@@ -305,10 +314,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			// Copy static assets and fonts when present in project app root.
-			// Under HMR the dev output copies them, and the CLI restarts the app on
-			// its message; this plugin's serve half would answer the same change
-			// with a `full-reload`, i.e. a second restart.
-			...(staticCopyTargets.length && !hmrActive
+			...(staticCopyTargets.length
 				? viteStaticCopy({
 						targets: staticCopyTargets,
 						watch: { reloadPageOnChange: true },
@@ -439,7 +445,7 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|visionos|windows|linux)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|visionos|tvos|windows|linux)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},
@@ -463,5 +469,5 @@ export const baseConfig = ({ mode, flavor }: { mode: string; flavor?: string }):
 		},
 	} as UserConfig;
 
-	return baseViteConfig;
+	return applyDependencyConfigs(baseViteConfig, { mode, flavor, dependencyConfigs });
 };

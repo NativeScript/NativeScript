@@ -12,6 +12,7 @@ global.__DEV__ = true;
 global.__ANDROID__ = false;
 global.__IOS__ = true;
 global.__VISIONOS__ = false;
+global.__TVOS__ = false;
 global.__APPLE__ = true;
 global.__WINDOWS__ = false;
 global.__LINUX__ = false;

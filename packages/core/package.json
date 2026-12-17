@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/core",
-	"version": "9.2.0-next.9",
+	"version": "9.2.0-next.19",
 	"description": "A JavaScript library providing an easy to use api for interacting with iOS and Android platform APIs.",
 	"type": "module",
 	"main": "index",
@@ -71,7 +71,7 @@
 		"@nativescript/hook": "~3.0.4",
 		"acorn": "^8.15.0",
 		"css-tree": "^3.1.0",
-		"css-what": "^7.0.0",
+		"css-what": "^8.1.0",
 		"emoji-regex": "^10.2.1",
 		"semver": "^7.0.0",
 		"source-map": "0.7.6",

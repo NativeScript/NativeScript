@@ -51,6 +51,16 @@ describe('resolveMainFieldPlatformVariant', () => {
 		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'ios') || '')).toBe(norm(path.join(dir, 'entry.ios.js')));
 	});
 
+	it('main with extension that is missing on tvOS: resolves .tvos, then .ios', () => {
+		const dir = path.join(pkg, 'p8');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(path.join(dir, 'entry.ios.js'), '// ios');
+		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'tvos') || '')).toBe(norm(path.join(dir, 'entry.ios.js')));
+		writeFileSync(path.join(dir, 'entry.tvos.js'), '// tvos');
+		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'tvos') || '')).toBe(norm(path.join(dir, 'entry.tvos.js')));
+		expect(norm(resolveMainFieldPlatformVariant(dir, 'entry.js', 'ios') || '')).toBe(norm(path.join(dir, 'entry.ios.js')));
+	});
+
 	it('main with extension that exists: returns null (generic wins — current behavior)', () => {
 		const dir = path.join(pkg, 'p5');
 		mkdirSync(dir, { recursive: true });

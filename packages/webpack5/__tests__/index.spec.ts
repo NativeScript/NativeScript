@@ -9,6 +9,7 @@ describe('@nativescript/webpack', () => {
 	it('exports the public api', () => {
 		expect(webpack.init).toBeInstanceOf(Function);
 		expect(webpack.useConfig).toBeInstanceOf(Function);
+		expect(webpack.useDependencyConfigs).toBeInstanceOf(Function);
 		expect(webpack.chainWebpack).toBeInstanceOf(Function);
 		expect(webpack.mergeWebpack).toBeInstanceOf(Function);
 		expect(webpack.resolveChainableConfig).toBeInstanceOf(Function);
@@ -67,7 +68,7 @@ describe('@nativescript/webpack', () => {
 		expect(() => webpack.resolveChainableConfig()).not.toThrow();
 
 		expect(
-			'Unable to apply chain function from: test-plugin'
+			'Unable to apply chain function from: test-plugin',
 		).toHaveBeenWarned();
 	});
 

@@ -386,7 +386,7 @@ exports[`angular configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|windows|linux).(w+)$/
+      /.(ios|visionos|tvos|windows|linux).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -402,12 +402,14 @@ exports[`angular configuration for android 1`] = `
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         __WINDOWS__: false,
         __LINUX__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process'
@@ -861,7 +863,7 @@ exports[`angular configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|windows|linux).(w+)$/
+      /.(android|visionos|tvos|windows|linux).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -877,12 +879,14 @@ exports[`angular configuration for ios 1`] = `
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         __WINDOWS__: false,
         __LINUX__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process'

@@ -1,4 +1,1 @@
-
-declare var RoomPlanVersionNumber: number;
-
-declare var RoomPlanVersionString: interop.Reference<number>;
+/// <reference path="../ns-native/global!RoomPlan.d.ts" />

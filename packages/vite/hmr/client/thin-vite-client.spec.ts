@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTaggedAdditionalCSS, Application, removeTaggedAdditionalCSS } from '@nativescript/core';
 import { injectQuery, removeStyle, updateStyle } from './thin-vite-client.js';
 
-vi.mock('@nativescript/core', () => ({ addTaggedAdditionalCSS: vi.fn(), removeTaggedAdditionalCSS: vi.fn(), Application: { getRootView: vi.fn() } }));
+const core = vi.hoisted(() => ({ replaceTaggedAdditionalCSS: undefined as ((css: string, tag: string) => boolean) | undefined }));
+vi.mock('@nativescript/core', () => ({
+	addTaggedAdditionalCSS: vi.fn(),
+	removeTaggedAdditionalCSS: vi.fn(),
+	get replaceTaggedAdditionalCSS() {
+		return core.replaceTaggedAdditionalCSS;
+	},
+	Application: { getRootView: vi.fn() },
+}));
 
 const getRootView = vi.mocked(Application.getRootView);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -14,6 +22,7 @@ function fakeRoot(modals: unknown[] = []) {
 describe('updateStyle / removeStyle', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		core.replaceTaggedAdditionalCSS = undefined;
 	});
 
 	it('replaces the stylesheet under its id', () => {
@@ -22,6 +31,15 @@ describe('updateStyle / removeStyle', () => {
 		expect(addTaggedAdditionalCSS).toHaveBeenCalledWith('.a { color: red; }', '/abs/src/app.css');
 		removeStyle('/abs/src/app.css');
 		expect(removeTaggedAdditionalCSS).toHaveBeenCalledTimes(2);
+	});
+
+	it('replaces the stylesheet in its cascade position when core supports it', () => {
+		const replace = vi.fn(() => true);
+		core.replaceTaggedAdditionalCSS = replace;
+		updateStyle('/abs/src/app.css', '@layer theme, base;');
+		expect(replace).toHaveBeenCalledWith('@layer theme, base;', '/abs/src/app.css');
+		expect(removeTaggedAdditionalCSS).not.toHaveBeenCalled();
+		expect(addTaggedAdditionalCSS).not.toHaveBeenCalled();
 	});
 
 	it('restyles the root view and its modals once for the style changes of one tick', async () => {
