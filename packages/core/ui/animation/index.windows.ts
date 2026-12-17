@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 export * from './animation-common';
 export * from './animation-shared';
 export * from './animation-types';
@@ -51,7 +52,7 @@ const num = (v: any, d = 0) => (typeof v === 'number' ? v : (v && typeof v.value
 
 // Duration struct: { TimeSpan: { Duration: <100ns ticks> }, Type: 1 (DurationType.TimeSpan) }.
 // Keep ticks as a JS number. The struct marshaler uses number_value; a BigInt would read as 0.
-function _duration(ms: number): Microsoft.UI.Xaml.Duration {
+function _duration(ms: number): Xaml.Duration {
 	return { TimeSpan: { Duration: Math.max(0, Math.round(ms)) * 10000 }, Type: 1 } as never;
 }
 
@@ -73,7 +74,7 @@ export class Animation extends AnimationBase {
 	// so 100 animations with the same curve share one object instead of paying 100× WinRT construction.
 	private _xamlEasing(curve: any): any {
 		try {
-			const A: any = Microsoft.UI.Xaml.Media.Animation;
+			const A: any = Xaml.Media.Animation;
 			const EM: any = A.EasingMode;
 			let name: string | null = null;
 			if (typeof curve === 'string') name = curve;
@@ -87,7 +88,7 @@ export class Animation extends AnimationBase {
 				case 'easeOut': { const e = new A.CubicEase(); e.EasingMode = EM.EaseOut; ease = e; break; }
 				case 'ease':
 				case 'easeInOut': { const e = new A.CubicEase(); e.EasingMode = EM.EaseInOut; ease = e; break; }
-				case 'spring': { const e = new A.BackEase() as Microsoft.UI.Xaml.Media.Animation.BackEase; e.EasingMode = EM.EaseOut; e.Amplitude = 0.3; ease = e; break; }
+				case 'spring': { const e = new A.BackEase() as Xaml.Media.Animation.BackEase; e.EasingMode = EM.EaseOut; e.Amplitude = 0.3; ease = e; break; }
 				default: ease = null; break; // 'linear', cubic-bezier objects, raw functions → linear
 			}
 			_xamlEasingCache.set(cacheKey, ease);
@@ -100,7 +101,7 @@ export class Animation extends AnimationBase {
 	// and static transforms stay consistent. Replaces the old setTimeout interpolation loop.
 	private _startStoryboardForProperty(native: any, property: string, to: any, dur: number, del: number, _tid2: string, target?: any, curve?: any, iterations?: number) {
 		return new Promise<void>((resolve) => {
-			const A: any = Microsoft.UI.Xaml.Media.Animation;
+			const A: any = Xaml.Media.Animation;
 			const dur2 = Math.max(0, Math.round(dur || 0));
 			const del2 = Math.max(0, Math.round(del || 0));
 			const ease = this._xamlEasing(curve);
@@ -185,9 +186,9 @@ export class Animation extends AnimationBase {
 						// _setNativeSolidColor. Avoids native.Background getter + instanceof QI (2 WinRT calls).
 						let brush: any = (target as any)?._colorAnimBrush ?? null;
 						if (!brush) {
-							try { if (native.Background instanceof Microsoft.UI.Xaml.Media.SolidColorBrush) brush = native.Background; } catch (_e) {}
+							try { if (native.Background instanceof Xaml.Media.SolidColorBrush) brush = native.Background; } catch (_e) {}
 							if (!brush) {
-								brush = new Microsoft.UI.Xaml.Media.SolidColorBrush({ A: 255, R: 0, G: 0, B: 0 } as any);
+								brush = new Xaml.Media.SolidColorBrush({ A: 255, R: 0, G: 0, B: 0 } as any);
 								try { native.Background = brush; } catch (_e) {}
 							}
 						}
@@ -284,7 +285,7 @@ export class Animation extends AnimationBase {
 	// (immediate start) and Windows.Foundation.PropertyValue.CreateTimeSpan() to box a
 	// non-zero delay into the reference wrapper the compositor expects.
 	private _playBatchedColorAnims(anims: any[]): Promise<void> {
-		const A: any = Microsoft.UI.Xaml.Media.Animation;
+		const A: any = Xaml.Media.Animation;
 		let sb: any;
 		try { sb = new A.Storyboard(); } catch (_e) { return Promise.resolve(); }
 
@@ -311,9 +312,9 @@ export class Animation extends AnimationBase {
 
 			let brush: any = target._colorAnimBrush ?? null;
 			if (!brush) {
-				try { if (native.Background instanceof Microsoft.UI.Xaml.Media.SolidColorBrush) brush = native.Background; } catch (_e) {}
+				try { if (native.Background instanceof Xaml.Media.SolidColorBrush) brush = native.Background; } catch (_e) {}
 				if (!brush) {
-					brush = new Microsoft.UI.Xaml.Media.SolidColorBrush({ A: 255, R: 0, G: 0, B: 0 } as any);
+					brush = new Xaml.Media.SolidColorBrush({ A: 255, R: 0, G: 0, B: 0 } as any);
 					try { native.Background = brush; } catch (_e) {}
 				}
 			}

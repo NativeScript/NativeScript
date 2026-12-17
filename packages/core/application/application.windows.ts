@@ -1,3 +1,4 @@
+import { Xaml } from '../ui/winui';
 import { ApplicationCommon } from './application-common';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { isAppInBackground, setAppMainEntry, setToggleApplicationEventListenersCallback, setApplicationPropertiesCallback, setA11yUpdatePropertiesCallback } from './helpers-common';
@@ -83,7 +84,7 @@ export class WindowsApplication extends ApplicationCommon {
 		// `ready` must precede the first window's content (and the legacy `launch`).
 		this.notifyReady();
 
-		const window = getCurrentWindow() as unknown as Microsoft.UI.Xaml.Window;
+		const window = getCurrentWindow() as unknown as Xaml.Window;
 		if (!window) {
 			throw new Error('Unable to resolve the current Windows window.');
 		}
@@ -97,7 +98,7 @@ export class WindowsApplication extends ApplicationCommon {
 	 * @param options `data` is handed to the window content resolver.
 	 */
 	openWindow(options?: WindowOpenOptions): void {
-		const nativeWindow = this._createWindow(new Microsoft.UI.Xaml.Window(), false);
+		const nativeWindow = this._createWindow(new Xaml.Window(), false);
 		this._resolveWindowContent(nativeWindow, { window: nativeWindow, isPrimary: false, data: options?.data });
 	}
 
@@ -111,7 +112,7 @@ export class WindowsApplication extends ApplicationCommon {
 	}
 
 	getNativeApplication() {
-		return Microsoft.UI.Xaml.Application.Current;
+		return Xaml.Application.Current;
 	}
 
 	protected getOrientation(): 'portrait' | 'landscape' | 'unknown' {
@@ -128,7 +129,7 @@ export class WindowsApplication extends ApplicationCommon {
 
 	// --- NativeWindow registry ---
 
-	private _createWindow(window: Microsoft.UI.Xaml.Window, isPrimary: boolean): WindowsNativeWindow {
+	private _createWindow(window: Xaml.Window, isPrimary: boolean): WindowsNativeWindow {
 		applyDefaultWindowTitle(window);
 
 		const nativeWindow = new WindowsNativeWindow(window, undefined, isPrimary);
@@ -200,7 +201,7 @@ export class WindowsApplication extends ApplicationCommon {
 
 			// The hidden host window keeps WinUI alive; older hosts crash on Exit().
 			if (this._hostCanExit) {
-				Microsoft.UI.Xaml.Application.Current.Exit();
+				Xaml.Application.Current.Exit();
 			}
 		}
 	}

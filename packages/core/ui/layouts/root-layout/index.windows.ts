@@ -1,3 +1,4 @@
+import { Xaml } from '../../winui';
 export * from './root-layout-common';
 
 import { Color } from '../../../color';
@@ -30,14 +31,14 @@ export class RootLayout extends RootLayoutBase {
 			for (let i = 0; i < children.Size; i++) {
 				try {
 					const child = children.GetAt(i);
-					const z = (Microsoft.UI.Xaml.Controls.Panel as any).GetZIndex(child) || 0;
+					const z = (Xaml.Controls.Panel as any).GetZIndex(child) || 0;
 					if (z > maxZ) maxZ = z;
 				} catch (_e) { }
 			}
 
 			const newZ = (maxZ === Number.MIN_SAFE_INTEGER) ? 0 : (maxZ + 1);
 			try {
-				(Microsoft.UI.Xaml.Controls.Panel as any).SetZIndex(native, newZ);
+				(Xaml.Controls.Panel as any).SetZIndex(native, newZ);
 			} catch (_e) { }
 		} catch (_e) { }
 	}
@@ -61,14 +62,14 @@ export class RootLayout extends RootLayoutBase {
 			try { native.Opacity = options.opacity; } catch (_e) { }
 
 			try {
-				const ct = new Microsoft.UI.Xaml.Media.CompositeTransform();
+				const ct = new Xaml.Media.CompositeTransform();
 				ct.TranslateX = layout.toDeviceIndependentPixels(options.translateX);
 				ct.TranslateY = layout.toDeviceIndependentPixels(options.translateY);
 				ct.ScaleX = options.scaleX;
 				ct.ScaleY = options.scaleY;
 				ct.Rotation = options.rotate;
 				native.RenderTransform = ct;
-				native.RenderTransformOrigin = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0.5, 0.5);
+				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(0.5, 0.5);
 			} catch (_e) { }
 		} catch (_e) { }
 	}

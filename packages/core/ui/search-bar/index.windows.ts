@@ -1,24 +1,25 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './search-bar-common';
 
 import { SearchBarBase, textProperty, hintProperty, textFieldBackgroundColorProperty, textFieldHintColorProperty, clearButtonColorProperty } from './search-bar-common';
 import { Color } from '../../color';
 
 export class SearchBar extends SearchBarBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.AutoSuggestBox;
+	nativeViewProtected: Xaml.Controls.AutoSuggestBox;
 	private _textHandler: any = null;
 	private _queryHandler: any = null;
-	private _windows: Microsoft.UI.Xaml.Controls.AutoSuggestBox;
+	private _windows: Xaml.Controls.AutoSuggestBox;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.AutoSuggestBox {
-		this._windows = new Microsoft.UI.Xaml.Controls.AutoSuggestBox();
+	public createNativeView(): Xaml.Controls.AutoSuggestBox {
+		this._windows = new Xaml.Controls.AutoSuggestBox();
 		// AutoSuggestBox has no query icon by default;
 		try {
-			this._windows.QueryIcon = new Microsoft.UI.Xaml.Controls.SymbolIcon(Microsoft.UI.Xaml.Controls.Symbol.Find) as never;
+			this._windows.QueryIcon = new Xaml.Controls.SymbolIcon(Xaml.Controls.Symbol.Find) as never;
 		} catch (_e) {}
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.AutoSuggestBox {
+	get windows(): Xaml.Controls.AutoSuggestBox {
 		return this._windows;
 	}
 
@@ -28,7 +29,7 @@ export class SearchBar extends SearchBarBase {
 		const native = this.nativeViewProtected;
 
 		this._textHandler = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.AutoSuggestBox,Microsoft.UI.Xaml.Controls.AutoSuggestBoxTextChangedEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.AutoSuggestBox,${XAML_NS}.Controls.AutoSuggestBoxTextChangedEventArgs>`,
 			() => {
 				const owner = that.deref();
 				if (owner) textProperty.nativeValueChange(owner, native.Text || '');
@@ -37,7 +38,7 @@ export class SearchBar extends SearchBarBase {
 		native.TextChanged = this._textHandler as never;
 
 		this._queryHandler = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.AutoSuggestBox,Microsoft.UI.Xaml.Controls.AutoSuggestBoxQuerySubmittedEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.AutoSuggestBox,${XAML_NS}.Controls.AutoSuggestBoxQuerySubmittedEventArgs>`,
 			() => {
 				const owner = that.deref();
 				if (owner) owner.notify({ eventName: SearchBarBase.submitEvent, object: owner });
@@ -74,14 +75,14 @@ export class SearchBar extends SearchBarBase {
 
 	[textFieldBackgroundColorProperty.setNative](value: Color) {
 		if (!this.nativeViewProtected || !(value instanceof Color)) return;
-		this.nativeViewProtected.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows) as never;
+		this.nativeViewProtected.Background = new Xaml.Media.SolidColorBrush(value.windows) as never;
 	}
 
 	[textFieldHintColorProperty.setNative](value: Color) {
 		const native = this.nativeViewProtected;
 		if (!native || !(value instanceof Color)) return;
 		// AutoSuggestBox has no PlaceholderForeground. Override inner TextBox theme brushes via Resources.
-		const brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+		const brush = new Xaml.Media.SolidColorBrush(value.windows);
 		try { (native as any).Resources.Insert('TextControlPlaceholderForeground', brush); } catch (_e) {}
 		try { (native as any).Resources.Insert('TextControlPlaceholderForegroundPointerOver', brush); } catch (_e) {}
 		try { (native as any).Resources.Insert('TextControlPlaceholderForegroundFocused', brush); } catch (_e) {}

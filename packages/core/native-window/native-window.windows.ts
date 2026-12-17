@@ -1,3 +1,4 @@
+import { Xaml, WindowActivationState } from '../ui/winui';
 import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { CoreTypes } from '../core-types';
@@ -27,7 +28,7 @@ const RESIZE_SETTLE_MS = 80;
  * Wraps a WinUI 3 Microsoft.UI.Xaml.Window.
  */
 export class WindowsNativeWindow extends NativeWindow {
-	private _window: Microsoft.UI.Xaml.Window;
+	private _window: Xaml.Window;
 	private _lifecycle: WindowsWindowLifecycle;
 	private _contentView: View;
 	private _shown = false;
@@ -40,7 +41,7 @@ export class WindowsNativeWindow extends NativeWindow {
 	private _lastWidth = NaN;
 	private _lastHeight = NaN;
 
-	constructor(window: Microsoft.UI.Xaml.Window, id?: string, isPrimary = false, role: WindowRole = 'application') {
+	constructor(window: Xaml.Window, id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
 		this._window = window;
 	}
@@ -67,14 +68,14 @@ export class WindowsNativeWindow extends NativeWindow {
 		this._lastWidth = bounds?.Width ?? NaN;
 		this._lastHeight = bounds?.Height ?? NaN;
 
-		this._activatedHandler = NSWinRT.asDelegate((_sender: unknown, args: Microsoft.UI.Xaml.WindowActivatedEventArgs) => {
-			const active = args?.WindowActivationState !== Microsoft.UI.Xaml.WindowActivationState.Deactivated;
+		this._activatedHandler = NSWinRT.asDelegate((_sender: unknown, args: Xaml.WindowActivatedEventArgs) => {
+			const active = args?.WindowActivationState !== WindowActivationState.Deactivated;
 			this._notifyEvent(active ? NativeWindowEvents.activate : NativeWindowEvents.deactivate);
 			this._lifecycle?.activated(this, active);
 		});
 		window.Activated = this._activatedHandler as never;
 
-		this._visibilityHandler = NSWinRT.asDelegate((_sender: unknown, args: Microsoft.UI.Xaml.WindowVisibilityChangedEventArgs) => {
+		this._visibilityHandler = NSWinRT.asDelegate((_sender: unknown, args: Xaml.WindowVisibilityChangedEventArgs) => {
 			const visible = !!args?.Visible;
 			this._notifyEvent(visible ? NativeWindowEvents.foreground : NativeWindowEvents.background);
 			this._lifecycle?.visibilityChanged(this, visible);

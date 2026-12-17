@@ -2,6 +2,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { View } from '../ui/core/view';
 import { layout } from '../utils/layout-helper';
 
+// ui/winui has only platform files and reads Microsoft.UI.Xaml at load; read the per-test stub lazily.
+vi.mock('../ui/winui', () => ({
+	get Xaml() {
+		return Microsoft.UI.Xaml;
+	},
+	get WindowActivationState() {
+		return Microsoft.UI.Xaml.WindowActivationState;
+	},
+}));
+
 import { WindowsNativeWindow, type WindowsWindowLifecycle } from './native-window.windows';
 import { NativeWindowEvents } from './native-window-interfaces';
 

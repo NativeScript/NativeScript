@@ -5,13 +5,13 @@
 
 namespace
 {
-    winrt::Microsoft::UI::Xaml::Controls::ScrollViewer FindScrollViewer(
-        winrt::Microsoft::UI::Xaml::UIElement const& element)
+    winrt::xaml::Controls::ScrollViewer FindScrollViewer(
+        winrt::xaml::UIElement const& element)
     {
         if (!element) return nullptr;
-        if (auto self = element.try_as<winrt::Microsoft::UI::Xaml::Controls::ScrollViewer>()) return self;
+        if (auto self = element.try_as<winrt::xaml::Controls::ScrollViewer>()) return self;
 
-        std::queue<winrt::Microsoft::UI::Xaml::DependencyObject> queue;
+        std::queue<winrt::xaml::DependencyObject> queue;
         queue.push(element);
         int visited = 0;
         while (!queue.empty() && visited < 500)
@@ -19,11 +19,11 @@ namespace
             auto current = queue.front();
             queue.pop();
             visited++;
-            const int count = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChildrenCount(current);
+            const int count = winrt::xaml::Media::VisualTreeHelper::GetChildrenCount(current);
             for (int i = 0; i < count; i++)
             {
-                auto child = winrt::Microsoft::UI::Xaml::Media::VisualTreeHelper::GetChild(current, i);
-                if (auto sv = child.try_as<winrt::Microsoft::UI::Xaml::Controls::ScrollViewer>()) return sv;
+                auto child = winrt::xaml::Media::VisualTreeHelper::GetChild(current, i);
+                if (auto sv = child.try_as<winrt::xaml::Controls::ScrollViewer>()) return sv;
                 queue.push(child);
             }
         }
@@ -38,7 +38,7 @@ namespace
 
 namespace winrt::NativeScript::Widgets::implementation
 {
-    bool ScrollHelper::ScrollToVerticalOffset(winrt::Microsoft::UI::Xaml::UIElement const& element, double offset, bool disableAnimation)
+    bool ScrollHelper::ScrollToVerticalOffset(winrt::xaml::UIElement const& element, double offset, bool disableAnimation)
     {
         auto sv = FindScrollViewer(element);
         if (!sv) return false;
@@ -50,7 +50,7 @@ namespace winrt::NativeScript::Widgets::implementation
         return true;
     }
 
-    bool ScrollHelper::ScrollToHorizontalOffset(winrt::Microsoft::UI::Xaml::UIElement const& element, double offset, bool disableAnimation)
+    bool ScrollHelper::ScrollToHorizontalOffset(winrt::xaml::UIElement const& element, double offset, bool disableAnimation)
     {
         auto sv = FindScrollViewer(element);
         if (!sv) return false;
@@ -60,37 +60,37 @@ namespace winrt::NativeScript::Widgets::implementation
         return true;
     }
 
-    double ScrollHelper::GetVerticalOffset(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetVerticalOffset(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.VerticalOffset() : 0.0;
     }
 
-    double ScrollHelper::GetHorizontalOffset(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetHorizontalOffset(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.HorizontalOffset() : 0.0;
     }
 
-    double ScrollHelper::GetExtentHeight(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetExtentHeight(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.ExtentHeight() : 0.0;
     }
 
-    double ScrollHelper::GetExtentWidth(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetExtentWidth(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.ExtentWidth() : 0.0;
     }
 
-    double ScrollHelper::GetViewportHeight(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetViewportHeight(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.ViewportHeight() : 0.0;
     }
 
-    double ScrollHelper::GetViewportWidth(winrt::Microsoft::UI::Xaml::UIElement const& element)
+    double ScrollHelper::GetViewportWidth(winrt::xaml::UIElement const& element)
     {
         auto sv = FindScrollViewer(element);
         return sv ? sv.ViewportWidth() : 0.0;

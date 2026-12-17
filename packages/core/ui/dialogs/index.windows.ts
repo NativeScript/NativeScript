@@ -1,3 +1,4 @@
+import { Xaml, UIText, XAML_NS } from '../winui';
 export * from './dialogs-common';
 
 import { type PromptResult, type LoginResult, type ActionOptions, DialogStrings, isDialogOptions, PromptOptions, inputType, capitalizationType, parseLoginOptions } from './dialogs-common';
@@ -25,17 +26,17 @@ function isDarkTheme(content: any): boolean {
 }
 
 /** Looks up a theme brush from the app resources; falls back to a solid brush of `fallback`. */
-function themeBrush(key: string, fallback: Color): Microsoft.UI.Xaml.Media.Brush {
+function themeBrush(key: string, fallback: Color): Xaml.Media.Brush {
 	try {
-		const res = (Microsoft.UI.Xaml.Application.Current as any)?.Resources;
+		const res = (Xaml.Application.Current as any)?.Resources;
 		if (res && typeof res.HasKey === 'function' && res.HasKey(key)) {
 			const v = res.Lookup(key);
 			if (v) {
-				return v as Microsoft.UI.Xaml.Media.Brush;
+				return v as Xaml.Media.Brush;
 			}
 		}
 	} catch (_e) {}
-	return new Microsoft.UI.Xaml.Media.SolidColorBrush(fallback.windows);
+	return new Xaml.Media.SolidColorBrush(fallback.windows);
 }
 
 interface OverlayButtonSpec {
@@ -49,7 +50,7 @@ interface OverlayDialogOptions {
 	title?: string;
 	message?: string;
 	/** Extra content elements (text inputs etc.) inserted between the message and the buttons. */
-	extra?: Microsoft.UI.Xaml.UIElement[];
+	extra?: Xaml.UIElement[];
 	buttons: OverlayButtonSpec[];
 	/** 'row' = right-aligned horizontal footer (alert/confirm/prompt/login); 'stack' = full-width vertical (action). */
 	buttonLayout?: 'row' | 'stack';
@@ -58,8 +59,8 @@ interface OverlayDialogOptions {
 function showOverlayDialog(opts: OverlayDialogOptions): Promise<any> {
 	return new Promise<any>((resolve, reject) => {
 		try {
-			const M = Microsoft.UI.Xaml;
-			const content = getActiveWindowContent<Microsoft.UI.Xaml.FrameworkElement>();
+			const M = Xaml;
+			const content = getActiveWindowContent<Xaml.FrameworkElement>();
 			const xamlRoot = (content as any)?.XamlRoot;
 			const dark = isDarkTheme(content);
 
@@ -87,7 +88,7 @@ function showOverlayDialog(opts: OverlayDialogOptions): Promise<any> {
 			try { (card as any).MaxWidth = 460; } catch (_e) {}
 
 			const stack = new M.Controls.StackPanel();
-			const kids = (stack as any).Children as Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.UIElement>;
+			const kids = (stack as any).Children as Windows.Foundation.Collections.IVector<Xaml.UIElement>;
 			const textBrush = themeBrush('TextFillColorPrimaryBrush', new Color(dark ? '#FFFFFFFF' : '#FF000000'));
 
 			if (isString(opts.title) && opts.title.length) {
@@ -96,7 +97,7 @@ function showOverlayDialog(opts: OverlayDialogOptions): Promise<any> {
 				(t as any).FontSize = 20;
 				(t as any).Foreground = textBrush;
 				(t as any).TextWrapping = 2; // WrapWholeWords
-				try { (t as any).FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; } catch (_e) {}
+				try { (t as any).FontWeight = UIText.FontWeights.SemiBold; } catch (_e) {}
 				try { (t as any).Margin = M.ThicknessHelper.FromLengths(0, 0, 0, 12); } catch (_e) {}
 				kids.Append(t);
 			}
@@ -140,7 +141,7 @@ function showOverlayDialog(opts: OverlayDialogOptions): Promise<any> {
 			(btnRow as any).Orientation = stackButtons ? 0 : 1; // Orientation enum: Vertical = 0, Horizontal = 1
 			(btnRow as any).HorizontalAlignment = stackButtons ? 3 : 2; // stack: Stretch, row: Right
 			try { (btnRow as any).Spacing = 8; } catch (_e) {}
-			const btnKids = (btnRow as any).Children as Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.UIElement>;
+			const btnKids = (btnRow as any).Children as Windows.Foundation.Collections.IVector<Xaml.UIElement>;
 
 			for (const b of opts.buttons) {
 				const btn = new M.Controls.Button();
@@ -152,14 +153,14 @@ function showOverlayDialog(opts: OverlayDialogOptions): Promise<any> {
 				}
 				if (b.isPrimary) {
 					try {
-						const res = (Microsoft.UI.Xaml.Application.Current as any)?.Resources;
+						const res = (Xaml.Application.Current as any)?.Resources;
 						if (res && typeof res.HasKey === 'function' && res.HasKey('AccentButtonStyle')) {
 							(btn as any).Style = res.Lookup('AccentButtonStyle');
 						}
 					} catch (_e) {}
 				}
 				// Same RoutedEventHandler shape proven to fire inside a Popup.
-				const handler = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => settle(b.result()));
+				const handler = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => settle(b.result()));
 				held.push(handler);
 				(btn as any).Click = handler as never;
 				btnKids.Append(btn);
@@ -288,14 +289,14 @@ export function prompt(...args: any[]): Promise<PromptResult> {
 
 	return new Promise((resolve, reject) => {
 		try {
-			let input: Microsoft.UI.Xaml.Controls.Control;
+			let input: Xaml.Controls.Control;
 			if (options?.inputType === inputType.password) {
-				const pwd = new Microsoft.UI.Xaml.Controls.PasswordBox();
+				const pwd = new Xaml.Controls.PasswordBox();
 				(pwd as any).PlaceholderText = options.message ?? '';
 				if (isString(options.defaultText)) (pwd as any).Password = options.defaultText;
 				input = pwd;
 			} else {
-				const ctrl = new Microsoft.UI.Xaml.Controls.TextBox();
+				const ctrl = new Xaml.Controls.TextBox();
 				(ctrl as any).PlaceholderText = options?.message ?? '';
 				if (isString(options?.defaultText)) (ctrl as any).Text = options.defaultText;
 
@@ -307,10 +308,10 @@ export function prompt(...args: any[]): Promise<PromptResult> {
 					else if (options?.inputType === inputType.phone) scopeValue = 3; // TelephoneNumber
 
 					if (scopeValue !== undefined) {
-						const scope = new Microsoft.UI.Xaml.Input.InputScope();
-						const scopeName = new Microsoft.UI.Xaml.Input.InputScopeName();
+						const scope = new Xaml.Input.InputScope();
+						const scopeName = new Xaml.Input.InputScopeName();
 						(scopeName as any).NameValue = scopeValue;
-						((scope as any).Names as Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.Input.InputScopeName>).Append(scopeName);
+						((scope as any).Names as Windows.Foundation.Collections.IVector<Xaml.Input.InputScopeName>).Append(scopeName);
 						(ctrl as any).InputScope = scope;
 					}
 				} catch (_e) {}
@@ -322,7 +323,7 @@ export function prompt(...args: any[]): Promise<PromptResult> {
 							break;
 						case capitalizationType.sentences: {
 							let updatingSentences = false;
-							(ctrl as any).TextChanged = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.TextChangedEventHandler', (s: any) => {
+							(ctrl as any).TextChanged = NSWinRT.asDelegate(`${XAML_NS}.Controls.TextChangedEventHandler`, (s: any) => {
 								if (updatingSentences) return;
 								const text: string = s?.Text;
 								if (!text) return;
@@ -339,7 +340,7 @@ export function prompt(...args: any[]): Promise<PromptResult> {
 						}
 						case capitalizationType.words: {
 							let updatingWords = false;
-							(ctrl as any).TextChanged = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.TextChangedEventHandler', (s: any) => {
+							(ctrl as any).TextChanged = NSWinRT.asDelegate(`${XAML_NS}.Controls.TextChangedEventHandler`, (s: any) => {
 								if (updatingWords) return;
 								const text: string = s?.Text;
 								if (!text) return;
@@ -360,7 +361,7 @@ export function prompt(...args: any[]): Promise<PromptResult> {
 				input = ctrl;
 			}
 
-			const readText = () => (input instanceof Microsoft.UI.Xaml.Controls.TextBox ? (input as any).Text : (input as any).Password) ?? '';
+			const readText = () => (input instanceof Xaml.Controls.TextBox ? (input as any).Text : (input as any).Password) ?? '';
 
 			showOverlayDialog({
 				title: options?.title ?? '',
@@ -382,11 +383,11 @@ export function login(...args: any[]): Promise<LoginResult> {
 
 	return new Promise((resolve, reject) => {
 		try {
-			const userNameBox = new Microsoft.UI.Xaml.Controls.TextBox();
+			const userNameBox = new Xaml.Controls.TextBox();
 			(userNameBox as any).PlaceholderText = options.userNameHint ?? '';
 			(userNameBox as any).Text = isString(options.userName) ? options.userName : '';
 
-			const passwordBox = new Microsoft.UI.Xaml.Controls.PasswordBox();
+			const passwordBox = new Xaml.Controls.PasswordBox();
 			(passwordBox as any).PlaceholderText = options.passwordHint ?? '';
 			(passwordBox as any).Password = isString(options.password) ? options.password : '';
 

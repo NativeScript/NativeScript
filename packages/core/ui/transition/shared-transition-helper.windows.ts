@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 import type { TransitionInteractiveState, TransitionNavigationType } from '.';
 import { SharedTransition, SharedTransitionAnimationType, SharedTransitionState } from './shared-transition';
 import { isNumber } from '../../utils/types';
@@ -47,7 +48,7 @@ export class SharedTransitionHelper {
 			try { SharedTransition.notifyEvent(name, { id: state.instance?.id, type, action: present ? 'present' : 'dismiss' }); } catch (_e) { }
 		};
 		try {
-			const A: any = Microsoft.UI.Xaml.Media.Animation;
+			const A: any = Xaml.Media.Animation;
 			const host = context?.host;
 			const pairs = (context && context.pairs) || [];
 			if (!host || !pairs.length) { return; }
@@ -86,20 +87,20 @@ export class SharedTransitionHelper {
 				const sy = fromRect.h / toRect.h;
 
 				// TransformGroup(scale, translate); CompositeTransform.TranslateX/ScaleX do NOT animate in this host.
-				const st = new Microsoft.UI.Xaml.Media.ScaleTransform();
+				const st = new Xaml.Media.ScaleTransform();
 				st.ScaleX = sx;
 				st.ScaleY = sy;
-				const tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
+				const tt = new Xaml.Media.TranslateTransform();
 				tt.X = tx;
 				tt.Y = ty;
-				const tg = new Microsoft.UI.Xaml.Media.TransformGroup();
+				const tg = new Xaml.Media.TransformGroup();
 				tg.Children.Append(st);
 				tg.Children.Append(tt);
-				try { toNative.RenderTransformOrigin = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0, 0); } catch (_e) { }
+				try { toNative.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(0, 0); } catch (_e) { }
 				toNative.RenderTransform = tg;
 
 				const z = pair.tag && pageEndTags[pair.tag] && isNumber(pageEndTags[pair.tag].zIndex) ? pageEndTags[pair.tag].zIndex : null;
-				if (z != null) { Microsoft.UI.Xaml.Controls.Canvas.SetZIndex(toNative, z); }
+				if (z != null) { Xaml.Controls.Canvas.SetZIndex(toNative, z); }
 
 				addDouble(tt, 'X', tx, 0);
 				addDouble(tt, 'Y', ty, 0);

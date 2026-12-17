@@ -25,11 +25,22 @@
 // can't be used here. It includes the MIDL ABI header Microsoft.ui.composition.h, which this
 // C++/WinRT (projection-only) project doesn't generate. The IIDs + full vtable order match the SDK
 // header exactly (only the methods we call are bodied; the rest reserve their vtable slots).
+#ifdef NS_XAML_UWP
+// UWP (Windows.UI.Composition): IIDs and vtables from the SDK's windows.ui.composition.interop.h.
+struct __declspec(uuid("25297D5C-3AD4-4C9C-B5CF-E36A38512330")) ICompositorInterop : ::IUnknown
+{
+    virtual HRESULT __stdcall CreateCompositionSurfaceForHandle(HANDLE swapChain, ::IUnknown** result) = 0;
+    virtual HRESULT __stdcall CreateCompositionSurfaceForSwapChain(::IUnknown* swapChain, ::IUnknown** result) = 0;
+    virtual HRESULT __stdcall CreateGraphicsDevice(::IUnknown* renderingDevice, ::IUnknown** result) = 0;
+};
+struct __declspec(uuid("FD04E6E3-FE0C-4C3C-AB19-A07601A576EE")) ICompositionDrawingSurfaceInterop : ::IUnknown
+#else
 struct __declspec(uuid("FAB19398-6D19-4D8A-B752-8F096C396069")) ICompositorInterop : ::IUnknown
 {
     virtual HRESULT __stdcall CreateGraphicsDevice(::IUnknown* renderingDevice, ::IUnknown** result) = 0;
 };
 struct __declspec(uuid("2D6355C2-AD57-4EAE-92E4-4C3EFF65D578")) ICompositionDrawingSurfaceInterop : ::IUnknown
+#endif
 {
     virtual HRESULT __stdcall BeginDraw(const RECT* updateRect, REFIID iid, void** updateObject, POINT* updateOffset) = 0;
     virtual HRESULT __stdcall EndDraw() = 0;
@@ -40,12 +51,10 @@ struct __declspec(uuid("2D6355C2-AD57-4EAE-92E4-4C3EFF65D578")) ICompositionDraw
 };
 
 using namespace winrt;
-namespace MUC = winrt::Microsoft::UI::Composition;
-namespace MUX = winrt::Microsoft::UI::Xaml;
-namespace MUXC = winrt::Microsoft::UI::Xaml::Controls;
-// CompositionGraphicsDevice.CreateDrawingSurface takes Microsoft.Graphics.DirectX enums (NOT the
-// Windows.Graphics.DirectX ones); available transitively via Microsoft.UI.Composition.h (pch).
-namespace WGDX = winrt::Microsoft::Graphics::DirectX;
+namespace MUC = winrt::xaml_composition;
+namespace MUX = winrt::xaml;
+namespace MUXC = winrt::xaml::Controls;
+namespace WGDX = winrt::xaml_directx;
 
 namespace
 {
