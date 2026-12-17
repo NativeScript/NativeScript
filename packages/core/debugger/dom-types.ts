@@ -4,7 +4,6 @@ import type { ViewBase } from '../ui/core/view-base';
 import { PercentLength } from '../ui/styling/length-shared';
 import { getSetProperties, getComputedCssValues } from '../ui/core/properties';
 const ELEMENT_NODE_TYPE = 1;
-const ROOT_NODE_TYPE = 9;
 const propertyBlacklist = [
 	'effectivePaddingLeft',
 	'effectivePaddingBottom',
@@ -112,7 +111,7 @@ export class DOMNode {
 
 	constructor(view: ViewBase) {
 		this.viewRef = new WeakRef(view);
-		this.nodeType = view.typeName === 'Frame' ? ROOT_NODE_TYPE : ELEMENT_NODE_TYPE;
+		this.nodeType = ELEMENT_NODE_TYPE;
 		this.nodeId = view._domId;
 		this.nodeName = view.typeName;
 		this.localName = this.nodeName;

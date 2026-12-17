@@ -32,7 +32,11 @@ function getViewById(nodeId: number): ViewBase {
 	return view;
 }
 
-export function getDocument() {
+const DOCUMENT_NODE_TYPE = 9;
+// View ids start at 1, and DevTools reads node id 0 as no node.
+const DOCUMENT_NODE_ID = -1;
+
+export function getDocument(): any {
 	const appRoot = getAppRootView();
 	if (!appRoot) {
 		return undefined;
@@ -44,7 +48,18 @@ export function getDocument() {
 		console.log('ERROR in getDocument(): ' + e);
 	}
 
-	return appRoot.domNode.toObject();
+	// No baseURL: with one, Elements renders src attributes as links.
+	return {
+		nodeId: DOCUMENT_NODE_ID,
+		backendNodeId: DOCUMENT_NODE_ID,
+		nodeType: DOCUMENT_NODE_TYPE,
+		nodeName: '#document',
+		localName: '',
+		nodeValue: '',
+		documentURL: 'app://',
+		childNodeCount: 1,
+		children: [appRoot.domNode.toObject()],
+	};
 }
 
 export function getComputedStylesForNode(nodeId): Array<{ name: string; value: string }> {

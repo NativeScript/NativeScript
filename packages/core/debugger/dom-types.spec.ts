@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { FrameBase } from '../ui/frame/frame-common';
 import { Label } from '../ui/label';
 import { StackLayout } from '../ui/layouts/stack-layout';
 import type { DOMNode } from './dom-types';
+
+// The iOS Frame needs UIKit; DOMNode only reads typeName.
+class Frame extends FrameBase {}
 
 function attributesOf(domNode: DOMNode): Record<string, string> {
 	const result: Record<string, string> = {};
@@ -76,5 +80,19 @@ describe('DOMNode.loadAttributes', () => {
 		view.domNode.loadAttributes();
 
 		expect(attributesOf(view.domNode)).not.toHaveProperty('customField');
+	});
+});
+
+describe('DOMNode.toObject', () => {
+	it('describes a nested Frame as an element with its attributes', () => {
+		const frame = new Frame();
+		frame.id = 'outlet';
+		const parent = new StackLayout();
+		parent.addChild(frame);
+		parent.ensureDomNode();
+
+		const child = parent.domNode.toObject().children[0];
+		expect(child).toMatchObject({ nodeId: frame._domId, nodeType: 1, nodeName: 'Frame', localName: 'Frame' });
+		expect(attributesOf(frame.domNode)).toMatchObject({ id: 'outlet' });
 	});
 });
