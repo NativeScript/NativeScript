@@ -369,7 +369,7 @@ const require = createRequire('app:///');
 
 `app:///` is the app root, so `app:///x` is the same file as `~/x`.
 
-Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they throw, because the session replaces the runtime's global `require` with one that throws. Set `NS_VITE_STRICT_REQUIRE=0` to turn that check off.
+Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they throw, because the session replaces the runtime's global `require` with one that throws for anything but the runtime's `ns:` and `node:` builtins, which it passes to the runtime's own `require`. Builtins resolve the same from any base, so tools that evaluate `require("ns:runtime")` in the app, such as DevTools, keep working. Set `NS_VITE_STRICT_REQUIRE=0` to turn that check off.
 
 ### Build output
 

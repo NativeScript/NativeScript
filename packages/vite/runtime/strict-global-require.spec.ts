@@ -23,10 +23,39 @@ describe('strict global require', () => {
 		expect(typeof (await install(undefined))).toBe('function');
 	});
 
-	it.each(['lodash', '@nativescript/core', './local.js', '/data/app/worker.js', 'file:///data/app/worker.js', 'inspector_modules', 'http://192.168.1.2:5173/src/a.ts', 'ns:module', 'node:url'])('throws for %s, naming it, without calling the runtime require', async (specifier) => {
+	it.each(['ns:runtime', 'ns:module', 'node:module', 'node:url'])('hands %s to the runtime require and returns what it returns', async (specifier) => {
+		const exports = { specifier };
+		const runtimeRequire = vi.fn(() => exports);
+		const shadow = await install(runtimeRequire);
+		expect(shadow).not.toBe(runtimeRequire);
+		expect(shadow(specifier)).toBe(exports);
+		expect(runtimeRequire).toHaveBeenCalledExactlyOnceWith(specifier);
+	});
+
+	it('passes on what the runtime require throws for a builtin', async () => {
+		const shadow = await install(() => {
+			throw new Error('No such built-in module: node:fs');
+		});
+		expect(() => shadow('node:fs')).toThrow('No such built-in module: node:fs');
+	});
+
+	it('throws for a builtin when the runtime had no require', async () => {
+		const shadow = await install(undefined);
+		expect(() => shadow('ns:runtime')).toThrow('require("ns:runtime"): the global require is not available in dev');
+	});
+
+	it.each(['lodash', '@nativescript/core', './local.js', '/data/app/worker.js', 'file:///data/app/worker.js', 'app:///worker.js', 'inspector_modules', 'http://192.168.1.2:5173/src/a.ts', 'node-fetch', 'ns', 'NS:runtime', ' ns:runtime', 'internal/events'])('throws for %s, naming it, without calling the runtime require', async (specifier) => {
 		const runtimeRequire = vi.fn();
 		const shadow = await install(runtimeRequire);
 		expect(() => shadow(specifier)).toThrow(`require(${JSON.stringify(specifier)}): the global require is not available in dev`);
+		expect(runtimeRequire).not.toHaveBeenCalled();
+	});
+
+	it('throws for a non-string specifier without calling the runtime require', async () => {
+		const runtimeRequire = vi.fn();
+		const shadow = await install(runtimeRequire);
+		expect(() => shadow({ toString: () => 'ns:runtime' })).toThrow('the global require is not available in dev');
+		expect(() => shadow()).toThrow('require(undefined)');
 		expect(runtimeRequire).not.toHaveBeenCalled();
 	});
 });
