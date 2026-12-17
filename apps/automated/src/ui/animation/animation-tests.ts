@@ -121,7 +121,7 @@ export function test_CancellingAnimation(done) {
 			// >> (hide)
 			if (!e) {
 				done(new Error('Cancel path did not have proper error'));
-			} else if (e.toString() === 'Error: Animation cancelled.') {
+			} else if (e.name === 'AbortError') {
 				done();
 			} else {
 				done(e);
@@ -152,7 +152,7 @@ export function test_CancellingAnimate(done) {
 			// >> (hide)
 			if (!e) {
 				done(new Error('Cancel path did not have proper error'));
-			} else if (e.toString() === 'Error: Animation cancelled.') {
+			} else if (e.name === 'AbortError') {
 				done();
 			} else {
 				done(e);
@@ -431,6 +431,11 @@ export function test_AnimateRotate(done) {
 		});
 }
 
+// On Android a `then` runs inside the animator's end callback, where waitUntilReady never gets another frame
+function leaveAnimationCallback(): Promise<void> {
+	return new Promise((resolve) => TKUnit.scheduleRunnerStep(resolve, 0));
+}
+
 function animateExtentAndAssertExpected(along: 'height' | 'width', value: CoreTypes.PercentLengthType, pixelExpected: CoreTypes.PercentLengthType): Promise<void> {
 	function pretty(val) {
 		return JSON.stringify(val, null, 2);
@@ -438,23 +443,29 @@ function animateExtentAndAssertExpected(along: 'height' | 'width', value: CoreTy
 	const parentExtent = 200;
 	const height = along === 'height' ? parentExtent : undefined;
 	const width = along === 'height' ? undefined : parentExtent;
-	const label = prepareTest(height, width);
 	const props = {
 		duration: 5,
 		[along]: value,
 	};
+	let label: Label;
 
-	return label.animate(props).then(() => {
-		const observedString: string = PercentLength.convertToString(label[along]);
-		const inputString: string = PercentLength.convertToString(value);
-		TKUnit.assertEqual(observedString, inputString, `PercentLength.convertToString(${pretty(value)}) should be "${inputString}" but is "${observedString}"`);
-		// assert that the animated view"s calculated pixel extent matches the expected pixel value
-		const observedNumber: number = PercentLength.toDevicePixels(label[along], parentExtent, parentExtent);
-		const expectedNumber: number = PercentLength.toDevicePixels(pixelExpected, parentExtent, parentExtent);
-		TKUnit.assertEqual(observedNumber, expectedNumber, `PercentLength.toDevicePixels(${inputString}) should be "${expectedNumber}" but is "${observedNumber}"`);
+	return leaveAnimationCallback()
+		.then(() => {
+			label = prepareTest(height, width);
 
-		assertIOSNativeTransformIsCorrect(label);
-	});
+			return label.animate(props);
+		})
+		.then(() => {
+			const observedString: string = PercentLength.convertToString(label[along]);
+			const inputString: string = PercentLength.convertToString(value);
+			TKUnit.assertEqual(observedString, inputString, `PercentLength.convertToString(${pretty(value)}) should be "${inputString}" but is "${observedString}"`);
+			// assert that the animated view"s calculated pixel extent matches the expected pixel value
+			const observedNumber: number = PercentLength.toDevicePixels(label[along], parentExtent, parentExtent);
+			const expectedNumber: number = PercentLength.toDevicePixels(pixelExpected, parentExtent, parentExtent);
+			TKUnit.assertEqual(observedNumber, expectedNumber, `PercentLength.toDevicePixels(${inputString}) should be "${expectedNumber}" but is "${observedNumber}"`);
+
+			assertIOSNativeTransformIsCorrect(label);
+		});
 }
 
 export function test_AnimateExtent_Should_ResolvePercentageStrings(done) {
@@ -785,7 +796,7 @@ export function test_TearDownRejectsWhenRejectOnCancelIsSet(done) {
 		.then(() => done(new Error('Tear down should reject the animation promise.')))
 		.catch((e) => {
 			try {
-				TKUnit.assertEqual(e?.message, 'Animation cancelled.', 'rejection message');
+				TKUnit.assertEqual(e?.name, 'AbortError', 'rejection name');
 				TKUnit.assertEqual(label.opacity, 0.2, 'label.opacity');
 				done();
 			} catch (err) {
@@ -852,7 +863,9 @@ export function test_KeyframeAnimationCancelRejectsWhenRejectOnCancelIsSet(done)
 	done = rejectingOnCancel(done);
 	const label = prepareTest();
 	const info = new KeyframeAnimationInfo();
-	info.duration = 5000;
+	info.duration = 100;
+	// Keeps playing until cancelled even when the device has animations turned off
+	info.iterations = Infinity;
 	info.keyframes = [<any>{ duration: 0, declarations: [{ property: 'opacity', value: 1 }] }, <any>{ duration: 1, declarations: [{ property: 'opacity', value: 0 }] }];
 	const animation = KeyframeAnimation.keyframeAnimationFromInfo(info);
 
@@ -861,7 +874,7 @@ export function test_KeyframeAnimationCancelRejectsWhenRejectOnCancelIsSet(done)
 		.then(() => done(new Error('Cancel should reject the keyframe animation promise.')))
 		.catch((e) => {
 			try {
-				TKUnit.assertEqual(e?.message, 'Animation cancelled.', 'rejection message');
+				TKUnit.assertEqual(e?.name, 'AbortError', 'rejection name');
 				done();
 			} catch (err) {
 				done(err);

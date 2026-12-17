@@ -150,31 +150,16 @@ export function _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve
 const ANIMATION_ID_KEY = 'nsAnimationId';
 let nextAnimationId = 0;
 
-function forEachAnimatedLayer(nativeView: NativeScriptUIView, callback: (layer: CALayer) => void): void {
-	const visit = (layer: CALayer) => {
-		if (layer) {
-			callback(layer);
-		}
-	};
-	const visitSublayers = (layer: CALayer, withMasks: boolean) => {
-		const sublayers = layer?.sublayers;
-		for (let i = 0, count = sublayers?.count ?? 0; i < count; i++) {
-			visit(sublayers[i]);
-			if (withMasks) {
-				visit(sublayers[i].mask);
-			}
-		}
-	};
+function getAnimatedLayers(nativeView: NativeScriptUIView): CALayer[] {
+	const { layer, gradientLayer, borderLayer, outerShadowContainerLayer } = nativeView;
+	const borderSublayers = getSublayers(borderLayer);
+	const shadowSublayers = getSublayers(outerShadowContainerLayer);
 
-	visit(nativeView.layer);
-	visit(nativeView.layer.mask);
-	visit(nativeView.gradientLayer);
-	visit(nativeView.borderLayer);
-	visit(nativeView.borderLayer?.mask);
-	visitSublayers(nativeView.borderLayer, false);
-	visit(nativeView.outerShadowContainerLayer);
-	visit(nativeView.outerShadowContainerLayer?.mask);
-	visitSublayers(nativeView.outerShadowContainerLayer, true);
+	return [layer, layer.mask, gradientLayer, borderLayer, borderLayer?.mask, ...borderSublayers, outerShadowContainerLayer, outerShadowContainerLayer?.mask, ...shadowSublayers, ...shadowSublayers.map((sublayer) => sublayer.mask)].filter((animatedLayer) => !!animatedLayer);
+}
+
+function getSublayers(layer: CALayer): CALayer[] {
+	return layer?.sublayers ? iosHelper.collections.nsArrayToJSArray(layer.sublayers) : [];
 }
 
 function removeNativeAnimations(propertyAnimation: PropertyAnimationInfo): void {
@@ -185,12 +170,12 @@ function removeNativeAnimations(propertyAnimation: PropertyAnimationInfo): void 
 
 	// UIKit adds spring animations under its own keys, so they cannot be told apart
 	if (propertyAnimation.curve === 'spring') {
-		forEachAnimatedLayer(nativeView, (layer) => layer.removeAllAnimations());
+		getAnimatedLayers(nativeView).forEach((layer) => layer.removeAllAnimations());
 
 		return;
 	}
 
-	forEachAnimatedLayer(nativeView, (layer) => {
+	for (const layer of getAnimatedLayers(nativeView)) {
 		const keys = layer.animationKeys();
 		for (let i = 0, count = keys?.count ?? 0; i < count; i++) {
 			const key = keys.objectAtIndex(i);
@@ -198,7 +183,7 @@ function removeNativeAnimations(propertyAnimation: PropertyAnimationInfo): void 
 				layer.removeAnimationForKey(key);
 			}
 		}
-	});
+	}
 }
 
 function tagNativeAnimation(nativeAnimation: CAAnimation, propertyAnimation: PropertyAnimationInfo): void {

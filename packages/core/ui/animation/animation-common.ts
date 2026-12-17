@@ -1,6 +1,6 @@
 // Types.
 import { Point3D } from './animation-types';
-import { AnimationDefinition, AnimationPromise as AnimationPromiseDefinition, Pair } from './animation-shared';
+import { AnimationDefinition, AnimationPromise as AnimationPromiseDefinition, createCancelError, Pair } from './animation-shared';
 import { PropertyAnimation } from './animation-shared';
 import type { View } from '../core/view';
 import { Color } from '../../color';
@@ -267,7 +267,7 @@ export abstract class AnimationBase {
 		this._markStopped();
 		// Like the web's Animation.finished, a cancel alone never reports an unhandled rejection
 		this._finishedPromise.catch(() => {});
-		this._reject(new Error('Animation cancelled.'));
+		this._reject(createCancelError());
 	}
 
 	protected _settleCancelled(): void {
@@ -303,7 +303,7 @@ export abstract class AnimationBase {
 			} else if (item === Properties.rotate) {
 				const rotate: number | Point3D = value;
 				if (typeof rotate !== 'number' && !(typeof rotate.x === 'number' && typeof rotate.y === 'number' && typeof rotate.z === 'number')) {
-					throw new Error(`Property ${rotate} must be valid number or Point3D. Value: ${value}`);
+					throw new Error(`Property ${item} must be valid number or Point3D. Value: ${value}`);
 				}
 			}
 		}
