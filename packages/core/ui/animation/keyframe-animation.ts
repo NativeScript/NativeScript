@@ -9,6 +9,7 @@ import { Trace } from '../../trace';
 // Types.
 import { unsetValue } from '../core/properties/property-shared';
 import { Animation } from './index';
+import { createCancelError } from './animation-shared';
 import { backgroundColorProperty, scaleXProperty, scaleYProperty, translateXProperty, translateYProperty, rotateProperty, opacityProperty, rotateXProperty, rotateYProperty, widthProperty, heightProperty } from '../styling/style-properties';
 
 export interface Keyframes {
@@ -213,7 +214,7 @@ export class KeyframeAnimation {
 	private _settleCancelled() {
 		if (Animation.rejectOnCancel) {
 			this._finishedPromise.catch(() => {});
-			this._reject(new Error('Animation cancelled.'));
+			this._reject(createCancelError());
 		}
 	}
 

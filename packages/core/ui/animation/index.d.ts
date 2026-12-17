@@ -7,7 +7,7 @@ import type { AnimationDefinition, AnimationPromise } from './animation-types';
  */
 export class Animation {
 	/**
-	 * When true, cancelling a playing animation rejects its promise with `Error('Animation cancelled.')`.
+	 * When true, cancelling a playing animation rejects its promise with an `Error` whose `name` is `'AbortError'`.
 	 * This also covers a target torn down mid-animation, and an animation another one replaces.
 	 * The rejection is marked as handled, so a cancel alone does not report an unhandled rejection.
 	 * When false, the default, Android resolves the promise and iOS leaves it pending.

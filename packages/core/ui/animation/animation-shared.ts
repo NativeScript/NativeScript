@@ -37,6 +37,17 @@ export interface Cancelable {
 
 export type AnimationPromise = Promise<void> & Cancelable;
 
+export function createCancelError(): Error {
+	const error = new Error('Animation cancelled.');
+	error.name = 'AbortError';
+
+	return error;
+}
+
+export function isCancelError(error: any): boolean {
+	return error?.name === 'AbortError';
+}
+
 export interface AnimationDefinition {
 	target?: View;
 	opacity?: number;

@@ -343,6 +343,7 @@ describe('AnimationBase lifecycle', () => {
 
 	it('throws on an invalid definition', () => {
 		expect(() => new FakeAnimation([{ target: <any>attachedTarget(), opacity: <any>'1' }])).toThrow('Property opacity must be valid number. Value: 1');
+		expect(() => new FakeAnimation([{ target: <any>attachedTarget(), rotate: <any>'1' }])).toThrow('Property rotate must be valid number or Point3D. Value: 1');
 	});
 });
 
@@ -358,7 +359,7 @@ describe('AnimationBase with rejectOnCancel', () => {
 		const promise = animation.play();
 		animation.cancel();
 
-		await expect(promise).rejects.toThrow('Animation cancelled.');
+		await expect(promise).rejects.toMatchObject({ name: 'AbortError', message: 'Animation cancelled.' });
 		expect(animation.isPlaying).toBe(false);
 	});
 
