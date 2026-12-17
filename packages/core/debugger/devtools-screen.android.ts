@@ -25,6 +25,28 @@ export function getMargins(view: View): Margins {
 	return { left: params.leftMargin, top: params.topMargin, right: params.rightMargin, bottom: params.bottomMargin };
 }
 
+export function isNativelyShown(view: View): boolean {
+	const nativeView: android.view.View = view.nativeViewProtected;
+	if (!nativeView) {
+		return true;
+	}
+	if (!nativeView.isShown()) {
+		return false;
+	}
+	// isShown() covers ancestor visibility but not alpha.
+	const stop: android.view.View = (<View>view.parent)?.nativeViewProtected;
+	let v = nativeView;
+	while (v && v !== stop) {
+		if (v.getAlpha() < 0.01) {
+			return false;
+		}
+		const parent = v.getParent();
+		v = parent instanceof android.view.View ? parent : null;
+	}
+
+	return true;
+}
+
 let highlightHost: android.view.View;
 let highlightDrawables: android.graphics.drawable.ColorDrawable[] = [];
 

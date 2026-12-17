@@ -20,6 +20,12 @@ export interface Margins {
 export function getMargins(view: View): Margins;
 
 /**
+ * Whether the view's native view, and every native view between it and its parent's, is visible and not fully transparent.
+ * @param view A view without a native view counts as shown.
+ */
+export function isNativelyShown(view: View): boolean;
+
+/**
  * Draws the rectangles (window DIPs) above all app content without intercepting touches.
  */
 export function showHighlight(bands: HighlightBand[]): void;

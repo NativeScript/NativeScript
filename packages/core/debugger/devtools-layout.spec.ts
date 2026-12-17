@@ -11,9 +11,11 @@ vi.mock('./devtools-elements.common', () => ({
 	getViewById: () => undefined,
 }));
 
-vi.mock('./devtools-screen', () => ({
-	getMargins: (view: any) => view.margins,
-}));
+vi.mock('./devtools-screen', async () => {
+	const { isNativelyShown } = await vi.importActual<typeof import('./devtools-screen.ios')>('./devtools-screen.ios');
+
+	return { getMargins: (view: any) => view.margins, isNativelyShown };
+});
 
 import { getBoxModel, getHighlightBands, getViewAtLocation, getViewBoxes, toQuad } from './devtools-layout';
 
@@ -30,6 +32,17 @@ interface FakeViewOptions {
 	children?: any[];
 	visibility?: string;
 	modals?: any[];
+	native?: FakeUIView;
+}
+
+interface FakeUIView {
+	superview: FakeUIView | null;
+	hidden: boolean;
+	alpha: number;
+}
+
+function uiView(superview: FakeUIView | null, state: Partial<FakeUIView> = {}): FakeUIView {
+	return { superview, hidden: false, alpha: 1, ...state };
 }
 
 function fakeView(o: FakeViewOptions) {
@@ -37,8 +50,10 @@ function fakeView(o: FakeViewOptions) {
 	const [bt, br, bb, bl] = o.border ?? [0, 0, 0, 0];
 	const [pt, pr, pb, pl] = o.padding ?? [0, 0, 0, 0];
 
-	return {
+	const view = {
 		name: o.name,
+		parent: undefined as any,
+		nativeViewProtected: o.native,
 		isLoaded: true,
 		isCollapsed: false,
 		visibility: o.visibility ?? 'visible',
@@ -62,6 +77,11 @@ function fakeView(o: FakeViewOptions) {
 		},
 		_getRootModalViews: () => o.modals ?? [],
 	};
+	for (const child of o.children ?? []) {
+		child.parent = view;
+	}
+
+	return view;
 }
 
 describe('devtools-layout', () => {
@@ -140,6 +160,48 @@ describe('devtools-layout', () => {
 			state.root = { ...tree(), _getRootModalViews: () => [fakeView({ name: 'modal', x: 0, y: 0, width: 100, height: 100 })] };
 			expect(getViewAtLocation(10, 10)).toBeUndefined();
 			expect((<any>getViewAtLocation(10, 140)).name).toBe('left');
+		});
+
+		// Side drawer as app root: the drawer content's layout covers the window, inside a native host with no NativeScript view.
+		function drawerApp(drawerHost: Partial<FakeUIView>) {
+			const rootNative = uiView(uiView(null));
+			const mainNative = uiView(rootNative);
+			const drawerNative = uiView(uiView(rootNative, drawerHost));
+			const button = fakeView({ name: 'button', x: 10, y: 10, width: 50, height: 20, native: uiView(mainNative) });
+			const main = fakeView({ name: 'main', x: 0, y: 0, width: 100, height: 200, native: mainNative, children: [button] });
+			const menuItem = fakeView({ name: 'menuItem', x: 0, y: 0, width: 100, height: 50, native: uiView(drawerNative) });
+			const drawer = fakeView({ name: 'drawer', x: 0, y: 0, width: 100, height: 200, native: drawerNative, children: [menuItem] });
+
+			return fakeView({ name: 'root', x: 0, y: 0, width: 100, height: 200, native: rootNative, children: [main, drawer] });
+		}
+
+		it('skips views under a hidden native ancestor and selects the sibling below', () => {
+			state.root = drawerApp({ hidden: true });
+
+			expect((<any>getViewAtLocation(20, 15)).name).toBe('button');
+			expect((<any>getViewAtLocation(50, 150)).name).toBe('main');
+		});
+
+		it('skips views under a fully transparent native ancestor', () => {
+			state.root = drawerApp({ alpha: 0 });
+
+			expect((<any>getViewAtLocation(20, 15)).name).toBe('button');
+		});
+
+		it('selects views under a shown native ancestor', () => {
+			state.root = drawerApp({ alpha: 0.5 });
+
+			expect((<any>getViewAtLocation(20, 15)).name).toBe('menuItem');
+			expect((<any>getViewAtLocation(50, 150)).name).toBe('drawer');
+		});
+
+		it('skips a view whose own native view is hidden', () => {
+			const rootNative = uiView(null);
+			const below = fakeView({ name: 'below', x: 0, y: 0, width: 100, height: 100, native: uiView(rootNative) });
+			const above = fakeView({ name: 'above', x: 0, y: 0, width: 100, height: 100, native: uiView(rootNative, { hidden: true }) });
+			state.root = fakeView({ name: 'root', x: 0, y: 0, width: 100, height: 100, native: rootNative, children: [below, above] });
+
+			expect((<any>getViewAtLocation(50, 50)).name).toBe('below');
 		});
 	});
 });
