@@ -17,6 +17,7 @@ export function isHmrProgressOverlayEnabled(env: NodeJS.ProcessEnv = process.env
 export function getGlobalDefines(opts: { platform: string; targetMode: string; verbose: boolean; flavor: string; isCI?: boolean }) {
 	const isAndroid = opts.platform === 'android';
 	const isApple = opts.platform === 'ios' || opts.platform === 'visionos' || opts.platform === 'tvos';
+	const isWindows = opts.platform === 'windows';
 	return {
 		// Define platform flags for runtime checks
 		__ANDROID__: JSON.stringify(isAndroid),
@@ -24,9 +25,11 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__VISIONOS__: JSON.stringify(opts.platform === 'visionos'),
 		__TVOS__: JSON.stringify(opts.platform === 'tvos'),
 		__APPLE__: JSON.stringify(isApple),
+		__WINDOWS__: JSON.stringify(isWindows),
 		'global.isAndroid': JSON.stringify(isAndroid),
 		'global.isIOS': JSON.stringify(isApple),
 		'global.isTvOS': JSON.stringify(opts.platform === 'tvos'),
+		'global.isWindows': JSON.stringify(isWindows),
 		__DEV__: JSON.stringify(opts.targetMode === 'development'),
 		__COMMONJS__: false,
 		__NS_WEBPACK__: false,

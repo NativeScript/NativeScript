@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import type { Rolldown } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 
 /**
  * Specifiers the dev dep optimizer never pre-bundles: they stay served
@@ -93,6 +93,25 @@ export function optimizeDepsEsmRequirePlugin(exclude: readonly string[]): Rolldo
 					code: [`import * as m from ${JSON.stringify(FACADE_IMPORT_PREFIX + spec)};`, `module.exports = Object.prototype.hasOwnProperty.call(m, 'module.exports') ? m['module.exports'] : 'default' in m && !('__esModule' in m) ? { __esModule: true, ...m } : { ...m };`].join('\n'),
 				};
 			},
+		},
+	};
+}
+
+/**
+ * Drops from `optimizeDeps.include` what the app's config excludes. The dev lists include the
+ * app's dependencies ({@link getDevOptimizeDeps}), and a package both pre-bundled and served
+ * from its excluded source loads twice (its registrations then throw).
+ */
+export function optimizeDepsRespectExcludePlugin(): Plugin {
+	return {
+		name: 'ns-optimize-deps-respect-exclude',
+		enforce: 'post',
+		config(config) {
+			const deps = config.optimizeDeps;
+			const exclude = deps?.exclude;
+			if (deps?.include && exclude?.length) {
+				deps.include = deps.include.filter((spec) => !isExcludedSpecifier(spec, exclude));
+			}
 		},
 	};
 }

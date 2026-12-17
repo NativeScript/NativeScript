@@ -78,13 +78,15 @@
 			"ios",
 			"visionos",
 			"tvos",
-			"android"
+			"android",
+			"windows"
 		],
 		"devServerFile": [
 			"ios",
 			"visionos",
 			"tvos",
-			"android"
+			"android",
+			"windows"
 		]
 	},
 	"keywords": [
