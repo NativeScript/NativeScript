@@ -22,8 +22,8 @@ class FakeTarget {
 		return this.listeners.get(event)?.size ?? 0;
 	}
 
-	load() {
-		this.nativeViewProtected = {};
+	load(nativeView: any = {}) {
+		this.nativeViewProtected = nativeView;
 		this.isLoaded = true;
 		Array.from(this.listeners.get('loaded') ?? []).forEach((listener) => listener());
 	}
@@ -261,6 +261,34 @@ describe('AnimationBase lifecycle', () => {
 		expect(animation._isPending).toBe(false);
 		expect(await state()).toBe('resolved');
 		expect(target.animations.has(animation)).toBe(false);
+	});
+
+	it('resolves without animating when a pending target loads without a native view', async () => {
+		const target = new FakeTarget();
+		const animation = animationOf(target);
+
+		const state = settled(animation.play());
+		target.load(null);
+
+		expect(animation.started).toBe(0);
+		expect(await state()).toBe('resolved');
+		expect(animation.isPlaying).toBe(false);
+		expect(target.listenerCount('loaded')).toBe(0);
+	});
+
+	it('resolves without animating when one of several pending targets loads without a native view', async () => {
+		const regular = new FakeTarget();
+		const proxy = new FakeTarget();
+		const animation = animationOf(regular, proxy);
+
+		const state = settled(animation.play());
+		regular.load();
+		proxy.load(null);
+
+		expect(animation.started).toBe(0);
+		expect(await state()).toBe('resolved');
+		expect(regular.listenerCount('loaded')).toBe(0);
+		expect(proxy.listenerCount('loaded')).toBe(0);
 	});
 
 	it('resolves an animation with nothing to animate on a later macrotask', async () => {

@@ -103,10 +103,14 @@ export abstract class AnimationBase {
 	protected abstract _endNative(): void;
 
 	private _getTargets(): View[] {
-		const targets = new Set<View>();
-		this._propertyAnimations?.forEach((animation) => targets.add(animation.target));
+		const targets: View[] = [];
+		this._propertyAnimations?.forEach((animation) => {
+			if (!targets.includes(animation.target)) {
+				targets.push(animation.target);
+			}
+		});
 
-		return Array.from(targets);
+		return targets;
 	}
 
 	private _registerWithTargets(): void {
@@ -119,25 +123,7 @@ export abstract class AnimationBase {
 
 	private _startWhenTargetsAreReady(): void {
 		const targets = this._getTargets();
-		if (targets.length && targets.every((target) => target.nativeViewProtected)) {
-			this._startNativeOrStop(true);
-
-			return;
-		}
-
-		// A loaded target without a native view, e.g. a ProxyViewContainer, can never animate
-		if (!targets.length || targets.some((target) => !target.nativeViewProtected && target.isLoaded)) {
-			if (targets.length) {
-				Trace.write('Animation target is loaded but has no native view; nothing to animate.', Trace.categories.Animation, Trace.messageType.warn);
-			}
-			const token = this._playToken;
-			// A macrotask keeps `.then(() => animate())` loops from starving the event loop
-			setTimeout(() => {
-				if (this._playToken === token && this._isPlaying) {
-					this._resolveAnimationFinishedPromise();
-				}
-			});
-
+		if (this._startOrSkip(targets, true)) {
 			return;
 		}
 
@@ -145,17 +131,41 @@ export abstract class AnimationBase {
 			Trace.write('Animation is pending until its targets are loaded.', Trace.categories.Animation);
 		}
 
-		const onLoaded = () => {
-			if (this._getTargets().every((target) => target.nativeViewProtected)) {
-				this._clearPendingTargets();
-				this._startNativeOrStop(false);
-			}
-		};
+		const onLoaded = () => this._startOrSkip(targets, false);
 		this._pendingTargets = new Map();
 		for (const target of targets) {
 			this._pendingTargets.set(target, onLoaded);
 			target.on('loaded', onLoaded);
 		}
+	}
+
+	// Returns false while a target still has to load
+	private _startOrSkip(targets: View[], throwErrors: boolean): boolean {
+		if (targets.length && targets.every((target) => target.nativeViewProtected)) {
+			this._clearPendingTargets();
+			this._startNativeOrStop(throwErrors);
+
+			return true;
+		}
+
+		// A loaded target without a native view, e.g. a ProxyViewContainer, can never animate
+		if (targets.length && !targets.some((target) => !target.nativeViewProtected && target.isLoaded)) {
+			return false;
+		}
+
+		if (targets.length) {
+			Trace.write('Animation target is loaded but has no native view; nothing to animate.', Trace.categories.Animation, Trace.messageType.warn);
+		}
+		this._clearPendingTargets();
+		const token = this._playToken;
+		// A macrotask keeps `.then(() => animate())` loops from starving the event loop
+		setTimeout(() => {
+			if (this._playToken === token && this._isPlaying) {
+				this._resolveAnimationFinishedPromise();
+			}
+		});
+
+		return true;
 	}
 
 	private _startNativeOrStop(throwErrors: boolean): void {

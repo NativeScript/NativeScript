@@ -219,7 +219,7 @@ export class Animation extends AnimationBase {
 			if (Trace.isEnabled()) {
 				Trace.write('Non-merged Property Animations: ' + this._propertyAnimations.length, Trace.categories.Animation);
 			}
-			this._mergedPropertyAnimations = Animation._mergeAffineTransformAnimations(this._propertyAnimations ?? []);
+			this._mergedPropertyAnimations = this._propertyAnimations ? Animation._mergeAffineTransformAnimations(this._propertyAnimations) : [];
 			if (Trace.isEnabled()) {
 				Trace.write('Merged Property Animations: ' + this._mergedPropertyAnimations.length, Trace.categories.Animation);
 			}
