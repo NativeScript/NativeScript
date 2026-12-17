@@ -64,7 +64,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -74,7 +74,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -200,7 +200,7 @@ jobs:
           tag_name="${GITHUB_REF_NAME}"
 
           # Find the project by matching the tag suffix against known releaseable packages.
-          projects=$(npx nx show projects --projects "packages/*" --type lib --exclude "ui-mobile-base,types-minimal,winter-tc,types,types-ios,types-android" --sep ' ')
+          projects=$(npx nx show projects --projects "packages/*" --type lib --exclude "ui-mobile-base,winter-tc,types,types-ios,types-android" --sep ' ')
 
           best_match=""
           best_len=0
@@ -504,7 +504,7 @@ jobs:
             exit 0
           fi
 
-          projects=$(npx nx show projects --projects "packages/*" --type lib --exclude "ui-mobile-base,types-minimal,winter-tc,types,types-ios,types-android" --sep ' ')
+          projects=$(npx nx show projects --projects "packages/*" --type lib --exclude "ui-mobile-base,winter-tc,types,types-ios,types-android" --sep ' ')
 
           for tag in $tags; do
             # Tag format is {version}-{projectName} (nx.json releaseTag.pattern); take the

@@ -18,7 +18,7 @@ export function isHmrProgressOverlayEnabled(env: NodeJS.ProcessEnv = process.env
 
 export function getGlobalDefines(opts: { platform: string; targetMode: string; verbose: boolean; flavor: string; isCI?: boolean }) {
 	const isAndroid = opts.platform === 'android';
-	const isApple = opts.platform === 'ios' || opts.platform === 'visionos';
+	const isApple = opts.platform === 'ios' || opts.platform === 'visionos' || opts.platform === 'tvos';
 	// Xbox runs the Windows runtime, so it is also Windows.
 	const isWindows = isWindowsPlatform(opts.platform);
 	const isLinux = opts.platform === 'linux';
@@ -27,12 +27,14 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__ANDROID__: JSON.stringify(isAndroid),
 		__IOS__: JSON.stringify(opts.platform === 'ios'),
 		__VISIONOS__: JSON.stringify(opts.platform === 'visionos'),
+		__TVOS__: JSON.stringify(opts.platform === 'tvos'),
 		__APPLE__: JSON.stringify(isApple),
 		__WINDOWS__: JSON.stringify(isWindows),
 		__XBOX__: JSON.stringify(opts.platform === 'xbox'),
 		__LINUX__: JSON.stringify(isLinux),
 		'global.isAndroid': JSON.stringify(isAndroid),
 		'global.isIOS': JSON.stringify(isApple),
+		'global.isTvOS': JSON.stringify(opts.platform === 'tvos'),
 		'global.isWindows': JSON.stringify(isWindows),
 		'global.isLinux': JSON.stringify(isLinux),
 		__DEV__: JSON.stringify(opts.targetMode === 'development'),

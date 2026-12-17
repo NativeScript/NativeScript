@@ -1,7 +1,7 @@
 /** The platforms NativeScript builds for. Single source of truth for the build pipeline. */
-export type Platform = 'android' | 'ios' | 'visionos' | 'windows' | 'xbox' | 'linux';
+export type Platform = 'android' | 'ios' | 'visionos' | 'tvos' | 'windows' | 'xbox' | 'linux';
 
-export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'windows', 'xbox', 'linux'];
+export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tvos', 'windows', 'xbox', 'linux'];
 
 /**
  * Regex alternation of every platform file suffix (`foo.<platform>.ts`). Use
@@ -9,7 +9,7 @@ export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'wi
  * `foo.<platform>` and `foo` canonicalise differently, which splits one module
  * into two module records on device.
  */
-export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|windows|xbox|linux';
+export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|tvos|windows|xbox|linux';
 
 const PLATFORM_TAG_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})(?=\\.)`, 'g');
 const PLATFORM_TRAILING_SUFFIX_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})$`);
@@ -18,9 +18,9 @@ export function isPlatform(value: unknown): value is Platform {
 	return typeof value === 'string' && (PLATFORMS as readonly string[]).includes(value);
 }
 
-/** iOS and visionOS share the Apple runtime (`__APPLE__`, `global.isIOS`). */
+/** iOS, visionOS and tvOS share the Apple runtime (`__APPLE__`, `global.isIOS`). */
 export function isApplePlatform(platform: string | undefined | null): boolean {
-	return platform === 'ios' || platform === 'visionos';
+	return platform === 'ios' || platform === 'visionos' || platform === 'tvos';
 }
 
 /** Xbox runs the Windows runtime, so it counts as Windows (`__WINDOWS__`, `global.isWindows`). */
@@ -34,9 +34,9 @@ export function platformFallbacks(platform: string): string[] {
 }
 
 /**
- * File suffixes loadable on `platform`, most specific first. Apple platforms
- * accept each other's files (iOS keeps `.visionos.` variants, visionOS falls
- * back to `.ios.`), Xbox falls back to `.windows.`; Android, Windows and Linux only accept their own.
+ * File suffixes loadable on `platform`, most specific first. iOS keeps
+ * `.visionos.` variants, visionOS and tvOS fall back to `.ios.`, Xbox falls
+ * back to `.windows.`; Android, Windows and Linux only accept their own.
  */
 export function platformSuffixes(platform: Platform): Platform[] {
 	switch (platform) {
@@ -46,6 +46,8 @@ export function platformSuffixes(platform: Platform): Platform[] {
 			return ['ios', 'visionos'];
 		case 'visionos':
 			return ['visionos', 'ios'];
+		case 'tvos':
+			return ['tvos', 'ios'];
 		case 'windows':
 			return ['windows'];
 		case 'xbox':

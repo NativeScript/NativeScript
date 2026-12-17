@@ -1,6 +1,7 @@
 import type { NsDevPlatform } from '../shared/runtime/browser-runtime-contract.js';
 import { nsHmrClientVitePlugin, nsViteClientPlugin } from './vite-plugin.js';
 import { nsDevApplicationHotUpdatePlugin, type DevOutputOptions } from './dev-output.js';
+import { nsDevStaticCopyPlugin, type DevStaticCopySource } from './dev-static-copy.js';
 import { nsImportMapPlugin } from './import-map-route.js';
 import { nsAppRestartPlugin } from './app-restart.js';
 import { nsAppCssModulePlugins } from './app-css-module.js';
@@ -19,5 +20,6 @@ export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; v
 	// The app CSS hot-update hook ahead of `nsRerunPlugin`'s: both are `post`,
 	// and the update gate must record the stylesheet's modules, not the ones a
 	// framework hook swapped in.
-	return [nsViteClientPlugin(), nsHmrClientVitePlugin(opts), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins({ platform: opts.platform }), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
+	const staticCopy: DevStaticCopySource = { plugins: [] };
+	return [nsViteClientPlugin(), nsDevStaticCopyPlugin(staticCopy), nsHmrClientVitePlugin({ ...opts, devOutput: { ...opts.devOutput, staticCopy } }), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins({ platform: opts.platform }), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
 }

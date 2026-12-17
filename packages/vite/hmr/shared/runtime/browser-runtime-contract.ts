@@ -1,4 +1,4 @@
-export type NsDevPlatform = 'ios' | 'android' | 'visionos' | 'windows' | 'xbox' | 'linux';
+export type NsDevPlatform = 'ios' | 'android' | 'visionos' | 'tvos' | 'windows' | 'xbox' | 'linux';
 
 export const NS_DEV_SESSION_REQUIRED_FIELDS = ['entryPath', 'clientPath', 'wsPath', 'wsProtocol', 'platform'] as const;
 
@@ -68,7 +68,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 export function isNsDevPlatform(value: unknown): value is NsDevPlatform {
-	return value === 'ios' || value === 'android' || value === 'visionos' || value === 'windows' || value === 'xbox' || value === 'linux';
+	return value === 'ios' || value === 'android' || value === 'visionos' || value === 'tvos' || value === 'windows' || value === 'xbox' || value === 'linux';
 }
 
 export function assertNsDevSessionDescriptor(session: unknown): asserts session is NsDevSessionDescriptor {

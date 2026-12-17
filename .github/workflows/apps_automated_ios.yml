@@ -13,6 +13,7 @@ on:
 
 env:
   NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
+  NS_SKIP_ENV_CHECK: '1'
   
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -21,6 +22,7 @@ concurrency:
 jobs:
   changes:
     name: Detect affected tests
+    if: github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     outputs:
       unit: ${{ steps.affected.outputs.unit }}
@@ -53,43 +55,28 @@ jobs:
 
   test-ios:
     needs: changes
-    # Core unit tests also run in the Android workflow, on a Linux runner.
-    if: needs.changes.outputs.e2e == 'true'
-    # runs-on: macos-latest
-    runs-on: warp-macos-15-arm64-6x
+    # Core unit tests run on Linux in apps_automated_android.yml; this job runs iOS E2E only.
+    if: needs.changes.outputs.e2e == 'true' && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: offstage-macos
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # - name: ActionDebugger By Warpbuild
-      #   uses: Warpbuilds/action-debugger@v1.3
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 23.5.0
 
-      - name: Derive appropriate SHAs for base and head for `nx affected` commands
-        uses: nrwl/nx-set-shas@afb73a62d26e41464e9254689e1fd6122ee683c1 # v5.0.1
-        with:
-          main-branch-name: 'main'
-
-      - name: Install NativeScript
-        run: |
-          npm i -g nativescript --ignore-scripts
-          ns usage-reporting disable
-          ns error-reporting disable
-          # ns doctor
+      - name: Install xcodeproj
+        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
 
       - name: Setup
-        run: npm run setup
-
-      - name: Unit Tests
-        run: npx nx run-many --target=test --configuration=ci --projects=core
+        run: |
+          npm run setup
+          npx ns usage-reporting disable
+          npx ns error-reporting disable
 
       - name: Start iOS Simulator
-        uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
-        with:
-          model: 'iPhone 16 Pro'
+        run: node tools/scripts/ci-start-simulator.ios.mjs
 
       - name: Run tests on iOS Simulator
         run: npx nx test apps-automated -c=ios

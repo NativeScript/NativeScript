@@ -1,3 +1,13 @@
+## 9.2.0 (2026-12-13)
+
+### 🚀 Features
+
+- **types-ios:** iOS 27.2 SDK typings ([#11727](https://github.com/NativeScript/NativeScript/pull/11727))
+
+### ❤️ Thank You
+
+- Nathan Walker
+
 ## 9.1.3 (2026-10-06)
 
 ### 🚀 Features

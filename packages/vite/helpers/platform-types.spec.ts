@@ -9,7 +9,7 @@ import { PLATFORMS, PLATFORM_SUFFIX_ALT, findPlatformCss, isApplePlatform, isOth
 
 describe('platform-types', () => {
 	it('lists every platform, and the suffix alternation covers each one', () => {
-		expect([...PLATFORMS].sort()).toEqual(['android', 'ios', 'linux', 'visionos', 'windows', 'xbox']);
+		expect([...PLATFORMS].sort()).toEqual(['android', 'ios', 'linux', 'tvos', 'visionos', 'windows', 'xbox']);
 		expect(PLATFORM_SUFFIX_ALT.split('|').sort()).toEqual([...PLATFORMS].sort());
 	});
 
@@ -19,6 +19,7 @@ describe('platform-types', () => {
 		expect(isPlatform(undefined)).toBe(false);
 		expect(isApplePlatform('ios')).toBe(true);
 		expect(isApplePlatform('visionos')).toBe(true);
+		expect(isApplePlatform('tvos')).toBe(true);
 		expect(isApplePlatform('android')).toBe(false);
 		expect(isApplePlatform('windows')).toBe(false);
 		expect(isApplePlatform(undefined)).toBe(false);
@@ -32,6 +33,7 @@ describe('platform-types', () => {
 		expect(platformSuffixes('android')).toEqual(['android']);
 		expect(platformSuffixes('ios')).toEqual(['ios', 'visionos']);
 		expect(platformSuffixes('visionos')).toEqual(['visionos', 'ios']);
+		expect(platformSuffixes('tvos')).toEqual(['tvos', 'ios']);
 		expect(platformSuffixes('windows')).toEqual(['windows']);
 		expect(platformSuffixes('linux')).toEqual(['linux']);
 		expect(platformSuffixes('xbox')).toEqual(['xbox', 'windows']);
@@ -60,6 +62,12 @@ describe('platform-types', () => {
 		expect(isOtherPlatformTagged('app/foo.windows.ts', 'ios')).toBe(true);
 		expect(isOtherPlatformTagged('app/foo.visionos.ts', 'ios')).toBe(false);
 		expect(isOtherPlatformTagged('app/foo.ios.ts', 'visionos')).toBe(false);
+		expect(isOtherPlatformTagged('app/foo.tvos.ts', 'ios')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.tvos.ts', 'visionos')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.ios.ts', 'tvos')).toBe(false);
+		expect(isOtherPlatformTagged('app/foo.visionos.ts', 'tvos')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.tvos.ts', 'android')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.tvos.ts', 'windows')).toBe(true);
 
 		expect(isOtherPlatformTagged('app/foo.ios.ts', 'windows')).toBe(true);
 		expect(isOtherPlatformTagged('app/foo.android.ts', 'windows')).toBe(true);

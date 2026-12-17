@@ -49,6 +49,7 @@ export function rewritePlatformCssImports(code: string, dir: string, platform: s
 function getPlatformCssExtensions(platform: string): string[] {
 	if (platform === 'android') return ['.android.css'];
 	if (platform === 'visionos') return ['.visionos.css', '.ios.css'];
+	if (platform === 'tvos') return ['.tvos.css', '.ios.css'];
 	if (platform === 'windows') return ['.windows.css'];
 	if (platform === 'xbox') return ['.xbox.css', '.windows.css'];
 	if (platform === 'linux') return ['.linux.css'];
@@ -57,7 +58,8 @@ function getPlatformCssExtensions(platform: string): string[] {
 
 /**
  * The first existing platform variant of the stylesheet `file` (`foo.css` ->
- * `foo.ios.css`; on visionOS `foo.visionos.css`, then `foo.ios.css`).
+ * `foo.ios.css`; on visionOS / tvOS `foo.visionos.css` / `foo.tvos.css`, then
+ * `foo.ios.css`).
  * @param file Absolute path of a `.css` file.
  * @param platform The build platform.
  * @returns The variant's path, or `undefined` when none exists.

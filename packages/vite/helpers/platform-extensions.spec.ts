@@ -13,6 +13,10 @@ describe('getPlatformExtensions', () => {
 		expect(getPlatformExtensions('visionos')).toEqual(['.visionos.tsx', '.visionos.jsx', '.visionos.ts', '.visionos.js', '.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 	});
 
+	it('resolves .tvos files, then .ios files, then generic files on tvOS', () => {
+		expect(getPlatformExtensions('tvos')).toEqual(['.tvos.tsx', '.tvos.jsx', '.tvos.ts', '.tvos.js', '.ios.tsx', '.ios.jsx', '.ios.ts', '.ios.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
+	});
+
 	it('resolves .xbox files, then .windows files, on Xbox', () => {
 		expect(getPlatformExtensions('xbox')).toEqual(['.xbox.tsx', '.xbox.jsx', '.xbox.ts', '.xbox.js', '.windows.tsx', '.windows.jsx', '.windows.ts', '.windows.js', '.tsx', '.jsx', '.ts', '.js', '.mjs', '.json']);
 	});
@@ -27,6 +31,7 @@ describe('getPlatformSuffixes', () => {
 		expect(getPlatformSuffixes('ios')).toEqual(['ios']);
 		expect(getPlatformSuffixes('android')).toEqual(['android']);
 		expect(getPlatformSuffixes('visionos')).toEqual(['visionos', 'ios']);
+		expect(getPlatformSuffixes('tvos')).toEqual(['tvos', 'ios']);
 		expect(getPlatformSuffixes(undefined)).toEqual([]);
 	});
 });

@@ -124,12 +124,16 @@ declare module globalThis {
 	var isIOS: boolean;
 	var isAndroid: boolean;
 	var isVisionOS: boolean;
+	var isTvOS: boolean;
 	var isDisplayedEventFired: boolean;
 	var autoLoadPolyfills: boolean;
 	var __requireOverride: (name: string, dir: string) => any;
 
 	// used to get the rootlayout instance to add/remove childviews
 	var rootLayout: any;
+
+	/** Development builds only. */
+	var nscore: import('./dev-api').NativeScriptCoreDevApi | undefined;
 }
 declare const __DEV__: boolean;
 declare const __CSS_PARSER__: string;
@@ -140,6 +144,7 @@ declare const __COMMONJS__: boolean;
 declare const __ANDROID__: boolean;
 declare const __IOS__: boolean;
 declare const __VISIONOS__: boolean;
+declare const __TVOS__: boolean;
 declare const __APPLE__: boolean;
 declare const __WINDOWS__: boolean;
 declare const __XBOX__: boolean;
@@ -252,17 +257,64 @@ declare var exports: any;
 declare function Deprecated(target: Object, key?: string | symbol, value?: any): void;
 declare function Experimental(target: Object, key?: string | symbol, value?: any): void;
 
+/**
+ * Options of {@link NativeClass}, the same the runtimes' `ns:interop` `NativeClass` takes.
+ */
 declare interface NativeClassOptions {
-	nativeClassName?: string; // for @JavaProxy and
-	protocols?: any[];
-	interfaces?: any[];
+	/**
+	 * Reserved for build tooling: a stable identity for the class's definition site.
+	 * The runtimes only check that it is a string.
+	 */
+	id?: string;
+	/**
+	 * The native class name: the Objective-C class name on iOS, the fully qualified
+	 * Java class name on Android. Set it when native code looks the class up by name
+	 * (storyboards, `NSClassFromString`, manifest entries) or when the build minifies
+	 * class names. Without it the runtime derives one from the JS class name.
+	 */
+	name?: string;
+	/**
+	 * Registers the native class when the class is defined rather than on first use,
+	 * for classes native code finds by name before JS uses them.
+	 */
+	eager?: boolean;
+	/**
+	 * Options for the Apple platforms (iOS, visionOS, macOS).
+	 */
+	ios?: {
+		/**
+		 * Objective-C protocols the class adopts. Replaces `static ObjCProtocols`.
+		 */
+		protocols?: readonly any[];
+		/**
+		 * Methods to expose to Objective-C with explicit types, keyed by selector, which
+		 * is also the name of the method implementing it. Replaces `static ObjCExposedMethods`.
+		 */
+		exposedMethods?: {
+			readonly [selector: string]: { readonly returns: any; readonly params?: readonly any[] } | undefined;
+		};
+	};
+	/**
+	 * Options for Android.
+	 */
+	android?: {
+		/**
+		 * Java interfaces the class implements. Replaces `static interfaces` and `@Interfaces`.
+		 */
+		interfaces?: readonly any[];
+	};
 }
 
 /**
- * Decorates class that extends a native class(iOS or Android)
+ * Marks a class that extends a native class (iOS or Android), as a decorator
+ * (`@NativeClass`, `@NativeClass({ ... })`) or a call (`NativeClass(class extends NSObject {})`).
+ *
+ * A bundler that downlevels the class to ES5 removes the decorator with its options.
+ * With a 9.2+ runtime, `NativeClass` imported from `ns:interop` keeps them; its typings
+ * come with the runtime (`/// <reference types="@nativescript/ios" />`).
  */
-declare function NativeClass<T extends { new (...args: any[]): {} }>(constructor: T);
-declare function NativeClass<T extends { new (...args: any[]): {} }>(options?: NativeClassOptions);
+declare function NativeClass<C extends abstract new (...args: any[]) => any>(target: C, context?: ClassDecoratorContext<C>): C;
+declare function NativeClass(options?: NativeClassOptions): <C extends abstract new (...args: any[]) => any>(target: C, context?: ClassDecoratorContext<C>) => C;
 
 /**
  * Decorates class that implements native Java interfaces.

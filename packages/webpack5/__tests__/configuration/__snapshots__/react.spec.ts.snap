@@ -318,7 +318,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|windows|linux|xbox).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -334,6 +334,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         __WINDOWS__: false,
         __XBOX__: false,
@@ -341,6 +342,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process',
@@ -706,7 +708,7 @@ exports[`react configuration > android > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|windows|linux|xbox).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -722,6 +724,7 @@ exports[`react configuration > android > base config 1`] = `
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         __WINDOWS__: false,
         __XBOX__: false,
@@ -729,6 +732,7 @@ exports[`react configuration > android > base config 1`] = `
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process',
@@ -1103,7 +1107,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|windows|linux|xbox).(w+)$/
+      /.(android|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1119,6 +1123,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         __WINDOWS__: false,
         __XBOX__: false,
@@ -1126,6 +1131,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process',
@@ -1492,7 +1498,7 @@ exports[`react configuration > ios > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|windows|linux|xbox).(w+)$/
+      /.(android|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1508,6 +1514,7 @@ exports[`react configuration > ios > base config 1`] = `
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         __WINDOWS__: false,
         __XBOX__: false,
@@ -1515,6 +1522,7 @@ exports[`react configuration > ios > base config 1`] = `
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         'global.isWindows': false,
         'global.isLinux': false,
         process: 'global.process',

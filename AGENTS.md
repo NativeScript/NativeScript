@@ -13,7 +13,7 @@ This is the source code for NativeScript — `@nativescript/core` and related pa
 - `packages/core` — `@nativescript/core`, the framework itself (UI, styling, application lifecycle, native bridging).
 - `packages/webpack5` — `@nativescript/webpack` build tooling.
 - `packages/vite` — `@nativescript/vite` build tooling.
-- `packages/types-ios`, `packages/types-android`, `packages/types-minimal`, `packages/types` — native platform TypeScript declarations.
+- `packages/types-ios`, `packages/types-android`, `packages/types` — native platform TypeScript declarations.
 - `packages/ui-mobile-base` — native (Java/Objective-C) UI base components.
 - `packages/winter-tc` — WinterTC (web-interoperable runtime) compliance.
 - `apps/toolbox` — preferred playground for local development and debugging core. Simple; use this most often.

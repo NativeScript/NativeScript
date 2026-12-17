@@ -11,8 +11,8 @@
     "nativescript-theme-core": "^1.0.4"
   },
   "devDependencies": {
-    "@nativescript/android": "~9.1.1",
-    "@nativescript/ios": "~9.0.0",
+    "@nativescript/android": "next",
+    "@nativescript/ios": "next",
     "@nativescript/visionos": "~9.0.0",
     "@nativescript/webpack": "file:../../dist/packages/webpack5",
     "@nativescript/windows": "1.0.0-beta.13",
