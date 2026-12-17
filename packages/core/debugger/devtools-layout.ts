@@ -2,7 +2,7 @@ import type { View } from '../ui/core/view';
 import type { ViewBase } from '../ui/core/view-base';
 import { layout } from '../utils/layout-helper';
 import { getAppRootView, getViewById } from './devtools-elements.common';
-import { getMargins } from './devtools-screen';
+import { getMargins, isNativelyShown } from './devtools-screen';
 
 export interface Rect {
 	x: number;
@@ -163,7 +163,8 @@ function deepestViewAt(view: ViewBase, x: number, y: number): ViewBase | undefin
 		return undefined;
 	}
 	const boxes = getViewBoxes(view);
-	if (!boxes || !contains(boxes.border, x, y)) {
+	// Native wrappers with no NativeScript view can hide a laid-out subtree.
+	if (!boxes || !contains(boxes.border, x, y) || !isNativelyShown(<View>view)) {
 		return undefined;
 	}
 

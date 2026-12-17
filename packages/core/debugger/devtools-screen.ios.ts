@@ -15,6 +15,18 @@ export function getMargins(view: View): Margins {
 	return { left: view.effectiveMarginLeft, top: view.effectiveMarginTop, right: view.effectiveMarginRight, bottom: view.effectiveMarginBottom };
 }
 
+export function isNativelyShown(view: View): boolean {
+	const stop: UIView = (<View>view.parent)?.nativeViewProtected;
+	for (let v: UIView = view.nativeViewProtected; v && v !== stop; v = v.superview) {
+		// The alpha below which UIKit hit testing ignores a view.
+		if (v.hidden || v.alpha < 0.01) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
 let highlightView: UIView;
 let highlightLayers: CALayer[] = [];
 
