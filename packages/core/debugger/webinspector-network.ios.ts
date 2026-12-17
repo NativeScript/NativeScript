@@ -2,124 +2,11 @@ import * as inspectorCommands from './InspectorBackendCommands';
 import type { InspectorClient } from '../inspector';
 
 import * as debuggerDomains from '.';
+import { Request } from './webinspector-network-common';
 
-declare let __inspectorSendEvent;
-
-declare let __inspectorTimestamp;
-
-const frameId = 'NativeScriptMainFrameIdentifier';
-const loaderId = 'Loader Identifier';
+export { Request } from './webinspector-network-common';
 
 const resources_datas = [];
-
-const documentTypeByMimeType = {
-	'text/xml': 'Document',
-	'text/plain': 'Document',
-	'text/html': 'Document',
-	'application/xml': 'Document',
-	'application/xhtml+xml': 'Document',
-	'text/css': 'Stylesheet',
-	'text/javascript': 'Script',
-	'text/ecmascript': 'Script',
-	'application/javascript': 'Script',
-	'application/ecmascript': 'Script',
-	'application/x-javascript': 'Script',
-	'application/json': 'Script',
-	'application/x-json': 'Script',
-	'text/x-javascript': 'Script',
-	'text/x-json': 'Script',
-	'text/typescript': 'Script',
-};
-
-export class Request {
-	private _resourceType: string;
-	private _data: any;
-	private _mimeType: string;
-
-	constructor(
-		private _networkDomainDebugger: NetworkDomainDebugger,
-		private _requestID: string,
-	) {}
-
-	get mimeType(): string {
-		return this._mimeType;
-	}
-
-	set mimeType(value: string) {
-		if (this._mimeType !== value) {
-			if (!value) {
-				this._mimeType = 'text/plain';
-				this._resourceType = 'Other';
-
-				return;
-			}
-
-			this._mimeType = value;
-
-			let resourceType = 'Other';
-
-			if (this._mimeType in documentTypeByMimeType) {
-				resourceType = documentTypeByMimeType[this._mimeType];
-			}
-
-			if (this._mimeType.indexOf('image/') !== -1) {
-				resourceType = 'Image';
-			}
-
-			if (this._mimeType.indexOf('font/') !== -1) {
-				resourceType = 'Font';
-			}
-
-			this._resourceType = resourceType;
-		}
-	}
-
-	get requestID(): string {
-		return this._requestID;
-	}
-
-	get hasTextContent(): boolean {
-		return ['Document', 'Stylesheet', 'Script', 'XHR'].indexOf(this._resourceType) !== -1;
-	}
-
-	get data(): any {
-		return this._data;
-	}
-
-	set data(value: any) {
-		if (this._data !== value) {
-			this._data = value;
-		}
-	}
-
-	get resourceType() {
-		return this._resourceType;
-	}
-
-	set resourceType(value: string) {
-		if (this._resourceType !== value) {
-			this._resourceType = value;
-		}
-	}
-
-	public responseReceived(response: inspectorCommands.NetworkDomain.Response): void {
-		if (this._networkDomainDebugger.enabled) {
-			this._networkDomainDebugger.events.responseReceived(this.requestID, frameId, loaderId, __inspectorTimestamp(), <any>this.resourceType, response);
-		}
-	}
-
-	public loadingFinished(): void {
-		if (this._networkDomainDebugger.enabled) {
-			this._networkDomainDebugger.events.loadingFinished(this.requestID, __inspectorTimestamp());
-		}
-	}
-
-	public requestWillBeSent(request: inspectorCommands.NetworkDomain.Request): void {
-		if (this._networkDomainDebugger.enabled) {
-			this._networkDomainDebugger.events.requestWillBeSent(this.requestID, frameId, loaderId, request.url, request, __inspectorTimestamp(), { type: 'Script' });
-		}
-	}
-}
 
 @inspectorCommands.DomainDispatcher('Network')
 export class NetworkDomainDebugger implements inspectorCommands.NetworkDomain.NetworkDomainDispatcher {
@@ -167,11 +54,16 @@ export class NetworkDomainDebugger implements inspectorCommands.NetworkDomain.Ne
 		if (!resource_data) {
 			return next?.() as { body: string; base64Encoded: boolean };
 		}
-		const body = resource_data.hasTextContent ? NSString.alloc().initWithDataEncoding(resource_data.data, 4).toString() : resource_data.data.base64EncodedStringWithOptions(0);
+		const data = resource_data.data;
+		// Nil when a body labelled as text is not valid UTF-8.
+		const text = resource_data.hasTextContent && data ? NSString.alloc().initWithDataEncoding(data, NSUTF8StringEncoding) : null;
+		if (text != null) {
+			return { body: text.toString(), base64Encoded: false };
+		}
 
 		return {
-			body: body,
-			base64Encoded: !resource_data.hasTextContent,
+			body: data ? data.base64EncodedStringWithOptions(0) : '',
+			base64Encoded: true,
 		};
 	}
 

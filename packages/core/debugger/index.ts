@@ -29,7 +29,8 @@ export namespace domains {
 			mimeType: string;
 			data: any;
 			responseReceived(response: domains.network.Response);
-			loadingFinished();
+			loadingFinished(dataLength?: number);
+			loadingFailed(errorText: string, canceled?: boolean);
 			requestWillBeSent(request: domains.network.Request);
 		}
 	}

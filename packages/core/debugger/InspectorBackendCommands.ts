@@ -1160,6 +1160,8 @@ export namespace NetworkDomain {
 		fromDiskCache?: boolean;
 		// Timing information for the given request.
 		timing?: ResourceTiming;
+		// Total number of bytes received for this request so far.
+		encodedDataLength?: number;
 	}
 
 	export interface WebSocketRequest {
@@ -1281,18 +1283,19 @@ export namespace NetworkDomain {
 			});
 		}
 		// Fired when HTTP request has finished loading.
-		loadingFinished(requestId: RequestId, timestamp: Timestamp, sourceMapURL?: string): void {
+		loadingFinished(requestId: RequestId, timestamp: Timestamp, encodedDataLength?: number): void {
 			emit('Network.loadingFinished', {
 				requestId: requestId,
 				timestamp: timestamp,
-				sourceMapURL: sourceMapURL,
+				encodedDataLength: encodedDataLength,
 			});
 		}
 		// Fired when HTTP request has failed to load.
-		loadingFailed(requestId: RequestId, timestamp: Timestamp, errorText: string, canceled?: boolean): void {
+		loadingFailed(requestId: RequestId, timestamp: Timestamp, errorText: string, canceled?: boolean, type?: PageDomain.ResourceType): void {
 			emit('Network.loadingFailed', {
 				requestId: requestId,
 				timestamp: timestamp,
+				type: type,
 				errorText: errorText,
 				canceled: canceled,
 			});
