@@ -35,6 +35,7 @@ const propertyBlacklist = [
 	'touchListenerIsSet',
 	'bindingContext',
 	'nativeView',
+	'nativeViewProtected',
 ];
 
 function lazy<T>(action: () => T): () => T {
@@ -76,7 +77,12 @@ function propertyFilter([name, value]: [string, any]): boolean {
 		return false;
 	}
 
-	if (value !== null && typeof value === 'object') {
+	if (value === undefined || value === null) {
+		return false;
+	}
+
+	const type = typeof value;
+	if (type === 'object' || type === 'function' || type === 'symbol') {
 		return false;
 	}
 
