@@ -32,6 +32,32 @@ describe('strict global require', () => {
 		expect(runtimeRequire).toHaveBeenCalledExactlyOnceWith(specifier);
 	});
 
+	it('warns once per builtin, naming it', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const shadow = await install(vi.fn());
+			shadow('ns:runtime');
+			shadow('ns:runtime');
+			shadow('node:module');
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(warn.mock.calls[0][0]).toMatch(/^require\("ns:runtime"\) reached the global require/);
+			expect(warn.mock.calls[1][0]).toMatch(/^require\("node:module"\) reached the global require/);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('does not warn for what it throws on', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const shadow = await install(vi.fn());
+			expect(() => shadow('lodash')).toThrow();
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
 	it('passes on what the runtime require throws for a builtin', async () => {
 		const shadow = await install(() => {
 			throw new Error('No such built-in module: node:fs');

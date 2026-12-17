@@ -92,7 +92,8 @@ function coreSpec(subpath?: string | null): string {
  * Strict mode for served code, on only when `NS_VITE_STRICT_REQUIRE` is `1`,
  * `true`, `on` or `yes`: the dev boot module first shadows the runtime's
  * global `require`, so served code still reaching it fails loudly for
- * anything but `ns:` / `node:` builtins. Off, such calls resolve from the app
+ * anything but `ns:` / `node:` builtins, which get through with a warning.
+ * Off, such calls resolve from the app
  * root, as in a build.
  */
 export function isStrictGlobalRequireEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
