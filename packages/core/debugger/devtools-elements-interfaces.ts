@@ -7,6 +7,7 @@ export interface InspectorCommands {
 	removeNode(nodeId: number): void;
 	getComputedStylesForNode(nodeId: number): string | Array<{ name: string; value: string }>;
 	setAttributeAsText(nodeId: number, text: string, name: string): void;
+	setAttribute(nodeId: number, name: string, value?: string): void;
 }
 
 export interface InspectorEvents {

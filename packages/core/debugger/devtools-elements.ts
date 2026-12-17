@@ -2,7 +2,7 @@
 import { InspectorEvents, InspectorCommands } from './devtools-elements-interfaces';
 
 // Requires
-import { getDocument, getComputedStylesForNode, removeNode, setAttributeAsText } from './devtools-elements.common';
+import { getDocument, getComputedStylesForNode, removeNode, setAttributeAsText, setAttribute } from './devtools-elements.common';
 import { registerInspectorEvents } from './dom-types';
 import { DOMNode } from './dom-types';
 
@@ -22,6 +22,7 @@ export function attachDOMInspectorCommandCallbacks(DOMDomainBackend: InspectorCo
 	DOMDomainBackend.getDocument = getDocument;
 	DOMDomainBackend.removeNode = removeNode;
 	DOMDomainBackend.setAttributeAsText = setAttributeAsText;
+	DOMDomainBackend.setAttribute = setAttribute;
 }
 
 export function attachCSSInspectorCommandCallbacks(CSSDomainBackend: InspectorCommands) {
