@@ -4,6 +4,7 @@ import * as debuggerDomains from '.';
 import { backend, InspectorError, markAsNode } from '../inspector';
 import type { InspectorClient } from '../inspector';
 import { ViewBase } from '../ui/core/view-base';
+import { Application } from '../application/application';
 
 import { attachDOMInspectorEventCallbacks, attachDOMInspectorCommandCallbacks } from './devtools-elements';
 import { getBoxModel, getViewAtLocation, getViewForNodeParams } from './devtools-layout';
@@ -25,6 +26,15 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 		attachDOMInspectorEventCallbacks(this.events);
 		attachDOMInspectorCommandCallbacks(this.commands);
 		exposeViewReferences();
+		// The event fires before the platform makes the new view the root, so the frontend's
+		// re-request has to wait for that.
+		Application.on(Application.initRootViewEvent, () => {
+			setTimeout(() => {
+				if (this._enabled) {
+					this.events.documentUpdated();
+				}
+			});
+		});
 	}
 
 	get enabled(): boolean {
