@@ -8,6 +8,7 @@ export const platformNames = {
 	tvos: 'tvOS',
 	apple: 'apple',
 	windows: 'Windows',
+	linux: 'Linux',
 };
 
 export const isAndroid = !!__ANDROID__;
@@ -16,3 +17,4 @@ export const isIOS = !!__IOS__ || !!__VISIONOS__ || isTvOS;
 export const isVisionOS = !!__VISIONOS__;
 export const isApple = !!__APPLE__;
 export const isWindows = typeof __WINDOWS__ !== 'undefined' && !!__WINDOWS__;
+export const isLinux = typeof __LINUX__ !== 'undefined' && !!__LINUX__;

@@ -1,7 +1,7 @@
 /** The platforms NativeScript builds for. Single source of truth for the build pipeline. */
-export type Platform = 'android' | 'ios' | 'visionos' | 'tvos' | 'windows';
+export type Platform = 'android' | 'ios' | 'visionos' | 'tvos' | 'windows' | 'linux';
 
-export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tvos', 'windows'];
+export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tvos', 'windows', 'linux'];
 
 /**
  * Regex alternation of every platform file suffix (`foo.<platform>.ts`). Use
@@ -9,7 +9,7 @@ export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tv
  * `foo.<platform>` and `foo` canonicalise differently, which splits one module
  * into two module records on device.
  */
-export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|tvos|windows';
+export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|tvos|windows|linux';
 
 const PLATFORM_TAG_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})(?=\\.)`, 'g');
 const PLATFORM_TRAILING_SUFFIX_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})$`);
@@ -25,8 +25,8 @@ export function isApplePlatform(platform: string | undefined | null): boolean {
 
 /**
  * File suffixes loadable on `platform`, most specific first. iOS keeps
- * `.visionos.` variants, visionOS and tvOS fall back to `.ios.`; Android and
- * Windows only accept their own.
+ * `.visionos.` variants, visionOS and tvOS fall back to `.ios.`; Android,
+ * Windows and Linux only accept their own.
  */
 export function platformSuffixes(platform: Platform): Platform[] {
 	switch (platform) {
@@ -40,6 +40,8 @@ export function platformSuffixes(platform: Platform): Platform[] {
 			return ['tvos', 'ios'];
 		case 'windows':
 			return ['windows'];
+		case 'linux':
+			return ['linux'];
 		default:
 			return [];
 	}
@@ -78,5 +80,6 @@ export function platformExtensions(platform: Platform, bases: readonly string[])
 export function platformCssExt(platform: string | undefined | null): string {
 	if (platform === 'android') return '.android.css';
 	if (platform === 'windows') return '.windows.css';
+	if (platform === 'linux') return '.linux.css';
 	return '.ios.css';
 }
