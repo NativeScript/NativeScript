@@ -27,6 +27,21 @@ if (__ANDROID__) {
 	appHelpers.initImageCache(Application.android.startActivity, appHelpers.CacheMode.memory); // use memory cache only.
 }
 
+export function test_ImageCacheStaysUsableAfterBeingCleared() {
+	if (!__ANDROID__) {
+		return;
+	}
+
+	const cache: any = org.nativescript.widgets.image.Cache.getInstance(new org.nativescript.widgets.image.Cache.CacheParams());
+	const bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+	cache.addBitmapToCache('before-clear', bitmap);
+	cache.clearCache();
+	cache.addBitmapToCache('after-clear', bitmap);
+
+	TKUnit.assertNull(cache.getBitmapFromMemCache('before-clear'), 'bitmap added before the clear');
+	TKUnit.assertNotNull(cache.getBitmapFromMemCache('after-clear'), 'bitmap added after the clear');
+}
+
 export const test_Image_Members = function () {
 	const image = new ImageModule.Image();
 	TKUnit.assert(types.isUndefined(image.src), 'Image.src is defined');
