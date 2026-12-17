@@ -297,11 +297,18 @@ Left-out dependencies' files aren't loaded at all:
 ```ts
 typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { exclude: ['some-plugin'] } } }); // all but these
 typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { include: ['@nativescript/tailwind'] } } }); // only these
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { scope: 'workspace' } } }); // the workspace's too
 typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: false } }); // none
 ```
 
-A package in both lists is excluded. A config built on `baseConfig` from
-`@nativescript/vite/framework` passes the same `dependencyConfigs` to `baseConfig`.
+| Option | Meaning |
+|--------|---------|
+| `scope` | Whose `package.json` files are read for `dependencies` and `devDependencies`: the app's (`'app'`, the default), or with `'workspace'` the app's, then each one above it up to the monorepo's root. Use `'workspace'` when plugins are declared at the root of a monorepo. Outside one, both are the same. |
+| `include` | Exactly these packages apply, in this order, whether or not any `package.json` lists them. They are looked up in `node_modules` from the app's directory upwards. One that isn't installed stops the build, and one without a `nativescript.vite.mjs` gives a warning. Can't be combined with `scope`. |
+| `exclude` | These packages are left out, even when `include` names them. |
+
+A config built on `baseConfig` from `@nativescript/vite/framework` passes the same
+`dependencyConfigs` to `baseConfig`.
 
 ### Runtime builtin modules (`ns:` / `node:`)
 

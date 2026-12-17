@@ -77,9 +77,29 @@ Useful globally available variables in your app:
 | Method | Description |
 |--------|-------------|
 | `webpack.init(env)` | Initialize the internal env object (required) |
+| `webpack.useDependencyConfigs(setting)` | Choose which [dependencies' configs](#dependency-configs-nativescriptwebpackjs) apply |
 | `webpack.chainWebpack(chainFn)` | Add chain functions to modify config |
 | `webpack.mergeWebpack(obj)` | Merge objects into the final config |
 | `webpack.resolveConfig()` | Resolve the final webpack configuration |
+
+### Dependency configs (`nativescript.webpack.js`)
+
+A dependency listed in the app's `package.json` can ship a `nativescript.webpack.js` at its root, which is applied when the config is resolved. To choose which ones apply, call `webpack.useDependencyConfigs()` after `webpack.init(env)` and before resolving the config:
+
+```js
+webpack.useDependencyConfigs({ exclude: ['some-plugin'] }); // all but these
+webpack.useDependencyConfigs({ include: ['@nativescript/tailwind'] }); // only these
+webpack.useDependencyConfigs({ scope: 'workspace' }); // the workspace's too
+webpack.useDependencyConfigs(false); // none
+```
+
+| Option | Meaning |
+|--------|---------|
+| `scope` | Whose `package.json` files are read for `dependencies` and `devDependencies`: the app's (`'app'`, the default), or with `'workspace'` the app's, then each one above it up to the monorepo's root. Use `'workspace'` when plugins are declared at the root of a monorepo. Outside one, both are the same. |
+| `include` | Exactly these packages apply, in this order, whether or not any `package.json` lists them. They are looked up in `node_modules` from the app's directory upwards. One that isn't installed stops the build, and one without a `nativescript.webpack.js` gives a warning. Can't be combined with `scope`. |
+| `exclude` | These packages are left out, even when `include` names them. |
+
+Like the functions given to `webpack.chainWebpack()`, the setting is used once, by the next config that is resolved.
 
 ### Runtime builtin modules (`ns:` / `node:`)
 
