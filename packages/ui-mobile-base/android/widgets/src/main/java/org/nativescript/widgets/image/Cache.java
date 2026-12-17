@@ -57,7 +57,8 @@ public class Cache {
 	private static final boolean DEFAULT_DISK_CACHE_ENABLED = true;
 
 	private static Cache instance;
-	private HashMap<String, Integer> mMemoryCacheUsage;
+	// Counts the owners displaying each bitmap, so it has to outlive the memory cache
+	private final HashMap<String, Integer> mMemoryCacheUsage = new HashMap<String, Integer>();
 	private LruCache<String, Bitmap> mMemoryCache;
 	private CacheParams mParams;
 
@@ -94,8 +95,9 @@ public class Cache {
 	 *
 	 * @param cacheParams The cache parameters to initialize the cache
 	 */
-	private void init(CacheParams cacheParams) {
+	private synchronized void init(CacheParams cacheParams) {
 		clearCache();
+		mMemoryCache = null;
 		if (mReusableBitmaps != null) {
 			mReusableBitmaps.clear();
 			mReusableBitmaps = null;
@@ -123,7 +125,6 @@ public class Cache {
 					Collections.synchronizedSet(new HashSet<SoftReference<Bitmap>>());
 			}
 
-			mMemoryCacheUsage = new HashMap<String, Integer>();
 			mMemoryCache = new LruCache<String, Bitmap>(mParams.memCacheSize) {
 
 				/**
@@ -159,7 +160,7 @@ public class Cache {
 	 * @param data  Unique identifier for the bitmap to store
 	 * @param value The bitmap drawable to store
 	 */
-	public void addBitmapToCache(String data, Bitmap value) {
+	public synchronized void addBitmapToCache(String data, Bitmap value) {
 		if (data == null || value == null) {
 			return;
 		}
@@ -185,7 +186,7 @@ public class Cache {
 	 * @param data Unique identifier for which item to get
 	 * @return The bitmap if found in cache, null otherwise
 	 */
-	public Bitmap getBitmapFromMemCache(String data) {
+	public synchronized Bitmap getBitmapFromMemCache(String data) {
 		Bitmap memValue = null;
 
 		if (mMemoryCache != null) {
@@ -203,7 +204,7 @@ public class Cache {
 		return memValue;
 	}
 
-	public void reduceDisplayedCounter(String uri) {
+	public synchronized void reduceDisplayedCounter(String uri) {
 		if (mMemoryCache != null) {
 			Integer count = mMemoryCacheUsage.get(uri);
 			if (count != null) {
@@ -220,7 +221,7 @@ public class Cache {
 	 * @param options - BitmapFactory.Options with out* options populated
 	 * @return Bitmap that case be used for inBitmap
 	 */
-	protected Bitmap getBitmapFromReusableSet(BitmapFactory.Options options) {
+	protected synchronized Bitmap getBitmapFromReusableSet(BitmapFactory.Options options) {
 		//BEGIN_INCLUDE(get_bitmap_from_reusable_set)
 		Bitmap bitmap = null;
 
@@ -254,22 +255,16 @@ public class Cache {
 	}
 
 	/**
-	 * Clears both the memory and disk cache associated with this Cache object. Note that
-	 * this includes disk access so this should not be executed on the main/UI thread.
+	 * Empties the memory cache, which stays usable. {@link Worker#clearCache()} calls this from a
+	 * background thread, possibly after {@link Cache#getInstance(CacheParams)} set up a new one.
 	 */
-	public void clearCache() {
+	public synchronized void clearCache() {
 		if (mMemoryCache != null) {
 			mMemoryCache.evictAll();
 			if (Worker.debuggable > 0) {
 				Log.v(TAG, "Memory cache cleared");
 			}
 		}
-		if (mMemoryCacheUsage != null) {
-			mMemoryCacheUsage.clear();
-		}
-
-		mMemoryCacheUsage = null;
-		mMemoryCache = null;
 	}
 
 	/**
