@@ -51,6 +51,11 @@ describe('strict global require', () => {
 		expect(runtimeRequire).not.toHaveBeenCalled();
 	});
 
+	it('says how to turn the check off', async () => {
+		const shadow = await install(vi.fn());
+		expect(() => shadow('lodash')).toThrow(/Unset NS_VITE_STRICT_REQUIRE to turn this check off\.$/);
+	});
+
 	it('throws for a non-string specifier without calling the runtime require', async () => {
 		const runtimeRequire = vi.fn();
 		const shadow = await install(runtimeRequire);

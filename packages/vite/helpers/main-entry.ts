@@ -89,14 +89,15 @@ function coreSpec(subpath?: string | null): string {
 }
 
 /**
- * Strict mode for served code, on unless `NS_VITE_STRICT_REQUIRE` is `0`,
- * `false`, `off` or `no`: the dev boot module first shadows the runtime's
+ * Strict mode for served code, on only when `NS_VITE_STRICT_REQUIRE` is `1`,
+ * `true`, `on` or `yes`: the dev boot module first shadows the runtime's
  * global `require`, so served code still reaching it fails loudly for
- * anything but `ns:` / `node:` builtins.
+ * anything but `ns:` / `node:` builtins. Off, such calls resolve from the app
+ * root, as in a build.
  */
 export function isStrictGlobalRequireEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 	const raw = (env.NS_VITE_STRICT_REQUIRE ?? '').toString().trim().toLowerCase();
-	return !['0', 'false', 'off', 'no'].includes(raw);
+	return ['1', 'true', 'on', 'yes'].includes(raw);
 }
 
 type BootCodeOptions = { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string };
