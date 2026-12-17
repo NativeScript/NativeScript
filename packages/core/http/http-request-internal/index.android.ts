@@ -51,7 +51,9 @@ function onRequestComplete(requestId: number, result: org.nativescript.widgets.A
 	pendingRequests.delete(requestId);
 
 	if (result.error) {
-		callbacks.rejectCallback(new Error(result.error.toString()));
+		const errorText = result.error.toString();
+		failDebugRequest(requestId, errorText);
+		callbacks.rejectCallback(new Error(errorText));
 		return;
 	}
 
@@ -72,7 +74,8 @@ function onRequestComplete(requestId: number, result: org.nativescript.widgets.A
 
 		if (debugRequestInfo) {
 			const debugRequest = debugRequestInfo.debugRequest;
-			let mime = (headers['Content-Type'] ?? 'text/plain') as string;
+			const contentTypeKey = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type');
+			let mime = (headers[contentTypeKey] ?? 'text/plain') as string;
 			if (typeof mime === 'string') {
 				mime = mime.split(';')[0] ?? 'text/plain';
 			}
@@ -105,7 +108,7 @@ function onRequestComplete(requestId: number, result: org.nativescript.widgets.A
 				},
 			};
 			debugRequest.responseReceived(debugResponse);
-			debugRequest.loadingFinished();
+			debugRequest.loadingFinished(result.raw ? result.raw.size() : 0);
 			debugRequests.delete(requestId);
 		}
 	}
@@ -139,9 +142,17 @@ function onRequestComplete(requestId: number, result: org.nativescript.widgets.A
 function onRequestError(error: string, requestId: number) {
 	const callbacks = pendingRequests.get(requestId);
 	pendingRequests.delete(requestId);
+	failDebugRequest(requestId, error);
 
 	if (callbacks) {
 		callbacks.rejectCallback(new Error(error));
+	}
+}
+
+function failDebugRequest(requestId: number, errorText: string) {
+	if (__DEV__) {
+		debugRequests.get(requestId)?.debugRequest.loadingFailed(errorText);
+		debugRequests.delete(requestId);
 	}
 }
 

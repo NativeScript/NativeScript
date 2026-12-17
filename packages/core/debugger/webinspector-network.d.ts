@@ -8,7 +8,17 @@ export class Request {
 	data: any;
 	resourceType: string;
 	responseReceived(response: inspectorCommands.NetworkDomain.Response): void;
-	loadingFinished(): void;
+	/**
+	 * Reports that the response has been received in full.
+	 * @param dataLength Size of the response body in bytes.
+	 */
+	loadingFinished(dataLength?: number): void;
+	/**
+	 * Reports that the request ended without a response.
+	 * @param errorText Error message shown for the request.
+	 * @param canceled Whether the request was canceled rather than failed.
+	 */
+	loadingFailed(errorText: string, canceled?: boolean): void;
 	requestWillBeSent(request: inspectorCommands.NetworkDomain.Request): void;
 }
 

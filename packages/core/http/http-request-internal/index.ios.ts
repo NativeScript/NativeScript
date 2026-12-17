@@ -112,6 +112,7 @@ export function requestInternal<T extends object>(options: HttpRequestOptions, c
 			let timestamp = -1;
 			const dataTask = session.dataTaskWithRequestCompletionHandler(urlRequest, function (data: NSData, response: NSHTTPURLResponse, error: NSError) {
 				if (error) {
+					debugRequest?.loadingFailed(error.localizedDescription, error.code === NSURLErrorCancelled);
 					reject(new Error(error.localizedDescription));
 				} else {
 					const headers: Headers = {};
@@ -150,10 +151,9 @@ export function requestInternal<T extends object>(options: HttpRequestOptions, c
 								sendEnd: -1,
 								receiveHeadersEnd: -1,
 							},
-							headersSize: headers?.length ?? -1,
 						};
 						debugRequest.responseReceived(debugResponse);
-						debugRequest.loadingFinished();
+						debugRequest.loadingFinished(data ? data.length : 0);
 					}
 
 					// A plain object: the content handler's methods are assigned onto it.
@@ -193,7 +193,6 @@ export function requestInternal<T extends object>(options: HttpRequestOptions, c
 					...getDebugRequestMethodAndBody(options),
 					headers: options.headers,
 					timestamp,
-					headersSize: options?.headers?.length ?? -1,
 				};
 				debugRequest.requestWillBeSent(request);
 			}
