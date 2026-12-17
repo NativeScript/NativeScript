@@ -65,6 +65,8 @@ interface IConfigIOS extends IConfigPlatform {
 
 interface IConfigVisionOS extends IConfigIOS {}
 
+interface IConfigTvOS extends IConfigIOS {}
+
 interface IConfigAndroid extends IConfigPlatform {
 	/**
 	 * These are the v8 runtime flags you can pass in, you must have "--expose_gc" as this is used in the runtime
@@ -358,6 +360,11 @@ export interface NativeScriptConfig {
 	 * Various VisionOS specific configurations including iOS runtime flags.
 	 */
 	visionos?: IConfigVisionOS;
+	/**
+	 * Apple TV specific configurations
+	 * Various tvOS specific configurations including iOS runtime flags.
+	 */
+	tvos?: IConfigTvOS;
 	/**
 	 * Android specific configurations
 	 * Various Android specific configurations including Android runtime flags.

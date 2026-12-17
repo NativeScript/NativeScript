@@ -1,4 +1,1 @@
-
-declare var AlarmKitVersionNumber: number;
-
-declare var AlarmKitVersionString: interop.Reference<number>;
+/// <reference path="../ns-native/global!AlarmKit.d.ts" />

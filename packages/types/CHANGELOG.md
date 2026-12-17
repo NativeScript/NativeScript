@@ -1,3 +1,14 @@
+## 9.2.0 (2026-12-13)
+
+### 🧱 Updated Dependencies
+
+- Updated types-ios to 9.2.0
+- Updated types-android to 9.2.0
+
+### ❤️ Thank You
+
+- Nathan Walker
+
 ## 9.1.4 (2026-10-06)
 
 ### 🩹 Fixes

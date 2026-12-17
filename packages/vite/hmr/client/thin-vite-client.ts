@@ -7,19 +7,25 @@
  * Holds no state: this file is reachable at two URLs (`/@vite/client` and its
  * own path), and the hot contexts must live in one module instance.
  */
-import { addTaggedAdditionalCSS, removeTaggedAdditionalCSS } from '@nativescript/core';
+import * as core from '@nativescript/core';
 import { scheduleRestyle } from './restyle.js';
 
 export { createHotContext, registerEntryBoundary } from './hot-state.js';
 
 export function updateStyle(id: string, css: string): void {
-	removeTaggedAdditionalCSS(id);
-	addTaggedAdditionalCSS(css, id);
+	// Older core lacks in-place replacement; remove+add moves the sheet last.
+	const replace: typeof core.replaceTaggedAdditionalCSS | undefined = core.replaceTaggedAdditionalCSS;
+	if (typeof replace === 'function') {
+		replace(css, id);
+	} else {
+		core.removeTaggedAdditionalCSS(id);
+		core.addTaggedAdditionalCSS(css, id);
+	}
 	scheduleRestyle();
 }
 
 export function removeStyle(id: string): void {
-	removeTaggedAdditionalCSS(id);
+	core.removeTaggedAdditionalCSS(id);
 	scheduleRestyle();
 }
 

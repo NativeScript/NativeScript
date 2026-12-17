@@ -6,7 +6,7 @@ import path from 'node:path';
 import type * as TS from 'typescript';
 import { getCliFlags, resolvePlatform } from './cli-flags.js';
 import { getProjectRootPath, getProjectTSConfigPath } from './project.js';
-import { isOtherPlatformTagged, platformSuffixes, type Platform } from './platform-types.js';
+import { isOtherPlatformTagged, PLATFORMS, platformSuffixes, type Platform } from './platform-types.js';
 import { loadTypeScript, type TypeScript } from './typescript.js';
 
 const require = createRequire(import.meta.url);
@@ -38,7 +38,7 @@ type ResolvedTypeCheckOptions = {
 	logDiagnostics: boolean;
 };
 
-function getModuleSuffixes(platform: PlatformType | undefined): string[] {
+function getPlatformModuleSuffixes(platform: PlatformType | undefined): string[] {
 	if (!platform) {
 		return ['.native', ''];
 	}
@@ -47,6 +47,15 @@ function getModuleSuffixes(platform: PlatformType | undefined): string[] {
 	// (see shouldSkipFileForPlatform).
 	const suffixes = platform === 'ios' ? ['ios'] : platformSuffixes(platform);
 	return [...suffixes.map((s) => `.${s}`), '.native', ''];
+}
+
+const PLATFORM_QUALIFIERS = new Set(PLATFORMS.map((p) => `.${p}`));
+
+// The build target owns the platform qualifiers; a project chain can only add tiers after them.
+function getModuleSuffixes(platform: PlatformType | undefined, projectSuffixes?: readonly string[]): string[] {
+	const platformSuffixes = getPlatformModuleSuffixes(platform).filter((suffix) => suffix !== '');
+	const extra = (projectSuffixes ?? []).filter((suffix) => suffix !== '' && !PLATFORM_QUALIFIERS.has(suffix) && !platformSuffixes.includes(suffix));
+	return [...new Set([...platformSuffixes, ...extra]), ''];
 }
 
 function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
@@ -103,6 +112,7 @@ function getTsrxPlatform(platform: PlatformType | undefined): 'ios' | 'android' 
 			return 'android';
 		case 'ios':
 		case 'visionos':
+		case 'tvos':
 			return 'ios';
 		default:
 			return undefined;
@@ -123,7 +133,7 @@ function createTsrxCheckConfig(tsConfigPath: string, parsedConfig: TS.ParsedComm
 		compilerOptions: {
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
+			moduleSuffixes: parsedConfig.options.moduleSuffixes,
 		},
 	};
 }
@@ -285,12 +295,19 @@ function normalizeTypeCheckSetting(base: ResolvedTypeCheckOptions, setting?: Typ
 	return next;
 }
 
+// An absent or unrecognized value comes back undefined, so it never overrides anything.
+function readTypeCheckOverrides(flags: Record<string, string | boolean> = getCliFlags()): { cliMode?: TypeCheckMode; envMode?: TypeCheckMode } {
+	return {
+		cliMode: coerceTypeCheckMode(flags.typecheck ?? flags['type-check'] ?? flags.typeCheck),
+		envMode: coerceTypeCheckMode(process.env.NS_VITE_TYPECHECK),
+	};
+}
+
 function getTypeCheckOptions(setting?: TypeCheckSetting): ResolvedTypeCheckOptions {
 	const flags = getCliFlags();
 	const platform: PlatformType | undefined = resolvePlatform(flags);
 	const verbose = process.env.DEBUG === '1' || process.env.DEBUG === 'true';
-	const envMode = coerceTypeCheckMode(process.env.NS_VITE_TYPECHECK);
-	const cliMode = coerceTypeCheckMode(flags.typecheck ?? flags['type-check'] ?? flags.typeCheck);
+	const { cliMode, envMode } = readTypeCheckOverrides(flags);
 
 	let resolved: ResolvedTypeCheckOptions = {
 		platform,
@@ -313,6 +330,43 @@ function getTypeCheckOptions(setting?: TypeCheckSetting): ResolvedTypeCheckOptio
 	}
 
 	return resolved;
+}
+
+function typeCheckModeOfSetting(setting: TypeCheckSetting | undefined): TypeCheckMode | undefined {
+	if (typeof setting === 'undefined') {
+		return undefined;
+	}
+	const resolved = normalizeTypeCheckSetting({ enabled: true, failOnError: true, logDiagnostics: true }, setting);
+	if (!resolved.enabled) {
+		return 'off';
+	}
+	return resolved.failOnError === false ? 'warn' : 'error';
+}
+
+/**
+ * Resolves the type-check switch for a framework flavor's own checker, with
+ * the vocabulary and precedence @nativescript/vite's checks use.
+ *
+ * Precedence: the CLI flag (`--env.typecheck`, `--env.type-check` or
+ * `--env.typeCheck`), then `NS_VITE_TYPECHECK`, then `option`, then `'error'`.
+ * A flag or env value is read case-insensitively: `off`/`false`/`disabled`
+ * mean `'off'`, `warn`/`warning`/`log` mean `'warn'`, `error`/`strict`/`true`
+ * mean `'error'`. Any other value, a bare `--env.typecheck` included, is ignored
+ * and the next source decides.
+ *
+ * `option` takes the `typeCheck` config option: `true`/`false`, a mode string
+ * as above, or the object form, whose `enabled: false` means `'off'` and
+ * `failOnError: false` means `'warn'`.
+ *
+ * The `'error'` default differs from `getTypeCheckPlugins`, whose check fails by
+ * default only when the tsconfig sets `noEmitOnError`.
+ *
+ * @returns `'error'` checks and fails the build on a type error, `'warn'` checks
+ * and reports without failing, `'off'` skips the check.
+ */
+export function resolveTypeCheckMode(option?: TypeCheckSetting): TypeCheckMode {
+	const { cliMode, envMode } = readTypeCheckOverrides();
+	return cliMode ?? envMode ?? typeCheckModeOfSetting(option) ?? 'error';
 }
 
 function collectDiagnostics(ts: TypeScript, program: TS.Program | TS.BuilderProgram, parsedConfig: TS.ParsedCommandLine): readonly TS.Diagnostic[] {
@@ -404,7 +458,6 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 		{
 			noEmit: true,
 			incremental: false,
-			moduleSuffixes: getModuleSuffixes(platform),
 		},
 		{
 			...ts.sys,
@@ -417,6 +470,8 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 	if (!parsedConfig) {
 		throw new Error('[ns-vite] Failed to read TypeScript configuration.');
 	}
+
+	parsedConfig.options.moduleSuffixes = getModuleSuffixes(platform, parsedConfig.options.moduleSuffixes);
 
 	return parsedConfig;
 }
@@ -521,7 +576,7 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 				warnTypeCheckSkipped('vue-tsc');
 				return;
 			}
-			const moduleSuffixes = getModuleSuffixes(opts.platform).join(',');
+			const moduleSuffixes = getModuleSuffixes(opts.platform, parsedConfig.options.moduleSuffixes).join(',');
 			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
 		},
 	};

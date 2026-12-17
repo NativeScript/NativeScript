@@ -14,6 +14,13 @@ import { transformIdForViteUrl } from './vite-url.js';
 export class ServedModules {
 	private readonly stamps = new Map<string, Set<number>>();
 	private readonly lastServedAt = new Map<string, number>();
+	private readonly listeners = new Set<(viteUrl: string) => void>();
+
+	/** Calls `listener` after each {@link ServedModules.record}; returns a remover. */
+	onRecord(listener: (viteUrl: string) => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
 
 	record(viteUrl: string, timestamp: number, at = Date.now()): void {
 		let set = this.stamps.get(viteUrl);
@@ -23,6 +30,7 @@ export class ServedModules {
 		}
 		set.add(timestamp);
 		this.lastServedAt.set(viteUrl, at);
+		for (const listener of this.listeners) listener(viteUrl);
 	}
 
 	has(viteUrl: string, timestamp: number): boolean {

@@ -1,5 +1,5 @@
-import { existsSync } from 'fs';
-import { resolve } from 'path';
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join, resolve } from 'path';
 
 export function getProjectRootPath(): string {
 	return process.cwd();
@@ -36,6 +36,52 @@ export function getProjectTSConfigPath(): string | undefined {
 		getProjectFilePath('tsconfig.app.json'),
 		getProjectFilePath('tsconfig.json'),
 	].find((path) => existsSync(path));
+}
+
+function readText(filePath: string): string {
+	return existsSync(filePath) ? readFileSync(filePath, 'utf8') : '';
+}
+
+function hasJsonField(filePath: string, field: string): boolean {
+	try {
+		return !!JSON.parse(readText(filePath))?.[field];
+	} catch {
+		return false;
+	}
+}
+
+function isWorkspaceRoot(dir: string): boolean {
+	return (
+		['lerna.json', 'nx.json', 'rush.json', 'turbo.json'].some((marker) =>
+			existsSync(join(dir, marker)),
+		) ||
+		// pnpm also keeps plain settings in this file, outside workspaces
+		['pnpm-workspace.yaml', 'pnpm-workspace.yml'].some((marker) =>
+			/^packages\s*:/m.test(readText(join(dir, marker))),
+		) ||
+		['deno.json', 'deno.jsonc'].some((marker) =>
+			hasJsonField(join(dir, marker), 'workspace'),
+		) ||
+		hasJsonField(join(dir, 'package.json'), 'workspaces')
+	);
+}
+
+export function getDirectoriesUp(dir: string): string[] {
+	const parent = dirname(dir);
+	return parent === dir ? [dir] : [dir, ...getDirectoriesUp(parent)];
+}
+
+/**
+ * Utility to find the nearest monorepo workspace root, from the project root
+ * upwards. Recognizes the same workspaces as @nativescript/vite.
+ *
+ * @returns string | null - the workspace root or null if there is none
+ */
+export function findWorkspaceRoot(): string | null {
+	return (
+		getDirectoriesUp(resolve(getProjectRootPath())).find(isWorkspaceRoot) ??
+		null
+	);
 }
 
 // unused helper, but keeping it here as we may need it

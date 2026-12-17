@@ -1,4 +1,1 @@
-
-declare var ProximityReaderVersionNumber: number;
-
-declare var ProximityReaderVersionString: interop.Reference<number>;
+/// <reference path="../ns-native/global!ProximityReader.d.ts" />

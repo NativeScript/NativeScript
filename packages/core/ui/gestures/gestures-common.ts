@@ -92,7 +92,7 @@ export abstract class GesturesObserverBase implements GesturesObserverDefinition
 		this._context = context;
 	}
 
-	public abstract androidOnTouchEvent(motionEvent: android.view.MotionEvent);
+	public abstract androidOnTouchEvent(motionEvent: android.view.MotionEvent, origin?: View);
 	public abstract observe(type: GestureTypes);
 
 	public disconnect() {

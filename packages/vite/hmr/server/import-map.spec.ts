@@ -45,13 +45,15 @@ describe('collectImportMapSpecifiers', () => {
 
 	it('leaves out build tooling, platform runtimes and this package', () => {
 		setAppPackageJson({
-			dependencies: { '@nativescript/vite': '*', '@nativescript/ios': '*', '@nativescript/android': '*', vite: '*', '@types/node': '*', '@vitejs/plugin-vue': '*', 'solid-js': '*' },
+			dependencies: { '@nativescript/vite': '*', '@nativescript/ios': '*', '@nativescript/visionos': '*', '@nativescript/tvos': '*', '@nativescript/android': '*', vite: '*', '@types/node': '*', '@vitejs/plugin-vue': '*', 'solid-js': '*' },
 		});
 
 		const specifiers = collect();
 
 		expect(specifiers).not.toContain('@nativescript/vite');
 		expect(specifiers).not.toContain('@nativescript/ios');
+		expect(specifiers).not.toContain('@nativescript/visionos');
+		expect(specifiers).not.toContain('@nativescript/tvos');
 		expect(specifiers).not.toContain('@nativescript/android');
 		expect(specifiers).not.toContain('vite');
 		expect(specifiers).not.toContain('@types/node');

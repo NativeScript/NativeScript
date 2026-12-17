@@ -286,4 +286,33 @@ describe('base configuration', () => {
 			},
 		);
 	});
+
+	function inspectorModulesEntryWithCore(version: string) {
+		const getDependencyVersionSpy = jest.spyOn(
+			dependenciesHelpers,
+			'getDependencyVersion',
+		);
+		let entry: ReturnType<Config['entryPoints']['get']> | undefined;
+		getDependencyVersionSpy.withImplementation(
+			(name) => (name === '@nativescript/core' ? version : null),
+			() => {
+				init({
+					android: true,
+				});
+
+				entry = base(new Config()).entryPoints.get(
+					'tns_modules/inspector_modules',
+				);
+			},
+		);
+		return entry;
+	}
+
+	it('includes inspector_modules on android for a prerelease @nativescript/core >= 8.7.0', () => {
+		expect(inspectorModulesEntryWithCore('9.2.0-next.18')).toBeDefined();
+	});
+
+	it('leaves inspector_modules out on android when @nativescript/core is < 8.7.0', () => {
+		expect(inspectorModulesEntryWithCore('8.6.5')).toBeUndefined();
+	});
 });

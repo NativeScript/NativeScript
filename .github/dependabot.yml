@@ -166,16 +166,6 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
-    directory: /packages/types-minimal
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
     directory: /packages/types
     schedule:
       interval: monthly

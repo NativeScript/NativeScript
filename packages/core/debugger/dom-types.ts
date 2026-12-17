@@ -215,7 +215,7 @@ export class DOMNode {
 			nodeValue: this.nodeValue,
 			children: this.children.map((c) => c.toObject()),
 			attributes: this.attributes,
-			backendNodeId: 0,
+			backendNodeId: this.nodeId,
 		};
 	}
 }

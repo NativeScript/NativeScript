@@ -7,11 +7,23 @@ export function getNativeTabCount(tabView: TabView): number {
 }
 
 export function selectNativeTab(tabView: TabView, index: number): void {
+	if (!tabView.ios.viewControllers && Utils.SDK_VERSION >= 27 && tabView.ios.tabs) {
+		const tab = tabView.ios.tabs.objectAtIndex(index);
+		const previousTab = tabView.ios.selectedTab;
+		tabView.ios.selectedTab = tab;
+		tabView.ios.delegate.tabBarControllerDidSelectTabPreviousTab(tabView.ios, tab, previousTab);
+		return;
+	}
+
 	tabView.ios.selectedIndex = index;
 	tabView.ios.delegate.tabBarControllerDidSelectViewController(tabView.ios, tabView.ios.selectedViewController);
 }
 
 export function getNativeSelectedIndex(tabView: TabView): number {
+	if (!tabView.ios.viewControllers && Utils.SDK_VERSION >= 27 && tabView.ios.tabs) {
+		return tabView.ios.selectedTab ? tabView.ios.tabs.indexOfObject(tabView.ios.selectedTab) : -1;
+	}
+
 	return tabView.ios.selectedIndex;
 }
 

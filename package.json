@@ -29,7 +29,8 @@
 		"@csstools/css-parser-algorithms": "^3.0.4",
 		"@csstools/css-tokenizer": "^3.0.3",
 		"@nativescript/hook": "^3.0.4",
-		"@nativescript/nx": "^24.0.0",
+		"@nativescript/nx": "^24.0.1",
+		"@nativescript/runtime-types": "^9.2.0",
 		"@nstudio/focus": "^20.0.2",
 		"@nstudio/nps-i": "~2.0.0",
 		"@nx/devkit": "24.0.7",
@@ -47,6 +48,7 @@
 		"@rollup/plugin-alias": "^6.0.0",
 		"@rollup/plugin-commonjs": "^29.0.0",
 		"@solidjs/vite-plugin": "^3.0.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@swc-node/register": "1.11.1",
 		"@swc/core": "1.15.8",
 		"@swc/helpers": "0.5.19",
@@ -66,7 +68,7 @@
 		"copyfiles": "^2.4.0",
 		"css": "^3.0.0",
 		"css-tree": "^3.1.0",
-		"css-what": "^6.1.0",
+		"css-what": "^8.1.0",
 		"dotenv": "~16.4.0",
 		"dotenv-webpack": "^7.0.0",
 		"emoji-regex": "^10.3.0",
@@ -86,7 +88,7 @@
 		"lint-staged": "^15.2.0",
 		"loader-utils": "^2.0.0 || ^3.0.0",
 		"module-alias": "^2.2.2",
-		"nativescript": "9.1.0-alpha.17",
+		"nativescript": "next",
 		"nativescript-typedoc-theme": "1.1.0",
 		"nx": "24.0.7",
 		"parse-css": "git+https://github.com/tabatkins/parse-css.git",
@@ -100,6 +102,7 @@
 		"sass": "^1.72.0",
 		"sass-loader": "^16.0.0",
 		"shady-css-parser": "^0.1.0",
+		"svelte": "^5.59.0",
 		"terser-webpack-plugin": "^5.0.0",
 		"tree-kill": "^1.2.2",
 		"ts-dedent": "^2.2.0",
@@ -111,7 +114,7 @@
 		"typedoc": "^0.28.20",
 		"typescript": "6.0.3",
 		"typescript-eslint": "^8.74.0",
-		"vite": "^8.3.0",
+		"vite": "^8.4.3",
 		"vite-plugin-static-copy": "^4.1.1",
 		"vitest": "4.0.9",
 		"vue-loader": "^15.0.0 <= 15.9.8",
@@ -124,7 +127,7 @@
 	},
 	"overrides": {
 		"form-data": ">=4.0.4",
-		"vite": "^8.3.0"
+		"vite": "^8.4.3"
 	},
 	"lint-staged": {
 		"**/*.{js,ts,css,scss,json,html}": [

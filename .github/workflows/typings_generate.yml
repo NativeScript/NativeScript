@@ -1,0 +1,155 @@
+name: 'Platform typings'
+# Generates the platform typings @nativescript/types-android and @nativescript/types-ios ship, with
+# tools/scripts/typings-gen-android.sh, typings-gen-androidx.sh and typings-gen.sh, type-checks them, and
+# uploads each package's src/lib as an artifact (types-android, types-ios). It only runs when
+# dispatched from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'modules: ns:native modules with global aliases. global: global declarations only.'
+        type: choice
+        options: [modules, global]
+        default: modules
+      android-runtime:
+        description: '@nativescript/android version to take the dts-generator from'
+        default: next
+      android-platforms:
+        description: 'SDK platforms to merge into android-<min>-<max>-merged; the newest API level also gets a set of its own'
+        default: 'android-21 android-22 android-23 android-24 android-25 android-26 android-27 android-28 android-29 android-30 android-31 android-32 android-33 android-34 android-35 android-36 android-36.1 android-37.0 android-37.1'
+      ios-runtime:
+        description: '@nativescript/ios version to build the app with'
+        default: next
+      ios-runner:
+        description: 'macOS runner label'
+        default: offstage-macos
+      xcode-version:
+        description: 'Xcode version for setup-xcode (ignored on offstage-* runners)'
+        default: latest-stable
+      runtime-types:
+        description: '@nativescript/runtime-types version the iOS typings are checked with'
+        default: alpha
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VARIANT: ${{ inputs.variant }}
+      RUNTIME: ${{ inputs.android-runtime }}
+      PLATFORMS: ${{ inputs.android-platforms }}
+      # The merged run holds every platform's classes at once.
+      DTS_JAVA_OPTS: -Xmx10g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # A fresh SDK holds exactly the platforms asked for, whatever the runner image preinstalls,
+      # so --all merges just those.
+      - name: Install the SDK platforms
+        run: |
+          sdk="$RUNNER_TEMP/android-sdk"
+          packages=()
+          newest=0
+          for platform in $PLATFORMS; do
+            [[ "$platform" =~ ^android-([0-9]+)(\.[0-9]+)?$ ]] || { echo "\"$platform\" is not a platform directory name"; exit 1; }
+            packages+=("platforms;$platform")
+            if (( BASH_REMATCH[1] > newest )); then newest=${BASH_REMATCH[1]}; fi
+          done
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null
+          "$sdkmanager" --sdk_root="$sdk" "${packages[@]}" > /dev/null
+          echo "SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "NEWEST=$newest" >> "$GITHUB_ENV"
+      - name: Generate the typings
+        run: |
+          args=(--runtime "$RUNTIME" --sdk-root "$SDK_ROOT" --api-versions)
+          if [ "$VARIANT" = global ]; then args+=(--global); fi
+          ./tools/scripts/typings-gen-android.sh "${args[@]}" --all --set-default
+          ./tools/scripts/typings-gen-android.sh "${args[@]}" "$NEWEST"
+      - name: Generate the androidx typings
+        run: |
+          args=(--runtime "$RUNTIME" --sdk-root "$SDK_ROOT")
+          if [ "$VARIANT" = global ]; then args+=(--global); fi
+          ./tools/scripts/typings-gen-androidx.sh "${args[@]}"
+      - name: Type-check the typings
+        run: |
+          npm i --no-save --no-package-lock --prefix tools/scripts/typings-check "typescript@$(node -p "require('./package.json').devDependencies.typescript")"
+          node tools/scripts/typings-check/check-android.mjs packages/types-android/src/lib
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: types-android
+          path: packages/types-android/src/lib
+          if-no-files-found: error
+
+  ios:
+    name: iOS
+    runs-on: ${{ inputs.ios-runner }}
+    timeout-minutes: 60
+    env:
+      VARIANT: ${{ inputs.variant }}
+      RUNTIME: ${{ inputs.ios-runtime }}
+      RUNTIME_TYPES: ${{ inputs.runtime-types }}
+      NS_SKIP_ENV_CHECK: '1'
+    steps:
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        if: ${{ !startsWith(inputs.ios-runner, 'offstage-') }}
+        with:
+          xcode-version: ${{ inputs.xcode-version }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install xcodeproj
+        run: ./tools/scripts/ci-install-xcodeproj.ios.sh
+      - name: Install NativeScript
+        run: |
+          npm i -g nativescript --ignore-scripts
+          ns usage-reporting disable
+          ns error-reporting disable
+      - name: Generate the typings
+        run: |
+          args=()
+          if [ "$VARIANT" = global ]; then args+=(--global); fi
+          ./tools/scripts/typings-gen.sh "${args[@]}" "$RUNTIME"
+          xcodebuild -version | paste -sd ' ' - | sed 's/^/Generated with /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Type-check the typings
+        env:
+          # One program holds every SDK module; Node's default heap is too small.
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          npm i --no-save --no-package-lock --prefix tools/scripts/typings-check "typescript@$(node -p "require('./package.json').devDependencies.typescript")"
+          types="$RUNNER_TEMP/runtime-types"
+          mkdir -p "$types"
+          (cd "$types" && npm pack "@nativescript/runtime-types@$RUNTIME_TYPES" --silent > /dev/null && tar -xzf ./*.tgz)
+          node tools/scripts/typings-check/check-ios.mjs packages/types-ios/src/lib "$types/package"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: types-ios
+          path: packages/types-ios/src/lib
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-metadata-generator-stderr
+          path: ios-typings-prj/platforms/ios/build/**/metadata-generation-stderr-*.txt
+          if-no-files-found: ignore
