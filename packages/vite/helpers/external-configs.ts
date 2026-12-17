@@ -6,6 +6,7 @@ import { createRequire } from 'module';
 
 import { getCliFlags, resolvePlatform } from './cli-flags.js';
 import { getAllDependencies, getDependencyPath } from './utils.js';
+import { findMonorepoWorkspaceRoot, getProjectRootPath } from './project.js';
 import { resolveVerboseFlag } from './logging.js';
 const require = createRequire(import.meta.url);
 
@@ -25,15 +26,21 @@ export interface DependencyConfigContext {
 export type DependencyViteConfig = UserConfig | ((config: UserConfig, context: DependencyConfigContext) => UserConfig | void);
 
 /**
- * Which dependencies' `nativescript.vite.mjs` apply, by package name: all of
- * them (`true`, the default), none (`false`), only those in `include`, or all
- * but those in `exclude`. A package in both lists is excluded.
+ * Which dependencies' `nativescript.vite.mjs` apply, by package name.
+ *
+ * - `true` (the default): those the app's package.json lists. `false`: none.
+ * - `include`: exactly these, in this order, whether or not a package.json
+ *   lists them. One that isn't installed is an error.
+ * - `scope`: whose package.json files list them: the `'app'`'s (the default),
+ *   or with `'workspace'` also each one above it, up to the workspace root.
+ * - `exclude`: leaves these out, even ones in `include`.
  */
-export type DependencyConfigsSetting = boolean | { include?: string[]; exclude?: string[] };
+export type DependencyConfigsSetting = boolean | { include: string[]; exclude?: string[]; scope?: never } | { scope?: 'app' | 'workspace'; exclude?: string[]; include?: never };
 
 export interface DependencyConfigsOptions {
 	/**
-	 * Default `true`: every dependency's `nativescript.vite.mjs` applies.
+	 * Default `true`: the `nativescript.vite.mjs` of every dependency in the
+	 * app's package.json applies.
 	 * `'last'` applies none here: the caller applies them, with
 	 * `applyDependencyConfigs`, after adding its own config.
 	 */
@@ -46,13 +53,61 @@ interface LoadedDependencyConfig {
 	config: DependencyViteConfig;
 }
 
+const CONFIG_NAME = 'nativescript.vite.mjs';
+
 // Keyed by dependency; `null` when it has no usable config.
 const loaded = new Map<string, LoadedDependencyConfig | null>();
 
-function isSelected(dependency: string, setting: DependencyConfigsSetting = true): boolean {
-	if (typeof setting === 'boolean') return setting;
-	if (setting.exclude?.includes(dependency)) return false;
-	return !setting.include || setting.include.includes(dependency);
+function directoriesUp(dir: string, last?: string): string[] {
+	const parent = path.dirname(dir);
+	return dir === last || dir === parent ? [dir] : [dir, ...directoriesUp(parent, last)];
+}
+
+function getWorkspaceDependencies(): string[] {
+	const appRoot = path.resolve(getProjectRootPath());
+	const dependencies = new Set(getAllDependencies());
+	for (const dir of directoriesUp(appRoot, findMonorepoWorkspaceRoot(appRoot) ?? appRoot).slice(1)) {
+		const packageJsonPath = path.join(dir, 'package.json');
+		if (!fs.existsSync(packageJsonPath)) continue;
+		const packageJson = require(packageJsonPath);
+		for (const dependency of Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies })) dependencies.add(dependency);
+	}
+	return [...dependencies];
+}
+
+function getNodeModulesDirs(): string[] {
+	return directoriesUp(path.resolve(getProjectRootPath())).map((dir) => path.join(dir, 'node_modules'));
+}
+
+function findInstalledPackage(dependency: string): string | null {
+	// `getDependencyPath` can't see a package whose `exports` hides `./package.json`.
+	const nodeModules = getNodeModulesDirs().find((dir) => fs.existsSync(path.join(dir, dependency, 'package.json')));
+	// Not `realpathSync`: the CLI runs with `--preserve-symlinks`, which lets a
+	// linked package find the app's packages.
+	return nodeModules ? path.dirname(require.resolve(path.join(nodeModules, dependency, 'package.json'))) : getDependencyPath(dependency);
+}
+
+function selectDependencies(setting: DependencyConfigsSetting = true): Array<{ dependency: string; packagePath: string }> {
+	if (setting === false) return [];
+	const { include, exclude = [], scope = 'app' } = setting === true ? ({} as Exclude<DependencyConfigsSetting, boolean>) : setting;
+	if (include) {
+		return [...new Set(include)]
+			.filter((dependency) => !exclude.includes(dependency))
+			.map((dependency) => {
+				const packagePath = findInstalledPackage(dependency);
+				if (!packagePath) {
+					const searched = getNodeModulesDirs().map((dir) => `- ${dir}`);
+					throw new Error(`\`dependencyConfigs.include\` names "${dependency}", which isn't installed. Looked for it in:\n${searched.join('\n')}`);
+				}
+				if (!fs.existsSync(path.join(packagePath, CONFIG_NAME))) console.warn(`[NativeScript] \`dependencyConfigs.include\` names "${dependency}", which has no ${CONFIG_NAME} in ${packagePath}.`);
+				return { dependency, packagePath };
+			});
+	}
+	if (scope !== 'app' && scope !== 'workspace') throw new Error(`Unknown \`dependencyConfigs.scope\` ${JSON.stringify(scope)}. Use 'app' or 'workspace'.`);
+	return (scope === 'workspace' ? getWorkspaceDependencies() : getAllDependencies())
+		.filter((dependency) => !exclude.includes(dependency))
+		.map((dependency) => ({ dependency, packagePath: findInstalledPackage(dependency) }))
+		.filter(({ packagePath }) => !!packagePath);
 }
 
 /**
@@ -62,12 +117,11 @@ function isSelected(dependency: string, setting: DependencyConfigsSetting = true
  * the app's own config can change any of it. `require()` loads ES modules on
  * every Node version Vite supports, except ones with a top-level await.
  */
-function loadDependencyConfig(dependency: string): LoadedDependencyConfig | null {
+function loadDependencyConfig({ dependency, packagePath }: { dependency: string; packagePath: string }): LoadedDependencyConfig | null {
 	if (loaded.has(dependency)) return loaded.get(dependency)!;
 	let result: LoadedDependencyConfig | null = null;
-	const packagePath = getDependencyPath(dependency);
-	const configPath = packagePath ? path.join(packagePath, 'nativescript.vite.mjs') : undefined;
-	if (configPath && fs.existsSync(configPath)) {
+	const configPath = path.join(packagePath, CONFIG_NAME);
+	if (fs.existsSync(configPath)) {
 		let externalModule: any;
 		try {
 			externalModule = require(configPath);
@@ -91,10 +145,9 @@ function loadDependencyConfig(dependency: string): LoadedDependencyConfig | null
 	return result;
 }
 
-/** The selected dependencies' `nativescript.vite.mjs`, in dependency order. */
+/** The selected dependencies' `nativescript.vite.mjs`, in the order they apply. */
 export function loadExternalConfigs(setting?: DependencyConfigsSetting): LoadedDependencyConfig[] {
-	return getAllDependencies()
-		.filter((dependency) => isSelected(dependency, setting))
+	return selectDependencies(setting)
 		.map(loadDependencyConfig)
 		.filter((entry): entry is LoadedDependencyConfig => !!entry);
 }
