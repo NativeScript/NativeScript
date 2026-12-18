@@ -28,6 +28,14 @@ describe('Color', () => {
 		expect(rgba('hsl(0 100% 50% / 50%)')).toBe('rgba(255, 0, 0, 0.50)');
 	});
 
+	it('parses legacy comma-separated rgb() with percentages', () => {
+		// Sass emits this form, for example from color.scale() (#11525)
+		expect(rgba('rgb(100%, 50%, 0%)')).toBe('rgba(255, 128, 0, 1.00)');
+		expect(rgba('rgba(100%, 50%, 0%, 0.5)')).toBe('rgba(255, 128, 0, 0.50)');
+		// Dart Sass 1.x output for color.scale(#ff8000, $lightness: 10%)
+		expect(rgba('rgb(100%, 55.1764705882%, 10%)')).toBe('rgba(255, 141, 26, 1.00)');
+	});
+
 	it('keeps the legacy syntax on the fast path', () => {
 		expect(rgba('rgb(255, 8, 128)')).toBe('rgba(255, 8, 128, 1.00)');
 		expect(rgba('rgba(255, 8, 128, 0.5)')).toBe('rgba(255, 8, 128, 0.50)');
