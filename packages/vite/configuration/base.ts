@@ -311,6 +311,9 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			...(staticCopyTargets.length
 				? viteStaticCopy({
 						targets: staticCopyTargets,
+						// The folders are optional: one that is or becomes empty copies
+						// nothing, where the plugin would fail every target's copy.
+						silent: true,
 						watch: { reloadPageOnChange: true },
 					})
 				: []),

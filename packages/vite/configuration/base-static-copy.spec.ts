@@ -51,4 +51,17 @@ describe('HMR static copies', () => {
 		expect(fs.readFileSync(copy.files().get('fonts/icons.ttf')!, 'utf8')).toBe('ttf');
 		expect(fs.readFileSync(copy.files().get('assets/images/logo.png')!, 'utf8')).toBe('png');
 	});
+
+	it('copies nothing from an assets folder that became empty, and still copies the fonts', async () => {
+		const builds = ((plugins as unknown[]).flat(Infinity) as Plugin[]).filter((plugin) => plugin?.name === 'vite-plugin-static-copy:build');
+		const errors: string[] = [];
+		const copy = createDevStaticCopy({ plugins: () => builds, root, mode: 'development', dir: path.join(root, 'node_modules/.vite/ios/ns-static-copy-empty'), error: (message) => errors.push(message) });
+		await copy.run();
+		fs.rmSync(path.join(root, 'src/assets/images'), { recursive: true });
+		fs.writeFileSync(path.join(root, 'src/fonts/icons.ttf'), 'ttf 2');
+		await copy.run();
+		expect(errors).toEqual([]);
+		expect([...copy.files().keys()]).toEqual(['fonts/icons.ttf']);
+		expect(fs.readFileSync(copy.files().get('fonts/icons.ttf')!, 'utf8')).toBe('ttf 2');
+	});
 });
