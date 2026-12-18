@@ -390,15 +390,27 @@ export class Frame extends FrameBase {
 		}
 
 		const manager: androidx.fragment.app.FragmentManager = this._getFragmentManager();
-		const clearHistory = newEntry.entry.clearHistory;
+		const navigationType = this._executingContext?.navigationType ?? NavigationType.forward;
+		const isReplace = navigationType === NavigationType.replace;
 		const currentEntry = this._currentEntry;
 
 		// New Fragment
-		if (clearHistory) {
+		if (FrameBase._clearsHistory(newEntry, navigationType)) {
 			navDepth = -1;
 		}
 
-		const isReplace = this._executingContext && this._executingContext.navigationType === NavigationType.replace;
+		// Seeded fragments are created by _goBackCore when first shown.
+		const seeded = isReplace ? [] : (newEntry.seededBackstack ?? []);
+		for (const seed of seeded) {
+			navDepth++;
+			if (!seed.fragmentTag) {
+				fragmentId++;
+				seed.fragmentTag = `fragment${fragmentId}[${navDepth}]`;
+			}
+			seed.navDepth = navDepth;
+			seed.frameId = this._android.frameId;
+		}
+
 		if (!isReplace) {
 			navDepth++;
 		}
@@ -448,7 +460,13 @@ export class Frame extends FrameBase {
 			// This entry fragment was destroyed by app suspend.
 			// We need to recreate its animations and then reverse it.
 			backstackEntry.fragment = this.createFragment(backstackEntry, backstackEntry.fragmentTag);
-			_updateTransitions(backstackEntry);
+			if (backstackEntry.transitionName === undefined) {
+				// Seeded entries have no transitions to reverse; completion needs both sides.
+				const current = this._currentEntry;
+				_setAndroidFragmentTransitions(this._getIsAnimatedNavigation(current.entry), this._getNavigationTransition(current.entry), null, backstackEntry, this._android.frameId, transaction, this.direction);
+			} else {
+				_updateTransitions(backstackEntry);
+			}
 		}
 
 		_reverseTransitions(backstackEntry, this._currentEntry);
