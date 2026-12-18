@@ -30,6 +30,8 @@
 		"dotenv-webpack": "^8.0.0",
 		"fork-ts-checker-webpack-plugin": "^9.0.0",
 		"loader-utils": "^2.0.0 || ^3.0.0",
+		"magic-string": "^0.30.21",
+		"oxc-parser": "^0.162.0",
 		"postcss": "^8.0.0",
 		"postcss-import": "^16.0.0",
 		"postcss-loader": "^8.0.0",

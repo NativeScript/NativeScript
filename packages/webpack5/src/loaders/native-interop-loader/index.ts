@@ -1,25 +1,23 @@
-import ts from 'typescript';
 import { sources, type LoaderContext } from 'webpack';
 
 import {
 	lowerCompiledNativeClasses,
-	lowerNativeClasses,
 	rewriteNativeModules,
 	rewriteNativeNamespaceImports,
 	type NativeInteropPlatform,
 	type NativeInteropResult,
-} from '../../helpers/nativeInterop';
+} from '../../helpers/native-interop';
+import { parseModule } from '../../helpers/parse';
 
 export interface NativeInteropLoaderOptions {
 	platform: NativeInteropPlatform;
 	/**
-	 * `classes` lowers `ns:interop` NativeClass classes and must run before
-	 * TypeScript; `modules` lowers the compiled classes of plugins and
-	 * Angular, then rewrites `ns:interop`/`ns:native` imports to globals, on
-	 * the compiled module. `namespaces`, for runtimes that provide `ns:native`,
-	 * turns named imports of its namespaces into reads of their default export.
+	 * `modules` lowers the compiled classes of plugins and Angular, then
+	 * rewrites `ns:interop`/`ns:native` imports to globals, on the compiled
+	 * module. `namespaces`, for runtimes that provide `ns:native`, turns named
+	 * imports of its namespaces into reads of their default export.
 	 */
-	phase: 'classes' | 'modules' | 'namespaces';
+	phase: 'modules' | 'namespaces';
 }
 
 /**
@@ -36,43 +34,59 @@ export default function nativeInteropLoader(
 		return;
 	}
 	const { platform, phase } = this.getOptions();
-	const transforms =
-		phase === 'classes'
-			? [lowerNativeClasses]
-			: phase === 'namespaces'
-				? [rewriteNativeNamespaceImports]
-				: [lowerCompiledNativeClasses, rewriteNativeModules];
+	const transforms: ((code: string) => NativeInteropResult)[] =
+		phase === 'namespaces'
+			? [
+					(code) =>
+						rewriteNativeNamespaceImports(code, this.resourcePath, parseModule),
+				]
+			: [
+					(code) =>
+						lowerCompiledNativeClasses(
+							code,
+							this.resourcePath,
+							platform,
+							parseModule,
+						),
+					(code) =>
+						rewriteNativeModules(
+							code,
+							this.resourcePath,
+							platform,
+							parseModule,
+						),
+				];
 	let output = content;
 	let outputMap = map;
-	for (const transform of transforms) {
-		const result: NativeInteropResult = transform(
-			ts,
-			output,
-			this.resourcePath,
-			platform,
-		);
-		for (const warning of result.warnings) {
-			this.emitWarning(new Error(warning));
-		}
-		for (const error of result.errors) {
-			this.emitError(new Error(error));
-		}
-		if (!result.edits.length) continue;
-		const source = new sources.ReplaceSource(
-			outputMap
-				? new sources.SourceMapSource(output, this.resourcePath, outputMap)
-				: new sources.OriginalSource(output, this.resourcePath),
-		);
-		for (const edit of result.edits) {
-			if (edit.start === edit.end) {
-				source.insert(edit.start, edit.text);
-			} else {
-				source.replace(edit.start, edit.end - 1, edit.text);
+	try {
+		for (const transform of transforms) {
+			const result = transform(output);
+			for (const warning of result.warnings) {
+				this.emitWarning(new Error(warning));
 			}
+			for (const error of result.errors) {
+				this.emitError(new Error(error));
+			}
+			if (!result.edits.length) continue;
+			const source = new sources.ReplaceSource(
+				outputMap
+					? new sources.SourceMapSource(output, this.resourcePath, outputMap)
+					: new sources.OriginalSource(output, this.resourcePath),
+			);
+			for (const edit of result.edits) {
+				if (edit.start === edit.end) {
+					source.insert(edit.start, edit.text);
+				} else {
+					source.replace(edit.start, edit.end - 1, edit.text);
+				}
+			}
+			const next = source.sourceAndMap();
+			output = next.source as string;
+			outputMap = next.map;
 		}
-		const next = source.sourceAndMap();
-		output = next.source as string;
-		outputMap = next.map;
+	} catch (error) {
+		this.callback(error as Error);
+		return;
 	}
 	this.callback(null, output, outputMap);
 }

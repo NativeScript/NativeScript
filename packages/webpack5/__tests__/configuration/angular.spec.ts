@@ -94,6 +94,25 @@ describe('angular configuration', () => {
 		polyfillsPath = false;
 	});
 
+	it('downlevels native classes in the compiler output', () => {
+		init({ android: true });
+		const rule = angular(new Config()).module.rule('native-class-compiled');
+
+		expect(rule.get('enforce')).toBe('post');
+		expect(rule.use('native-class-loader').get('options')).toEqual({
+			platform: 'android',
+			compiled: true,
+		});
+	});
+
+	it('leaves native classes to the runtime with --env.nativeESClasses', () => {
+		init({ ios: true, nativeESClasses: true });
+		const config = angular(new Config());
+
+		expect(config.module.rules.has('native-class')).toBe(false);
+		expect(config.module.rules.has('native-class-compiled')).toBe(false);
+	});
+
 	describe('@angular-devkit/build-angular backwards compatible', () => {
 		it('sets scriptTarget for version <15', () => {
 			getDependencyVersionSpy.withImplementation(
