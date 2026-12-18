@@ -5,6 +5,8 @@ import type { AndroidActivityCallbacks } from '../ui/frame/frame-common';
 import { CALLBACKS } from '../ui/frame/frame-constants';
 import { NativeWindow } from './native-window-common';
 import type { WindowRole } from './window-base';
+import type { EventData } from '../data/observable';
+import { _onEventListenersChanged } from '../application/back-pressed-listeners';
 
 /**
  * Android implementation of NativeWindow.
@@ -18,6 +20,16 @@ export class AndroidNativeWindow extends NativeWindow {
 	constructor(activity: androidx.appcompat.app.AppCompatActivity, id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
 		this._activity = new WeakRef(activity);
+	}
+
+	addEventListener(eventNames: string, callback: (data: EventData) => void, thisArg?: any, once?: boolean): void {
+		super.addEventListener(eventNames, callback, thisArg, once);
+		_onEventListenersChanged(eventNames);
+	}
+
+	removeEventListener(eventNames: string, callback?: (data: EventData) => void, thisArg?: any): void {
+		super.removeEventListener(eventNames, callback, thisArg);
+		_onEventListenersChanged(eventNames);
 	}
 
 	/**
