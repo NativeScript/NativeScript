@@ -83,6 +83,12 @@ export class RootLayoutBase extends GridLayout {
 			toOpen.push(
 				new Promise<void>((res, rej) => {
 					setTimeout(() => {
+						// An animation on a view closed before this tick would wait for it forever
+						if (!this.hasChild(view)) {
+							res();
+
+							return;
+						}
 						// only apply initial state and animate after the first tick - ensures safe areas and other measurements apply correctly
 						this.applyInitialState(view, enterAnimationDefinition);
 						this.getEnterAnimation(view, enterAnimationDefinition)
@@ -148,7 +154,8 @@ export class RootLayoutBase extends GridLayout {
 
 			toClose.push(
 				new Promise<void>((res, rej) => {
-					if (exitAnimationDefinition) {
+					// A view without a native view would wait to be loaded before closing
+					if (exitAnimationDefinition && view.nativeViewProtected) {
 						this.getExitAnimation(view, exitAnimationDefinition)
 							.play()
 							.then(res, (err) => {

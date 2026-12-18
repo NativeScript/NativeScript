@@ -1154,6 +1154,13 @@ export abstract class ViewBase extends Observable {
 		//
 	}
 
+	/**
+	 * Stops running animations at their end values before the native view is disposed.
+	 */
+	public _stopAnimationsForTearDown(): void {
+		//
+	}
+
 	private resetNativeViewInternal(): void {
 		// const nativeView = this.nativeViewProtected;
 		// if (nativeView && __ANDROID__) {
@@ -1310,6 +1317,7 @@ export abstract class ViewBase extends Observable {
 		this.resetNativeViewInternal();
 
 		if (!preserveNativeView) {
+			this._stopAnimationsForTearDown();
 			this.eachChild((child) => {
 				// if we decided to tear down the current view, we should also tear down the children, even if they are reusable
 				// the developer is responsible to detach them if they need to reuse them somewhere else
