@@ -37,6 +37,17 @@ export interface Cancelable {
 
 export type AnimationPromise = Promise<void> & Cancelable;
 
+export function createCancelError(): Error {
+	const error = new Error('Animation cancelled.');
+	error.name = 'AbortError';
+
+	return error;
+}
+
+export function isCancelError(error: any): boolean {
+	return error?.name === 'AbortError';
+}
+
 export interface AnimationDefinition {
 	target?: View;
 	opacity?: number;
@@ -52,21 +63,6 @@ export interface AnimationDefinition {
 	curve?: any;
 }
 
-export interface Point3D {
-	x: number;
-	y: number;
-	z: number;
-}
-
-export interface Pair {
-	x: number;
-	y: number;
-}
-
-export interface Cancelable {
-	cancel(): void;
-}
-
 export interface PropertyAnimation {
 	target: View;
 	property: string;
@@ -80,6 +76,7 @@ export interface PropertyAnimation {
 export interface PropertyAnimationInfo extends PropertyAnimation {
 	_propertyResetCallback?: any;
 	_originalValue?: any;
+	_animationId?: string;
 }
 
 export interface AnimationDefinitionInternal extends AnimationDefinition {

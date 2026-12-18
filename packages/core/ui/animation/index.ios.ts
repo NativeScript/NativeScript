@@ -147,60 +147,53 @@ export function _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve
 	}
 }
 
-function removeNativeAnimations(nativeView: NativeScriptUIView): void {
+const ANIMATION_ID_KEY = 'nsAnimationId';
+let nextAnimationId = 0;
+
+function getAnimatedLayers(nativeView: NativeScriptUIView): CALayer[] {
+	const { layer, gradientLayer, borderLayer, outerShadowContainerLayer } = nativeView;
+	const borderSublayers = getSublayers(borderLayer);
+	const shadowSublayers = getSublayers(outerShadowContainerLayer);
+
+	return [layer, layer.mask, gradientLayer, borderLayer, borderLayer?.mask, ...borderSublayers, outerShadowContainerLayer, outerShadowContainerLayer?.mask, ...shadowSublayers, ...shadowSublayers.map((sublayer) => sublayer.mask)].filter((animatedLayer) => !!animatedLayer);
+}
+
+function getSublayers(layer: CALayer): CALayer[] {
+	return layer?.sublayers ? iosHelper.collections.nsArrayToJSArray(layer.sublayers) : [];
+}
+
+function removeNativeAnimations(propertyAnimation: PropertyAnimationInfo): void {
+	const nativeView: NativeScriptUIView = propertyAnimation.target?.nativeViewProtected;
 	if (!nativeView) {
 		return;
 	}
 
-	if (nativeView.layer.mask) {
-		nativeView.layer.mask.removeAllAnimations();
-	}
-	nativeView.layer.removeAllAnimations();
+	// UIKit adds spring animations under its own keys, so they cannot be told apart
+	if (propertyAnimation.curve === 'spring') {
+		getAnimatedLayers(nativeView).forEach((layer) => layer.removeAllAnimations());
 
-	// Gradient background animations
-	if (nativeView.gradientLayer) {
-		nativeView.gradientLayer.removeAllAnimations();
+		return;
 	}
 
-	// Border animations
-	if (nativeView.borderLayer) {
-		if (nativeView.borderLayer.mask) {
-			nativeView.borderLayer.mask.removeAllAnimations();
-		}
-
-		const borderLayers = nativeView.borderLayer.sublayers;
-		if (borderLayers?.count) {
-			for (let i = 0, count = borderLayers.count; i < count; i++) {
-				borderLayers[i].removeAllAnimations();
+	for (const layer of getAnimatedLayers(nativeView)) {
+		const keys = layer.animationKeys();
+		for (let i = 0, count = keys?.count ?? 0; i < count; i++) {
+			const key = keys.objectAtIndex(i);
+			if (layer.animationForKey(key)?.valueForKey(ANIMATION_ID_KEY) === propertyAnimation._animationId) {
+				layer.removeAnimationForKey(key);
 			}
 		}
-
-		nativeView.borderLayer.removeAllAnimations();
 	}
+}
 
-	// Shadow animations
-	if (nativeView.outerShadowContainerLayer) {
-		if (nativeView.outerShadowContainerLayer.mask) {
-			nativeView.outerShadowContainerLayer.mask.removeAllAnimations();
-		}
-
-		const outerShadowLayers = nativeView.outerShadowContainerLayer.sublayers;
-		if (outerShadowLayers?.count) {
-			for (let i = 0, count = outerShadowLayers.count; i < count; i++) {
-				const shadowLayer = outerShadowLayers[i];
-
-				if (shadowLayer.mask) {
-					shadowLayer.mask.removeAllAnimations();
-				}
-				shadowLayer.removeAllAnimations();
-			}
-		}
-
-		nativeView.outerShadowContainerLayer.removeAllAnimations();
+function tagNativeAnimation(nativeAnimation: CAAnimation, propertyAnimation: PropertyAnimationInfo): void {
+	if (propertyAnimation._animationId) {
+		nativeAnimation.setValueForKey(propertyAnimation._animationId, ANIMATION_ID_KEY);
 	}
 }
 
 export class Animation extends AnimationBase {
+	private _animationId: string;
 	private _runId = 0;
 	private _finishedAnimations: number;
 	private _cancelledAnimations: number;
@@ -226,12 +219,17 @@ export class Animation extends AnimationBase {
 		} else {
 			this._mergedPropertyAnimations = this._propertyAnimations;
 		}
+
+		this._animationId = `${ANIMATION_ID_KEY}-${nextAnimationId++}`;
 	}
 
 	protected _startNative(): void {
 		const runId = ++this._runId;
 		this._finishedAnimations = 0;
 		this._cancelledAnimations = 0;
+		for (const propertyAnimation of this._mergedPropertyAnimations) {
+			propertyAnimation._animationId = this._animationId;
+		}
 
 		Animation._createiOSAnimationFunction(this._mergedPropertyAnimations, 0, this._playSequentially, this._valueSource, (cancelled: boolean) => this._onNativeAnimationStopped(runId, cancelled))();
 	}
@@ -280,7 +278,7 @@ export class Animation extends AnimationBase {
 			if (!propertyAnimation) {
 				continue;
 			}
-			removeNativeAnimations(propertyAnimation.target?.nativeViewProtected);
+			removeNativeAnimations(propertyAnimation);
 			if (propertyAnimation._propertyResetCallback) {
 				propertyAnimation._propertyResetCallback(propertyAnimation._originalValue, this._valueSource);
 			}
@@ -297,7 +295,7 @@ export class Animation extends AnimationBase {
 			// The spring completion block resets values unless this is cleared
 			propertyAnimation._propertyResetCallback = undefined;
 			applyEndValue(propertyAnimation, this._valueSource);
-			removeNativeAnimations(propertyAnimation.target?.nativeViewProtected);
+			removeNativeAnimations(propertyAnimation);
 		}
 		this._settleCancelled();
 	}
@@ -572,6 +570,7 @@ export class Animation extends AnimationBase {
 		});
 
 		groupAnimation.animations = animations;
+		tagNativeAnimation(groupAnimation, animation);
 
 		return groupAnimation;
 	}
@@ -590,6 +589,7 @@ export class Animation extends AnimationBase {
 		if (animation.curve !== undefined) {
 			basicAnimation.timingFunction = animation.curve;
 		}
+		tagNativeAnimation(basicAnimation, animation);
 
 		return basicAnimation;
 	}
