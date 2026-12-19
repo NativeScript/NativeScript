@@ -3,6 +3,9 @@
  * to the shared `interop` API. C declarations come from the c!*.d.ts files,
  * generated from the runtime's metadata.
  */
+/** The Linux `interop.bufferFromData`; with the iOS typings loaded, their one-argument NSData form wins. */
+type LinuxBufferFromData = (data: Pointer, length: number, free?: Function) => ArrayBuffer;
+
 declare module interop {
 	/**
 	 * Zero-copy view of native memory. `free` (e.g. `g_free`) runs when the buffer is collected.
