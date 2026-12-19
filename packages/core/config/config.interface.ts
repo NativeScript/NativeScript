@@ -155,6 +155,10 @@ interface IConfigWindows extends IConfigPlatform {
 	 * Default: false
 	 */
 	sourceProtect?: boolean;
+	window?: {
+		/** Used when the app has no package identity (unpackaged and MSI builds); packaged apps take the package display name. */
+		title?: string;
+	};
 }
 
 interface IConfigCLI {
