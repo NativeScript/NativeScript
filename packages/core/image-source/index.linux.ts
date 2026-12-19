@@ -245,7 +245,7 @@ export class ImageSource implements ImageSourceDefinition {
 		if (!data) {
 			return null;
 		}
-		const bytes = new Uint8Array(interop.bufferFromData(data as any, Number(size.value), g_free));
+		const bytes = new Uint8Array((interop.bufferFromData as LinuxBufferFromData)(data as any, Number(size.value), g_free));
 		let binary = '';
 		for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
 		return btoa(binary);

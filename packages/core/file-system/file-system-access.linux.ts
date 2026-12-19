@@ -299,7 +299,7 @@ export class FileSystemAccess {
 				g_free(contents.value);
 				return new ArrayBuffer(0);
 			}
-			return interop.bufferFromData(contents.value, size, g_free);
+			return (interop.bufferFromData as LinuxBufferFromData)(contents.value, size, g_free);
 		} catch (e) {
 			fail(onError, e);
 			return undefined;
