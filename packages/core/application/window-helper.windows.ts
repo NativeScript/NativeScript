@@ -1,5 +1,7 @@
 import type { CoreTypes } from '../core-types';
 import { getActiveWindow } from './helpers-common';
+// @ts-ignore apps resolve this at runtime with path alias in project bundlers
+import appConfig from '~/package.json';
 
 type WindowLike = {
 	Content?: Microsoft.UI.Xaml.UIElement | null;
@@ -107,12 +109,14 @@ export function getActiveWindowBounds(): { Width: number; Height: number } | nul
 
 /**
  * Captions a window with the package display name, which WinUI doesn't inherit.
+ * Unpackaged apps have no package, so they fall back to `windows.window.title`.
  */
 export function applyDefaultWindowTitle(window: Microsoft.UI.Xaml.Window): void {
 	let title = '';
 	try {
 		title = Windows.ApplicationModel.Package.Current.DisplayName || '';
-	} catch (_e) { }
+	} catch (_e) {}
+	title ||= appConfig?.windows?.window?.title || '';
 	if (title) {
 		window.Title = title;
 	}
@@ -199,7 +203,7 @@ export function getWindowSystemAppearance(window: Microsoft.UI.Xaml.Window | nul
 
 		// In dark mode Windows uses a light (near-white) foreground color
 		return foreground.R > 128 ? 'dark' : 'light';
-	} catch (e) { }
+	} catch (e) {}
 
 	return null;
 }
@@ -221,7 +225,6 @@ export function getWindowOrientation(window: Microsoft.UI.Xaml.Window | null): '
 
 	return bounds.Width >= bounds.Height ? 'landscape' : 'portrait';
 }
-
 
 let _cachedScale: number | null = null;
 let _scaleWatchWired = false;
@@ -294,7 +297,7 @@ function getAppWindow(xamlRoot: any): any {
 	try {
 		const id = xamlRoot.ContentIslandEnvironment?.AppWindowId;
 		appWindow = id ? Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id) : null;
-	} catch (_e) { }
+	} catch (_e) {}
 	appWindow ??= (getCurrentWindow() as any)?.AppWindow ?? null;
 	if (appWindow) {
 		_appWindows.set(xamlRoot, appWindow);
