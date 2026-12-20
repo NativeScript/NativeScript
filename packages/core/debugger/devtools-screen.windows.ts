@@ -24,11 +24,12 @@ function isTopPopup(popup: any, xamlRoot: any): boolean {
 	}
 }
 
-// XAML resolves margins itself, so they are read back from the native element (DIPs).
+// XAML resolves margins itself, so they are read back from the native element (DIPs). Views a
+// plugin lays out (Mason) keep theirs out of XAML and report them through effectiveMargin*.
 export function getMargins(view: View): Margins {
 	const margin = (view.nativeViewProtected as any)?.Margin;
-	if (!margin) {
-		return { left: 0, top: 0, right: 0, bottom: 0 };
+	if (!margin?.Left && !margin?.Top && !margin?.Right && !margin?.Bottom) {
+		return { left: view.effectiveMarginLeft, top: view.effectiveMarginTop, right: view.effectiveMarginRight, bottom: view.effectiveMarginBottom };
 	}
 
 	return {
