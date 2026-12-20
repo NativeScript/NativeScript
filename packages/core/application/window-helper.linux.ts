@@ -15,6 +15,27 @@ export function getPrimaryWindow(): any {
 	return primaryWindow;
 }
 
+/**
+ * A window for app content. Its child is always a GtkOverlay holding the root view, so core
+ * can draw above the app (the inspector's highlight) without moving the app's widgets.
+ */
+export function newAppWindow(): any {
+	const window: any = gtk_window_new();
+	gtk_window_set_child(window, gtk_overlay_new());
+	return window;
+}
+
+export function getWindowOverlay(window: any): any {
+	return window ? gtk_window_get_child(window) : null;
+}
+
+export function setWindowContent(window: any, widget: any): void {
+	const overlay = getWindowOverlay(window);
+	if (overlay) {
+		gtk_overlay_set_child(overlay, widget);
+	}
+}
+
 let initialized = false;
 
 /** The app's `nativescript.config` (copied into the bundle's package.json by the CLI). */

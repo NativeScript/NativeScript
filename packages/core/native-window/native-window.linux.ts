@@ -2,7 +2,7 @@ import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { CoreTypes } from '../core-types';
 import type { MediaQueryContext } from '../media-query-list';
-import { getWindowLayoutDirection, getWindowOrientation, getWindowSize, getWindowSystemAppearance } from '../application/window-helper.linux';
+import { getWindowLayoutDirection, getWindowOrientation, getWindowSize, getWindowSystemAppearance, setWindowContent } from '../application/window-helper.linux';
 import { connect } from '../utils/gtk.linux';
 import { NativeWindow } from './native-window-common';
 import { NativeWindowEvents } from './native-window-interfaces';
@@ -176,14 +176,14 @@ export class LinuxNativeWindow extends NativeWindow {
 			previous.callUnloaded();
 		}
 		this._contentView = view;
-		gtk_window_set_child(window, view.nativeViewProtected);
+		setWindowContent(window, view.nativeViewProtected);
 	}
 
 	protected _onReleaseRootView(rootView: View): void {
 		if (this._contentView === rootView) {
 			this._contentView = null;
 			if (this._window && !this._surfaceGone) {
-				gtk_window_set_child(this._window, null);
+				setWindowContent(this._window, null);
 			}
 		}
 	}

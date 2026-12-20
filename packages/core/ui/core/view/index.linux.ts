@@ -9,6 +9,7 @@ import { CoreTypes } from '../../../core-types';
 import { connect, own, release } from '../../../utils/gtk.linux';
 import { createContainer, insertChild, registerNativeView, unregisterNativeView } from './gtk-layout.linux';
 import { px, releaseWidgetCss, setWidgetCss } from '../../styling/gtk-style.linux';
+import { newAppWindow, setWindowContent } from '../../../application/window-helper.linux';
 
 export * from './view-common';
 export * from './view-helper';
@@ -336,7 +337,7 @@ export class View extends ViewCommon {
 
 	protected _showNativeModalView(parent: View, options: ShowModalOptions) {
 		super._showNativeModalView(parent, options);
-		const window: any = gtk_window_new();
+		const window: any = newAppWindow();
 		this._modalWindow = window;
 		const parentWindow: any = parent.nativeViewProtected && gtk_widget_get_root(parent.nativeViewProtected);
 		if (parentWindow) {
@@ -350,7 +351,7 @@ export class View extends ViewCommon {
 			gtk_window_set_default_size(window, Math.round(size[0] * 0.6), Math.round(size[1] * 0.6));
 		}
 		this._setupAsRootView({});
-		gtk_window_set_child(window, this.nativeViewProtected);
+		setWindowContent(window, this.nativeViewProtected);
 		gtk_window_present(window);
 		this.callLoaded();
 		this._raiseShownModallyEvent();
@@ -360,7 +361,7 @@ export class View extends ViewCommon {
 		const window = this._modalWindow;
 		this._modalWindow = null;
 		if (window) {
-			gtk_window_set_child(window, null);
+			setWindowContent(window, null);
 			gtk_window_destroy(window);
 		}
 		this.callUnloaded();
