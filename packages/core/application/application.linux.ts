@@ -5,7 +5,7 @@ import { getAppMainEntry, isAppInBackground, setAppMainEntry, setToggleApplicati
 import type { View } from '../ui/core/view';
 import { setRootView } from './helpers-common';
 import { CoreTypes } from '../core-types';
-import { ensureGtk, getAppConfig, getPrimaryWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, hasInterfaceColorScheme, setAppearance, setPrimaryWindow } from './window-helper.linux';
+import { ensureGtk, getAppConfig, getPrimaryWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, hasInterfaceColorScheme, newAppWindow, setAppearance, setPrimaryWindow } from './window-helper.linux';
 import { connect } from '../utils/gtk.linux';
 import { resolveModuleName, ModuleNameResolver } from '../module-name-resolver';
 import { _setResolver } from '../module-name-resolver/helpers';
@@ -129,7 +129,7 @@ export class LinuxApplication extends ApplicationCommon {
 
 	private _newGtkWindow(): any {
 		const options = getAppConfig().linux?.window ?? {};
-		const window: any = gtk_window_new();
+		const window: any = newAppWindow();
 		gtk_window_set_default_size(window, options.width ?? DEFAULT_WIDTH, options.height ?? DEFAULT_HEIGHT);
 		if (options.minWidth || options.minHeight) {
 			gtk_widget_set_size_request(window, options.minWidth ?? -1, options.minHeight ?? -1);
