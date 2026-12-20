@@ -14,12 +14,13 @@ function getDecorView(): android.view.ViewGroup {
 
 /**
  * Layouts resolve margins natively, so the view's `effectiveMargin*` stay 0. Percentage margins read as 0 too: the
- * native layout params hold their resolved value only while measuring.
+ * native layout params hold their resolved value only while measuring. Views a plugin lays out (Mason) keep their
+ * margins out of the layout params and report them through `effectiveMargin*`.
  */
 export function getMargins(view: View): Margins {
 	const params = (<android.view.View>view.nativeViewProtected)?.getLayoutParams();
-	if (!(params instanceof android.view.ViewGroup.MarginLayoutParams)) {
-		return { left: 0, top: 0, right: 0, bottom: 0 };
+	if (!(params instanceof android.view.ViewGroup.MarginLayoutParams) || !(params.leftMargin || params.topMargin || params.rightMargin || params.bottomMargin)) {
+		return { left: view.effectiveMarginLeft, top: view.effectiveMarginTop, right: view.effectiveMarginRight, bottom: view.effectiveMarginBottom };
 	}
 
 	return { left: params.leftMargin, top: params.topMargin, right: params.rightMargin, bottom: params.bottomMargin };
