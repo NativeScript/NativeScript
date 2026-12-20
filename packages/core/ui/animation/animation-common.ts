@@ -1,6 +1,6 @@
 // Types.
 import { Point3D } from './animation-types';
-import { AnimationDefinition, AnimationPromise as AnimationPromiseDefinition, Pair } from './animation-shared';
+import { AnimationDefinition, AnimationPromise as AnimationPromiseDefinition, createCancelError, Pair } from './animation-shared';
 import { PropertyAnimation } from './animation-shared';
 import type { View } from '../core/view';
 import { Color } from '../../color';
@@ -20,11 +20,14 @@ export namespace Properties {
 }
 
 export abstract class AnimationBase {
+	public static rejectOnCancel = false;
+
 	public _propertyAnimations: Array<PropertyAnimation>;
 	public _playSequentially: boolean;
 	private _isPlaying: boolean;
 	private _resolve;
 	private _reject;
+	private _finishedPromise: AnimationPromiseDefinition;
 	private _pendingTargets: Map<View, () => void>;
 	private _nativeStarted: boolean;
 	private _playToken: object;
@@ -84,6 +87,7 @@ export abstract class AnimationBase {
 		});
 
 		this.fixupAnimationPromise(animationFinishedPromise);
+		this._finishedPromise = animationFinishedPromise;
 
 		this._isPlaying = true;
 		this._nativeStarted = false;
@@ -261,12 +265,15 @@ export abstract class AnimationBase {
 
 	public _rejectAnimationFinishedPromise() {
 		this._markStopped();
-		this._reject(new Error('Animation cancelled.'));
+		// Like the web's Animation.finished, a cancel alone never reports an unhandled rejection
+		this._finishedPromise.catch(() => {});
+		this._reject(createCancelError());
 	}
 
-	// Legacy behavior: Android resolves a cancelled play, iOS never settles it
 	protected _settleCancelled(): void {
-		if (__ANDROID__) {
+		if ((<typeof AnimationBase>this.constructor).rejectOnCancel) {
+			this._rejectAnimationFinishedPromise();
+		} else if (__ANDROID__) {
 			this._resolveAnimationFinishedPromise();
 		} else {
 			this._markStopped();
@@ -275,8 +282,7 @@ export abstract class AnimationBase {
 
 	private static _createPropertyAnimations(animationDefinition: AnimationDefinition): Array<PropertyAnimation> {
 		if (!animationDefinition.target) {
-			console.error('No animation target specified.');
-			return;
+			throw new Error('No animation target specified.');
 		}
 
 		for (const item in animationDefinition) {
@@ -286,22 +292,18 @@ export abstract class AnimationBase {
 			}
 
 			if ((item === Properties.opacity || item === 'duration' || item === 'delay' || item === 'iterations') && typeof value !== 'number') {
-				console.error(`Property ${item} must be valid number. Value: ${value}`);
-				return;
+				throw new Error(`Property ${item} must be valid number. Value: ${value}`);
 			} else if ((item === Properties.scale || item === Properties.translate) && (typeof (<Pair>value).x !== 'number' || typeof (<Pair>value).y !== 'number')) {
-				console.error(`Property ${item} must be valid Pair. Value: ${value}`);
-				return;
+				throw new Error(`Property ${item} must be valid Pair. Value: ${value}`);
 			} else if (item === Properties.backgroundColor && !Color.isValid(animationDefinition.backgroundColor)) {
-				console.error(`Property ${item} must be valid color. Value: ${value}`);
-				return;
+				throw new Error(`Property ${item} must be valid color. Value: ${value}`);
 			} else if (item === Properties.width || item === Properties.height) {
 				// Coerce input into a PercentLength object in case it's a string.
 				animationDefinition[item] = PercentLength.parse(<any>value);
 			} else if (item === Properties.rotate) {
 				const rotate: number | Point3D = value;
 				if (typeof rotate !== 'number' && !(typeof rotate.x === 'number' && typeof rotate.y === 'number' && typeof rotate.z === 'number')) {
-					console.error(`Property ${rotate} must be valid number or Point3D. Value: ${value}`);
-					return;
+					throw new Error(`Property ${item} must be valid number or Point3D. Value: ${value}`);
 				}
 			}
 		}

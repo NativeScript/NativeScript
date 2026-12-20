@@ -98,6 +98,7 @@ function settled(promise: Promise<void>) {
 describe('AnimationBase lifecycle', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		FakeAnimation.rejectOnCancel = false;
 	});
 
 	it('starts at once and registers with its target when the target has a native view', async () => {
@@ -338,5 +339,72 @@ describe('AnimationBase lifecycle', () => {
 		await expect(promise).rejects.toThrow('cannot animate');
 		expect(animation.isPlaying).toBe(false);
 		expect(target.animations.has(animation)).toBe(false);
+	});
+
+	it('throws on an invalid definition', () => {
+		expect(() => new FakeAnimation([{ target: <any>attachedTarget(), opacity: <any>'1' }])).toThrow('Property opacity must be valid number. Value: 1');
+		expect(() => new FakeAnimation([{ target: <any>attachedTarget(), rotate: <any>'1' }])).toThrow('Property rotate must be valid number or Point3D. Value: 1');
+	});
+});
+
+describe('AnimationBase with rejectOnCancel', () => {
+	afterEach(() => {
+		FakeAnimation.rejectOnCancel = false;
+	});
+
+	it('rejects when cancelled', async () => {
+		FakeAnimation.rejectOnCancel = true;
+		const animation = animationOf(attachedTarget());
+
+		const promise = animation.play();
+		animation.cancel();
+
+		await expect(promise).rejects.toMatchObject({ name: 'AbortError', message: 'Animation cancelled.' });
+		expect(animation.isPlaying).toBe(false);
+	});
+
+	it('does not report an unhandled rejection when nobody listens', async () => {
+		FakeAnimation.rejectOnCancel = true;
+		const unhandled = vi.fn();
+		process.on('unhandledRejection', unhandled);
+
+		const animation = animationOf(attachedTarget());
+		animation.play();
+		animation.cancel();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		process.off('unhandledRejection', unhandled);
+		expect(unhandled).not.toHaveBeenCalled();
+	});
+
+	it('rejects when cancelled while pending', async () => {
+		FakeAnimation.rejectOnCancel = true;
+		const animation = animationOf(new FakeTarget());
+
+		const promise = animation.play();
+		animation.cancel();
+
+		await expect(promise).rejects.toThrow('Animation cancelled.');
+	});
+
+	it('rejects when the target is torn down mid-animation', async () => {
+		FakeAnimation.rejectOnCancel = true;
+		const animation = animationOf(attachedTarget());
+
+		const promise = animation.play();
+		animation._stopForTearDown();
+
+		await expect(promise).rejects.toThrow('Animation cancelled.');
+		expect(animation.endedNative).toBe(1);
+	});
+
+	it('still resolves when the animation finishes', async () => {
+		FakeAnimation.rejectOnCancel = true;
+		const animation = animationOf(attachedTarget());
+
+		const promise = animation.play();
+		animation.finish();
+
+		await expect(promise).resolves.toBeUndefined();
 	});
 });
