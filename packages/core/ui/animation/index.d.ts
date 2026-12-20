@@ -11,6 +11,7 @@ export class Animation {
 	public cancel: () => void;
 	public isPlaying: boolean;
 	public _resolveAnimationCurve(curve: any): any;
+	public _stopForTearDown(): void;
 }
 
 export function _resolveAnimationCurve(curve: any): any;

@@ -1134,7 +1134,15 @@ export abstract class View extends ViewCommon {
 	/**
 	 * @private
 	 */
+	_addAnimation(animation: Animation): void;
+	/**
+	 * @private
+	 */
 	_removeAnimation(animation: Animation): boolean;
+	/**
+	 * @private
+	 */
+	_stopAnimationsForTearDown(): void;
 	/**
 	 * @private
 	 */

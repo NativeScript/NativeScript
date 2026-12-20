@@ -90,6 +90,7 @@ export class KeyframeAnimation {
 
 	private _resolve;
 	private _isPlaying: boolean;
+	private _runId = 0;
 	private _isForwards: boolean;
 	private _nativeAnimations: Array<Animation>;
 	private _target: View;
@@ -224,17 +225,18 @@ export class KeyframeAnimation {
 		this._target = view;
 		this._fillImplicitKeyframes(view);
 
+		const runId = ++this._runId;
 		if (this.delay !== 0) {
-			setTimeout(() => this.animate(view, 0, this.iterations), this.delay);
+			setTimeout(() => this.animate(view, 0, this.iterations, runId), this.delay);
 		} else {
-			this.animate(view, 0, this.iterations);
+			this.animate(view, 0, this.iterations, runId);
 		}
 
 		return animationFinishedPromise;
 	}
 
-	private animate(view: View, index: number, iterations: number) {
-		if (!this._isPlaying) {
+	private animate(view: View, index: number, iterations: number, runId: number) {
+		if (!this._isPlaying || runId !== this._runId) {
 			return;
 		}
 		if (index === 0) {
@@ -266,11 +268,11 @@ export class KeyframeAnimation {
 				view.style[widthProperty.keyframe] = animation.width;
 			}
 
-			setTimeout(() => this.animate(view, 1, iterations), 1);
+			setTimeout(() => this.animate(view, 1, iterations, runId), 1);
 		} else if (index < 0 || index >= this.animations.length) {
 			iterations -= 1;
 			if (iterations > 0) {
-				this.animate(view, 0, iterations);
+				this.animate(view, 0, iterations, runId);
 			} else {
 				if (this._isForwards === false) {
 					const animation = this.animations[this.animations.length - 1];
@@ -297,7 +299,7 @@ export class KeyframeAnimation {
 				.play(isLastIteration)
 				.then(
 					() => {
-						this.animate(view, index + 1, iterations);
+						this.animate(view, index + 1, iterations, runId);
 					},
 					(error: any) => {
 						Trace.write(typeof error === 'string' ? error : error.message, Trace.categories.Animation, Trace.messageType.warn);

@@ -1,4 +1,4 @@
-import { AnimationDefinitionInternal, AnimationPromise, PropertyAnimation, AnimationBase, Properties } from './animation-common';
+import { AnimationDefinitionInternal, PropertyAnimation, AnimationBase, Properties } from './animation-common';
 import { View } from '../core/view';
 import { CubicBezierAnimationCurve } from '../../core-types/animation-types';
 import { Color } from '../../color';
@@ -113,8 +113,7 @@ export class Animation extends AnimationBase {
 	private _propertyUpdateCallbacks: Array<Function>;
 	private _propertyResetCallbacks: Array<Function>;
 	private _valueSource: 'animation' | 'keyframe';
-	private _target: View;
-	private _resetOnFinish = true;
+	private _endingForTearDown = false;
 
 	constructor(animationDefinitions: Array<AnimationDefinitionInternal>, playSequentially?: boolean) {
 		super(animationDefinitions, playSequentially);
@@ -157,17 +156,7 @@ export class Animation extends AnimationBase {
 		});
 	}
 
-	public play(resetOnFinish?: boolean): AnimationPromise {
-		if (resetOnFinish !== undefined) {
-			this._resetOnFinish = resetOnFinish;
-		}
-
-		if (this.isPlaying) {
-			return this._rejectAlreadyPlaying();
-		}
-
-		const animationFinishedPromise = super.play();
-
+	protected _startNative(): void {
 		if (!this._animatorSet) {
 			this._animators = new Array<android.animation.Animator>();
 			this._propertyUpdateCallbacks = new Array<Function>();
@@ -185,20 +174,17 @@ export class Animation extends AnimationBase {
 			this._animatorSet = new android.animation.AnimatorSet();
 			this._animatorSet.addListener(this._animatorListener);
 		}
+		this._endingForTearDown = false;
 		this._play();
-		return animationFinishedPromise;
 	}
 
-	public cancel(): void {
-		if (!this.isPlaying) {
-			Trace.write('Animation is not currently playing.', Trace.categories.Animation, Trace.messageType.warn);
-
-			return;
-		}
-
-		Trace.write('Cancelling AnimatorSet.', Trace.categories.Animation);
-
+	protected _cancelNative(): void {
 		this._animatorSet.cancel();
+	}
+
+	protected _endNative(): void {
+		this._endingForTearDown = true;
+		this._animatorSet.end();
 	}
 
 	public _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve | android.view.animation.Interpolator): android.view.animation.Interpolator {
@@ -228,28 +214,23 @@ export class Animation extends AnimationBase {
 	}
 
 	private _onAndroidAnimationEnd() {
-		// tslint:disable-line
 		if (!this.isPlaying) {
 			// It has been cancelled
 			return;
 		}
 
 		this._propertyUpdateCallbacks.forEach((v) => v());
-		this._resolveAnimationFinishedPromise();
-
-		if (this._resetOnFinish && this._target) {
-			this._target._removeAnimation(this);
+		if (this._endingForTearDown) {
+			this._endingForTearDown = false;
+			this._settleCancelled();
+		} else {
+			this._resolveAnimationFinishedPromise();
 		}
 	}
 
 	private _onAndroidAnimationCancel() {
-		// tslint:disable-line
 		this._propertyResetCallbacks.forEach((v) => v());
-		this._resolveAnimationFinishedPromise();
-
-		if (this._target) {
-			this._target._removeAnimation(this);
-		}
+		this._settleCancelled();
 	}
 
 	private _createAnimators(propertyAnimation: PropertyAnimation): void {
@@ -272,8 +253,6 @@ export class Animation extends AnimationBase {
 		if (propertyAnimation.value === null || propertyAnimation.value === undefined) {
 			throw new Error(`Animation value cannot be null or undefined; target: ${propertyAnimation.target}; property: ${propertyAnimation.property};`);
 		}
-
-		this._target = propertyAnimation.target;
 
 		const nativeView = <android.view.View>propertyAnimation.target.nativeViewProtected;
 		const animators = new Array<android.animation.Animator>();

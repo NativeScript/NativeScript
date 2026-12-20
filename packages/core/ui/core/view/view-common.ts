@@ -1273,14 +1273,16 @@ export abstract class ViewCommon extends ViewBase {
 	}
 
 	public createAnimation(animation: any): Animation {
+		animation.target = this;
+
+		return new Animation([animation]);
+	}
+
+	public _addAnimation(animation: Animation): void {
 		if (!this._localAnimations) {
 			this._localAnimations = new Set();
 		}
-		animation.target = this;
-		const anim = new Animation([animation]);
-		this._localAnimations.add(anim);
-
-		return anim;
+		this._localAnimations.add(animation);
 	}
 
 	public _removeAnimation(animation: Animation): boolean {
@@ -1303,6 +1305,12 @@ export abstract class ViewCommon extends ViewBase {
 		}
 
 		super.resetNativeView();
+	}
+
+	public _stopAnimationsForTearDown(): void {
+		if (this._localAnimations) {
+			Array.from(this._localAnimations).forEach((a) => a._stopForTearDown());
+		}
 	}
 
 	public _modifyNativeViewFrame(nativeView: any, frame: any) {
