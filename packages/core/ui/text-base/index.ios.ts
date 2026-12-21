@@ -5,7 +5,7 @@ import { ShadowCSSValues } from '../styling/css-shadow';
 // Requires
 import { Font } from '../styling/font';
 import { iosAccessibilityAdjustsFontSizeProperty, iosAccessibilityMaxFontScaleProperty, iosAccessibilityMinFontScaleProperty } from '../../accessibility/accessibility-properties';
-import { TextBaseCommon, getPhysicalTextAlignment, textProperty, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, lineHeightProperty, maxLinesProperty, resetSymbol } from './text-base-common';
+import { TextBaseCommon, getPhysicalTextAlignment, getTextAlignmentDirection, textProperty, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, lineHeightProperty, maxLinesProperty, resetSymbol } from './text-base-common';
 import { Color } from '../../color';
 import { FormattedString } from './formatted-string';
 import { Span } from './span';
@@ -37,7 +37,7 @@ class UILabelClickHandlerImpl extends NSObject {
 
 			// This offset along with setting paragraph style alignment will achieve perfect horizontal alignment for NSTextContainer
 			let offsetXMultiplier: number;
-			switch (getPhysicalTextAlignment(owner.textAlignment, owner.direction)) {
+			switch (getPhysicalTextAlignment(owner.textAlignment, getTextAlignmentDirection(owner))) {
 				case 'center':
 					offsetXMultiplier = 0.5;
 					break;
@@ -246,7 +246,7 @@ export class TextBase extends TextBaseCommon {
 
 	[textAlignmentProperty.setNative](value: CoreTypes.TextAlignmentType) {
 		const nativeView = <UITextField | UITextView | UILabel>this.nativeTextViewProtected;
-		switch (getPhysicalTextAlignment(value, this.direction)) {
+		switch (getPhysicalTextAlignment(value, getTextAlignmentDirection(this))) {
 			case 'left':
 				nativeView.textAlignment = NSTextAlignment.Left;
 				break;

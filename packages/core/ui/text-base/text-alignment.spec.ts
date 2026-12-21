@@ -101,6 +101,32 @@ describe('text-align start and end', () => {
 		expect(native.textAlignment).toBe(NSTextAlignment.Left);
 	});
 
+	it('resolves logical alignment against the window direction when direction is unset', () => {
+		const label: any = new Label();
+		const native: any = {};
+		label.nativeViewProtected = native;
+
+		label.getNativeWindow = () => ({ layoutDirection: () => 'rtl' });
+		label[textAlignmentProperty.setNative]('start');
+		expect(native.textAlignment).toBe(NSTextAlignment.Right);
+
+		label.getNativeWindow = () => undefined;
+		label[textAlignmentProperty.setNative]('start');
+		expect(native.textAlignment).toBe(NSTextAlignment.Left);
+	});
+
+	it('prefers the view direction over the window direction', () => {
+		const label: any = new Label();
+		const native: any = {};
+		label.nativeViewProtected = native;
+		label.getNativeWindow = () => ({ layoutDirection: () => 'rtl' });
+
+		label.style.direction = 'ltr';
+		label[textAlignmentProperty.setNative]('start');
+
+		expect(native.textAlignment).toBe(NSTextAlignment.Left);
+	});
+
 	it('aligns button content to the start edge of the direction', () => {
 		const button: any = new Button();
 		const native: any = { titleLabel: {} };

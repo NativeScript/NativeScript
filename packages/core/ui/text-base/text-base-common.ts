@@ -11,6 +11,7 @@ import { Property, CssProperty, InheritedCssProperty, makeValidator, makeParser 
 import { Style } from '../styling/style';
 import { Observable } from '../../data/observable';
 import { CoreTypes } from '../../core-types';
+import { layout } from '../../utils/layout-helper';
 import { TextBase as TextBaseDefinition } from '.';
 import { ShadowCSSValues, parseCSSShadow } from '../styling/css-shadow';
 import { StrokeCSSValues, parseCSSStroke } from '../styling/css-stroke';
@@ -299,6 +300,28 @@ export function getPhysicalTextAlignment(value: CoreTypes.TextAlignmentType, dir
 		default:
 			return value;
 	}
+}
+
+/**
+ * Gets the layout direction that logical `start` and `end` text alignment resolve against.
+ * Uses the view's own `direction` when set, otherwise the layout direction of its window,
+ * so unstyled and `start` aligned text line up on RTL devices.
+ * @param view The view to resolve the direction for.
+ * @returns The layout direction.
+ */
+export function getTextAlignmentDirection(view: View): CoreTypes.LayoutDirectionType {
+	if (view.direction) {
+		return view.direction;
+	}
+
+	if (layout.hasRtlSupport()) {
+		const windowDirection = view.getNativeWindow?.()?.layoutDirection();
+		if (windowDirection) {
+			return windowDirection;
+		}
+	}
+
+	return CoreTypes.LayoutDirection.ltr;
 }
 
 const textAlignmentConverter = makeParser<CoreTypes.TextAlignmentType>(makeValidator<CoreTypes.TextAlignmentType>('left', 'center', 'right', 'justify', 'start', 'end'));
