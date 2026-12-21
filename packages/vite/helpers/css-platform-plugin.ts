@@ -50,6 +50,7 @@ function getPlatformCssExtensions(platform: string): string[] {
 	if (platform === 'android') return ['.android.css'];
 	if (platform === 'visionos') return ['.visionos.css', '.ios.css'];
 	if (platform === 'tvos') return ['.tvos.css', '.ios.css'];
+	if (platform === 'windows') return ['.windows.css'];
 	return ['.ios.css'];
 }
 

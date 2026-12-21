@@ -6,7 +6,7 @@ import path from 'node:path';
 import type * as TS from 'typescript';
 import { getCliFlags, resolvePlatform } from './cli-flags.js';
 import { getProjectRootPath, getProjectTSConfigPath } from './project.js';
-import type { Platform } from './platform-types.js';
+import { isOtherPlatformTagged, PLATFORMS, platformSuffixes, type Platform } from './platform-types.js';
 import { loadTypeScript, type TypeScript } from './typescript.js';
 
 const require = createRequire(import.meta.url);
@@ -39,26 +39,17 @@ type ResolvedTypeCheckOptions = {
 };
 
 function getPlatformModuleSuffixes(platform: PlatformType | undefined): string[] {
-	if (platform === 'android') {
-		return ['.android', '.native', ''];
+	if (!platform) {
+		return ['.native', ''];
 	}
 
-	if (platform === 'ios') {
-		return ['.ios', '.native', ''];
-	}
-
-	if (platform === 'visionos') {
-		return ['.visionos', '.ios', '.native', ''];
-	}
-
-	if (platform === 'tvos') {
-		return ['.tvos', '.ios', '.native', ''];
-	}
-
-	return ['.native', ''];
+	// iOS type-checks against `.ios` only; its `.visionos` files are skipped
+	// (see shouldSkipFileForPlatform).
+	const suffixes = platform === 'ios' ? ['ios'] : platformSuffixes(platform);
+	return [...suffixes.map((s) => `.${s}`), '.native', ''];
 }
 
-const PLATFORM_QUALIFIERS = new Set(['.android', '.ios', '.visionos', '.tvos']);
+const PLATFORM_QUALIFIERS = new Set(PLATFORMS.map((p) => `.${p}`));
 
 // The build target owns the platform qualifiers; a project chain can only add tiers after them.
 function getModuleSuffixes(platform: PlatformType | undefined, projectSuffixes?: readonly string[]): string[] {
@@ -486,27 +477,16 @@ function getParsedConfig(ts: TypeScript, tsConfigPath: string, platform: Platfor
 }
 
 function shouldSkipFileForPlatform(fileName: string, platform: PlatformType | undefined): boolean {
+	if (!platform) {
+		return false;
+	}
+
 	const normalized = fileName.replace(/\\/g, '/');
-	const isAndroidTagged = /\.android\./.test(normalized);
-	const isIosTagged = /\.(ios|visionos|tvos)\./.test(normalized);
-
-	if (platform === 'android') {
-		return isIosTagged;
+	if (platform === 'ios' && /\.visionos\./.test(normalized)) {
+		return true;
 	}
 
-	if (platform === 'ios') {
-		return isAndroidTagged || /\.(visionos|tvos)\./.test(normalized);
-	}
-
-	if (platform === 'visionos') {
-		return isAndroidTagged || /\.tvos\./.test(normalized);
-	}
-
-	if (platform === 'tvos') {
-		return isAndroidTagged || /\.visionos\./.test(normalized);
-	}
-
-	return false;
+	return isOtherPlatformTagged(normalized, platform);
 }
 
 // A check that fails in buildStart fails the build before any module loads,

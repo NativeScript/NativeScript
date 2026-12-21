@@ -296,7 +296,7 @@ exports[`typescript configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos).(w+)$/
+      /.(ios|visionos|tvos|windows).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -314,10 +314,12 @@ exports[`typescript configuration for android 1`] = `
         __VISIONOS__: false,
         __TVOS__: false,
         __APPLE__: false,
+        __WINDOWS__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
         'global.isTvOS': false,
+        'global.isWindows': false,
         process: 'global.process'
       }
     ),
@@ -671,7 +673,7 @@ exports[`typescript configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos).(w+)$/
+      /.(android|visionos|tvos|windows).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -689,10 +691,12 @@ exports[`typescript configuration for ios 1`] = `
         __VISIONOS__: false,
         __TVOS__: false,
         __APPLE__: true,
+        __WINDOWS__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
         'global.isTvOS': false,
+        'global.isWindows': false,
         process: 'global.process'
       }
     ),

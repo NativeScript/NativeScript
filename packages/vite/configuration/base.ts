@@ -41,7 +41,7 @@ import { appComponentsPlugin } from '../helpers/app-components.js';
 import { normalizeModuleId } from '../helpers/normalize-id.js';
 import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr-scope.js';
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
-import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
+import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin, optimizeDepsRespectExcludePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
@@ -113,6 +113,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 		platform = 'ios';
 	} else if (cliFlags.visionos) {
 		platform = 'visionos';
+	} else if (cliFlags.windows) {
+		platform = 'windows';
 	}
 	if (verbose) {
 		console.log('--------------');
@@ -227,7 +229,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
 		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
 	}
-	const nativeImports = cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()];
+	// The legacy ns:interop lowering only targets the Android and Apple runtimes.
+	const nativeImports = cliFlags.legacyInterop && platform !== 'windows' ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()];
 	// Dependencies are compiled JS; the source class pass has nothing to lower there.
 	const optimizeDepsNativeImports = nativeImports.filter((plugin) => plugin.name !== 'ns-legacy-interop-classes').map((plugin) => (plugin.transform ? { name: plugin.name, transform: plugin.transform as any } : plugin));
 
@@ -272,6 +275,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			...nativeImports,
 			// Must be the first resolver: Vite stubs `node:` builtins for the browser otherwise.
 			nativescriptBuiltinModules(),
+			optimizeDepsRespectExcludePlugin(),
 			createPlatformCssPlugin(platform),
 			postcssConfigPlugin({ platform, postcssImport }),
 			...createNativeClassTransformerPlugin(),
@@ -336,8 +340,10 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 					// address to Node: dual-stack `::`, or `0.0.0.0` where IPv6
 					// can't bind. The CLI tells each device the origin to use in
 					// its `dev-server.json` (`NS_HMR_HOST` sets that, never this
-					// bind).
-					host: true,
+					// bind). A Windows app runs on this machine and the CLI gives it
+					// 127.0.0.1, so its server stays on loopback (no firewall prompt)
+					// unless NS_HMR_HOST sends it elsewhere.
+					host: platform === 'windows' && !process.env.NS_HMR_HOST?.trim() ? '127.0.0.1' : true,
 					// The CLI picks a free port per platform session and hands
 					// it in as `NS_HMR_PORT`; that same port is in every device's
 					// origin and tunnelled with `adb reverse`, so Vite must not
@@ -440,7 +446,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 					moduleSideEffects: (id) => {
 						if (/node_modules[\\\/]\@nativescript[\\\/]core[\\\/]/.test(id)) return true;
 						// Activity and Application files have side effects (class registration)
-						if (/\.(android|ios|visionos|tvos)\.(ts|js)$/.test(id)) return true;
+						if (/\.(android|ios|visionos|tvos|windows)\.(ts|js)$/.test(id)) return true;
 						return null;
 					},
 				},

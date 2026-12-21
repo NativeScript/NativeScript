@@ -46,10 +46,23 @@ function onDeviceChange(args: ApplicationEventData) {
 	}
 }
 
-function checkIfMediaQueryMatches(mediaQueryString: string): boolean {
-	const cachedResult = matchResultCache.get(mediaQueryString);
-	if (cachedResult !== undefined) {
-		return cachedResult;
+/**
+ * A window's own size, in device pixels, and traits for media queries.
+ */
+export interface MediaQueryContext {
+	width: number;
+	height: number;
+	orientation: 'portrait' | 'landscape' | 'unknown';
+	systemAppearance: 'dark' | 'light' | null;
+}
+
+function checkIfMediaQueryMatches(mediaQueryString: string, context?: MediaQueryContext): boolean {
+	// The cache only holds main-screen results; a window context is measured every time
+	if (!context) {
+		const cachedResult = matchResultCache.get(mediaQueryString);
+		if (cachedResult !== undefined) {
+			return cachedResult;
+		}
 	}
 
 	let matches: boolean;
@@ -59,9 +72,9 @@ function checkIfMediaQueryMatches(mediaQueryString: string): boolean {
 
 		// Native reads are deferred until a feature in the query asks for them
 		let screenPixels: { width: number; height: number };
-		let appProperties: ReturnType<typeof getApplicationProperties>;
-		const getScreenPixels = () => (screenPixels ??= { width: Screen.mainScreen.widthPixels, height: Screen.mainScreen.heightPixels });
-		const getAppProperties = () => (appProperties ??= getApplicationProperties());
+		let appProperties: { orientation: string; systemAppearance: string };
+		const getScreenPixels = () => (screenPixels ??= context ? { width: context.width, height: context.height } : { width: Screen.mainScreen.widthPixels, height: Screen.mainScreen.heightPixels });
+		const getAppProperties = () => (appProperties ??= context ?? getApplicationProperties());
 
 		try {
 			matches = matchQuery(mediaQueryString, {
@@ -94,7 +107,9 @@ function checkIfMediaQueryMatches(mediaQueryString: string): boolean {
 		Trace.write(`Media query '${mediaQueryString}' cannot be evaluated and will never match`, Trace.categories.MediaQuery, Trace.messageType.warn);
 	}
 
-	matchResultCache.set(mediaQueryString, matches);
+	if (!context) {
+		matchResultCache.set(mediaQueryString, matches);
+	}
 
 	return matches;
 }
