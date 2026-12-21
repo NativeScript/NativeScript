@@ -283,7 +283,25 @@ export function getClosestPropertyValue<T>(property: CssProperty<any, T>, span: 
 	}
 }
 
-const textAlignmentConverter = makeParser<CoreTypes.TextAlignmentType>(makeValidator<CoreTypes.TextAlignmentType>('left', 'center', 'right', 'justify'));
+/**
+ * Resolves logical `start` and `end` text alignment to `left` or `right` for a layout direction.
+ * @param value Text alignment value.
+ * @param direction Layout direction of the view.
+ * @returns The physical text alignment.
+ */
+export function getPhysicalTextAlignment(value: CoreTypes.TextAlignmentType, direction: CoreTypes.LayoutDirectionType): CoreTypes.TextAlignmentType {
+	const isRtl = direction === CoreTypes.LayoutDirection.rtl;
+	switch (value) {
+		case CoreTypes.TextAlignment.start:
+			return isRtl ? CoreTypes.TextAlignment.right : CoreTypes.TextAlignment.left;
+		case CoreTypes.TextAlignment.end:
+			return isRtl ? CoreTypes.TextAlignment.left : CoreTypes.TextAlignment.right;
+		default:
+			return value;
+	}
+}
+
+const textAlignmentConverter = makeParser<CoreTypes.TextAlignmentType>(makeValidator<CoreTypes.TextAlignmentType>('left', 'center', 'right', 'justify', 'start', 'end'));
 export const textAlignmentProperty = new InheritedCssProperty<Style, CoreTypes.TextAlignmentType>({
 	name: 'textAlignment',
 	cssName: 'text-align',
