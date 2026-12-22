@@ -230,6 +230,10 @@ export default {
 } as NativeScriptConfig;
 ```
 
+The config is read through the NativeScript CLI. With CLI 9.2 or later it can also be a
+function, wrapped in `defineConfig` from `nativescript`, and gets the same arguments here as
+in the CLI.
+
 3) Enjoy Vite.
 
 ### Dependency configs (`nativescript.vite.mjs`)

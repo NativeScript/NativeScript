@@ -1,8 +1,8 @@
 import path from 'path';
 import fs from 'fs';
-import { transformSync } from 'esbuild';
 import { createRequire } from 'node:module';
-import { getPackageJson, getProjectFilePath, getProjectRootPath } from './project.js';
+import { readNsConfig } from './ns-config.js';
+import { getPackageJson, getProjectRootPath } from './project.js';
 import type { Platform } from './platform-types.js';
 import { getPlatformSuffixes } from './platform-extensions.js';
 
@@ -10,27 +10,9 @@ const require = createRequire(import.meta.url);
 // get the name from the package for the output
 const packageJson = getPackageJson();
 
-export function nsConfigToJson() {
-	const tsPath = getProjectFilePath('nativescript.config.ts');
-	const tsCode = fs.readFileSync(tsPath, 'utf-8');
-
-	// a) Transpile your TS config to CommonJS so we can require() it
-	const { code: cjsCode } = transformSync(tsCode, {
-		loader: 'ts',
-		format: 'cjs',
-		target: 'esnext',
-	});
-
-	// b) Evaluate it in a VM-style sandbox to pull out the default export
-	const module = { exports: {} as any };
-	const requireFunc = (id: string) => require(id);
-	new Function('exports', 'require', 'module', '__filename', '__dirname', cjsCode)(module.exports, requireFunc, module, tsPath, path.dirname(tsPath));
-	const configObject: Record<string, any> = module.exports.default ?? module.exports;
-	// ensure the config has a name
-	configObject.name = packageJson.name;
-	// ensure the main entry is set to "bundle"
-	configObject.main = 'bundle';
-	return configObject;
+/** The project's `nativescript.config` as the app's package.json. */
+export function nsConfigToJson(): Record<string, any> {
+	return { ...readNsConfig(), name: packageJson.name, main: 'bundle' };
 }
 
 /**
@@ -128,11 +110,7 @@ function deriveAppPathFromPackage(): string | undefined {
 
 function computeProjectAppPath(): string {
 	if (cachedAppPath) return cachedAppPath;
-	let candidate: string | undefined;
-	try {
-		const config = nsConfigToJson();
-		candidate = normalizePathSegment((config as any)?.appPath);
-	} catch {}
+	let candidate = normalizePathSegment(nsConfigToJson().appPath);
 	if (!candidate) {
 		candidate = deriveAppPathFromPackage();
 	}
