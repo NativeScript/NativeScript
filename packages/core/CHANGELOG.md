@@ -1,3 +1,93 @@
+## 9.2.0 (2026-12-22)
+
+### 🚀 Features
+
+- **core:** support start and end for textAlignment ([#11824](https://github.com/NativeScript/NativeScript/pull/11824))
+- **core:** opt-in Animation.rejectOnCancel and unified cancel handling ([#11784](https://github.com/NativeScript/NativeScript/pull/11784))
+- **core:** inspector API, and highlight and inspect views from DevTools ([#11689](https://github.com/NativeScript/NativeScript/pull/11689))
+- **types:** ns:native platform typings with global parity ([#11779](https://github.com/NativeScript/NativeScript/pull/11779))
+- **core:** publish a nscore dev API in development builds ([#11778](https://github.com/NativeScript/NativeScript/pull/11778))
+- **core:** support CSS cascade layers (@layer) ([#11462](https://github.com/NativeScript/NativeScript/pull/11462))
+- **core,webpack:** tvOS platform support ([#11759](https://github.com/NativeScript/NativeScript/pull/11759))
+- **core:** add accessibility properties to ActionBar items ([#11758](https://github.com/NativeScript/NativeScript/pull/11758))
+- **core:** type the consolidated @NativeClass decorator options ([#11357](https://github.com/NativeScript/NativeScript/pull/11357))
+- **ios:** openURL event for apps that start through SwiftUI ([#11752](https://github.com/NativeScript/NativeScript/pull/11752))
+- ⚠️  **vite:** thin dev mode, the device as a standard Vite client ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+- **types-ios:** iOS 27.2 SDK typings ([#11727](https://github.com/NativeScript/NativeScript/pull/11727))
+- **core:** stronger types, iOS fixes, and opt-in hooks for cli extensions ([#11682](https://github.com/NativeScript/NativeScript/pull/11682))
+
+### 🩹 Fixes
+
+- **core:** inspector margins for views laid out by a plugin on Android ([#11823](https://github.com/NativeScript/NativeScript/pull/11823))
+- **core:** stop leaking and spinning animations on detached views ([#11783](https://github.com/NativeScript/NativeScript/pull/11783))
+- **android:** keep the image cache usable when it is cleared or reconfigured ([#11818](https://github.com/NativeScript/NativeScript/pull/11818))
+- **core:** skip natively hidden views in the inspector hit test ([#11811](https://github.com/NativeScript/NativeScript/pull/11811))
+- **android:** stop dropping quick repeat taps as double taps ([#11749](https://github.com/NativeScript/NativeScript/pull/11749))
+- **android:** resolve the modal window from nested views ([#11748](https://github.com/NativeScript/NativeScript/pull/11748))
+- **core:** update css-what to 8.1.0 and refresh vulnerable dev dependencies ([#11767](https://github.com/NativeScript/NativeScript/pull/11767))
+- **ios:** detach TabView "More" controllers from their tab bar controller ([#11764](https://github.com/NativeScript/NativeScript/pull/11764))
+- **ios:** raise displayed when the runtime starts inside a running app  [skip ci] ([#11751](https://github.com/NativeScript/NativeScript/pull/11751))
+- **ios:** keep each TabView item's UITab so its tabs survive item changes ([#11738](https://github.com/NativeScript/NativeScript/pull/11738))
+- **core:** let listener writes win over kept css expressions ([#11732](https://github.com/NativeScript/NativeScript/pull/11732))
+- **core:** leave a style property untouched when a local write fails to convert ([#11731](https://github.com/NativeScript/NativeScript/pull/11731))
+- **ios:** register custom fonts by URL instead of the deprecated graphics-font API ([#11698](https://github.com/NativeScript/NativeScript/pull/11698))
+- **core:** support stickyHeaderTemplate as an XML element template ([#11722](https://github.com/NativeScript/NativeScript/pull/11722), [#11697](https://github.com/NativeScript/NativeScript/issues/11697))
+- **ios:** resolve computed weights for variable fonts ([#11619](https://github.com/NativeScript/NativeScript/pull/11619), [#11618](https://github.com/NativeScript/NativeScript/issues/11618))
+- **core:** reset border-color on an empty value ([#11688](https://github.com/NativeScript/NativeScript/pull/11688))
+- **core:** keep var() and calc() in local style values current ([#11673](https://github.com/NativeScript/NativeScript/pull/11673))
+- **core:** replace previous inline declarations when assigning view.style ([#11672](https://github.com/NativeScript/NativeScript/pull/11672))
+- **http:** send typed array, DataView and Blob request bodies ([#11654](https://github.com/NativeScript/NativeScript/pull/11654))
+- **ios:** don't treat a page covered by navigation as presenting a controller ([#11648](https://github.com/NativeScript/NativeScript/pull/11648))
+- **ios:** pass box shadow to shadow paths during size animations ([#11680](https://github.com/NativeScript/NativeScript/pull/11680))
+- **core:** fire launch again for the first window after exit ([#11573](https://github.com/NativeScript/NativeScript/pull/11573))
+- **android:** keep the root view when an activity replaces another ([#11624](https://github.com/NativeScript/NativeScript/pull/11624), [#11615](https://github.com/NativeScript/NativeScript/issues/11615))
+- **android:** gesture single tap incorrect event data ([#11632](https://github.com/NativeScript/NativeScript/pull/11632))
+- **android:** hold Button and ActionBar from their native listeners weakly ([#11658](https://github.com/NativeScript/NativeScript/pull/11658))
+- **android:** hold the TextBase from its text transformation weakly ([#11662](https://github.com/NativeScript/NativeScript/pull/11662))
+- **android:** hold the SegmentedBar from its tab content factory weakly ([#11657](https://github.com/NativeScript/NativeScript/pull/11657))
+- **android:** keep the ListView sticky header layout listener out of a cycle ([#11660](https://github.com/NativeScript/NativeScript/pull/11660))
+- **android:** keep TabView and ListPicker child views off their native views ([#11661](https://github.com/NativeScript/NativeScript/pull/11661))
+- **android:** stop the setInterval runnable from capturing itself ([#11659](https://github.com/NativeScript/NativeScript/pull/11659))
+- **android:** stop fragment transition listeners from holding their transition ([#11656](https://github.com/NativeScript/NativeScript/pull/11656))
+- **core:** preserve unknown and deprecated media query types ([#11644](https://github.com/NativeScript/NativeScript/pull/11644))
+- **core:** register touch animations once per view ([#11641](https://github.com/NativeScript/NativeScript/pull/11641))
+- **ios:** never re-attach torn-down ListView item views ([#11642](https://github.com/NativeScript/NativeScript/pull/11642))
+
+### 🔥 Performance
+
+- **core:** defer and demand-drive accessibility setup on Android and iOS ([#11695](https://github.com/NativeScript/NativeScript/pull/11695), [#11696](https://github.com/NativeScript/NativeScript/issues/11696))
+- **http:** native buffer copies for Android request and response bodies ([#11636](https://github.com/NativeScript/NativeScript/pull/11636))
+- **core:** cache media query matches between device changes ([#11512](https://github.com/NativeScript/NativeScript/pull/11512))
+- **file-system:** single-pass Android readTextSync that keeps line breaks ([#11653](https://github.com/NativeScript/NativeScript/pull/11653))
+
+### ⚠️  Breaking Changes
+
+- **vite:** thin dev mode, the device as a standard Vite client  ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+  requires NativeScript CLI 9.2 and the 9.2 runtimes
+  (@nativescript/ios, @nativescript/android) with the unified ESM/CommonJS
+  loader; older runtimes and CLIs are not supported. The two-process dev mode
+  is removed. Release output is bundle.mjs plus flat <name>-<hash>.mjs chunks
+  at the app root, workers included, and CSS url() is no longer rewritten.
+  Solid apps need Solid 2.0+ and @solidjs/vite-plugin (vite-plugin-solid and
+  Solid 1 are not supported). React apps are detected by
+  @nativescript-community/react, not react-nativescript.
+
+### ❤️ Thank You
+
+- Alec Larson @aleclarson
+- AMIR @amirthn6533
+- Anja Kuzevska @anjak03
+- Dimitris-Rafail Katsampas @CatchABus
+- Dylan Llewellyn @herefishyfish
+- Eduardo Speroni @edusperoni
+- farfromrefuge
+- Flávio Martil @flaviomartil
+- jssrom @jssrom
+- liuy97
+- Lorenzo Nuvoletta
+- Nathan Walker
+- Osei Fortune @triniwiz
+
 ## 9.1.4 (2026-11-13)
 
 ### 🚀 Features
