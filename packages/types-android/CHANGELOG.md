@@ -1,3 +1,19 @@
+## 9.2.1 (2026-12-21)
+
+### 🚀 Features
+
+- **types-android:** `ns:native/android/*` module typings, with the same globals kept over them ([#11779](https://github.com/NativeScript/NativeScript/pull/11779))
+- **types-android:** androidx typings regenerated from the libraries the app template builds against ([#11779](https://github.com/NativeScript/NativeScript/pull/11779))
+
+### ⚠️ Upgrade Notes
+
+- androidx classes that are not public, or that the current library versions no longer contain, are no longer declared.
+- `Array.create` is deprecated in favour of `newJavaArray` from `ns:interop/android`.
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.0 (2026-12-13)
 
 ### 🚀 Features

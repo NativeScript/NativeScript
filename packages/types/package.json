@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/types",
-	"version": "9.2.0",
+	"version": "9.2.1",
 	"description": "NativeScript Types for all supported platforms.",
 	"homepage": "https://nativescript.org",
 	"repository": {
@@ -13,7 +13,7 @@
 	],
 	"license": "MIT",
 	"dependencies": {
-		"@nativescript/types-ios": "9.2.0",
-		"@nativescript/types-android": "9.2.0"
+		"@nativescript/types-ios": "9.2.1",
+		"@nativescript/types-android": "9.2.1"
 	}
 }

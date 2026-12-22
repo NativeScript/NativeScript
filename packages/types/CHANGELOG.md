@@ -1,3 +1,14 @@
+## 9.2.1 (2026-12-21)
+
+### 🧱 Updated Dependencies
+
+- Updated types-ios to 9.2.1
+- Updated types-android to 9.2.1
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.0 (2026-12-13)
 
 ### 🧱 Updated Dependencies
