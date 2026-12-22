@@ -1,3 +1,13 @@
+## 9.2.1 (2026-12-22)
+
+### 🩹 Fixes
+
+- **core:** find views inside box-less containers in the inspector hit test ([#11826](https://github.com/NativeScript/NativeScript/pull/11826))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.0 (2026-12-22)
 
 ### 🚀 Features
