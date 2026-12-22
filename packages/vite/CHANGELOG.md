@@ -1,3 +1,97 @@
+## 8.4.0 (2026-12-22)
+
+### 🚀 Features
+
+- **vite,webpack:** choose which dependencies' bundler configs apply ([#11816](https://github.com/NativeScript/NativeScript/pull/11816))
+- **vite:** sync the whole dev output, copies through sync-files ([ef2944ee2](https://github.com/NativeScript/NativeScript/commit/ef2944ee2))
+- **vite:** offline fallback options, with a full-build fallback ([4f5cb4a88](https://github.com/NativeScript/NativeScript/commit/4f5cb4a88))
+- **vite:** boot the last loaded app when the dev server is unreachable ([56e209788](https://github.com/NativeScript/NativeScript/commit/56e209788))
+- ⚠️  **vite:** flavor configs return the final config, with chaining dependency configs ([#11782](https://github.com/NativeScript/NativeScript/pull/11782))
+- **core:** support CSS cascade layers (@layer) ([#11462](https://github.com/NativeScript/NativeScript/pull/11462))
+- **vite:** export type-check mode and tsconfig helpers from framework ([#11775](https://github.com/NativeScript/NativeScript/pull/11775))
+- **vite:** tvOS platform support ([#11760](https://github.com/NativeScript/NativeScript/pull/11760))
+- **webpack,vite:** ns:interop and ns:native support, with a legacy mode for runtimes without them ([#11755](https://github.com/NativeScript/NativeScript/pull/11755))
+- ⚠️  **vite:** Angular flavor moves to @nativescript/vite-angular  [skip ci] ([#11736](https://github.com/NativeScript/NativeScript/pull/11736))
+- ⚠️  **vite:** thin dev mode, the device as a standard Vite client ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+
+### 🩹 Fixes
+
+- **vite:** read nativescript.config through the CLI ([#11822](https://github.com/NativeScript/NativeScript/pull/11822))
+- **vite:** sync an emptied assets or fonts folder ([#11821](https://github.com/NativeScript/NativeScript/pull/11821))
+- **vite:** make the dev strict global require opt-in, and let builtins through it ([#11810](https://github.com/NativeScript/NativeScript/pull/11810))
+- **vite:** name the current option in the top-level await error ([#11809](https://github.com/NativeScript/NativeScript/pull/11809))
+- **vite:** let a Vue HMR reboot re-register the entry's elements ([#11806](https://github.com/NativeScript/NativeScript/pull/11806))
+- **vite:** keep the last offline snapshot while a module fails to load ([34c672a0e](https://github.com/NativeScript/NativeScript/commit/34c672a0e))
+- **vite:** HMR dev sessions copy the config's static-copy targets to the device ([d5fbfafef](https://github.com/NativeScript/NativeScript/commit/d5fbfafef))
+- **vite:** clear a full build's chunk directories from the offline snapshot ([a03efaeb4](https://github.com/NativeScript/NativeScript/commit/a03efaeb4))
+- **vite:** keep project module suffix tiers in the type check ([#11729](https://github.com/NativeScript/NativeScript/pull/11729), [#11480](https://github.com/NativeScript/NativeScript/issues/11480))
+- **vite:** require vite ^8.4.3 for CVE-2026-140097 ([#11774](https://github.com/NativeScript/NativeScript/pull/11774))
+- **vite:** support Svelte 5 apps via @nativescript/vite/svelte ([#11671](https://github.com/NativeScript/NativeScript/pull/11671))
+- **vite:** report failed watch builds to the CLI over IPC ([#11773](https://github.com/NativeScript/NativeScript/pull/11773))
+- **vite:** resolve .visionos files before .ios for visionOS  [skip ci] ([#11750](https://github.com/NativeScript/NativeScript/pull/11750))
+- **vite:** pre-bundle platform-main packages in dev ([#11741](https://github.com/NativeScript/NativeScript/pull/11741))
+- **vite:** resolve app.scss and platform global stylesheets  [skip ci] ([#11739](https://github.com/NativeScript/NativeScript/pull/11739))
+- **vite:** stylesheet imports in pre-bundles, one URL per platform-main package  [skip ci] ([#11737](https://github.com/NativeScript/NativeScript/pull/11737))
+- **webpack,vite:** downlevel nested native classes and keep them on their own line ([#11686](https://github.com/NativeScript/NativeScript/pull/11686))
+
+### ⚠️  Breaking Changes
+
+- **vite:** flavor configs return the final config, with chaining dependency configs  ([#11782](https://github.com/NativeScript/NativeScript/pull/11782))
+  a dependency's `nativescript.vite.mjs` can no longer use a
+  top-level `await`; the build stops with an error naming it. A dependency
+  config's values no longer override the app's own config."
+  M	packages/vite/README.md
+  M	packages/vite/configuration/base.ts
+  M	packages/vite/configuration/bundler-context-served.spec.ts
+  M	packages/vite/configuration/bundler-context-stylesheet.spec.ts
+  A	packages/vite/configuration/flavor-dependency-configs.spec.ts
+  M	packages/vite/configuration/javascript.ts
+  M	packages/vite/configuration/react.ts
+  M	packages/vite/configuration/solid.ts
+  M	packages/vite/configuration/svelte.ts
+  M	packages/vite/configuration/typescript.ts
+  M	packages/vite/configuration/vue.ts
+  M	packages/vite/docs/framework-flavors.md
+  M	packages/vite/framework.ts
+  M	packages/vite/helpers/app-components.spec.ts
+  M	packages/vite/helpers/app-components.ts
+  M	packages/vite/helpers/external-configs.spec.ts
+  M	packages/vite/helpers/external-configs.ts
+  M	packages/vite/index.ts
+- **vite:** Angular flavor moves to @nativescript/vite-angular  [skip ci]  ([#11736](https://github.com/NativeScript/NativeScript/pull/11736))
+  @nativescript/vite/angular is removed. Angular apps add
+  @nativescript/vite-angular and import angularConfig from it. The optional
+  peers @analogjs/vite-plugin-angular and @angular/build are dropped from
+  @nativescript/vite.
+  * fix(vite): pre-bundle an external flavor's entry boundary module
+  The dev server adds the entry boundary import to the app entry at
+  transform time, so the dependency scanner never sees it. Built-in
+  boundaries live in @nativescript/vite, which is served, and Angular's
+  used to be @nativescript/angular, which the app imports anyway. A
+  flavor package's own boundary module (@nativescript/vite-angular/runtime)
+  was discovered only when the device requested it, a re-optimization that
+  reloads the app. It is now pre-bundled with the other unscanned imports
+  when it is an installed package; a monorepo path alias to the flavor's
+  source stays served, so it shares the app's instance of the framework.
+  * chore(release): publish
+  - project: vite 8.4.0-next.2
+- **vite:** thin dev mode, the device as a standard Vite client  ([#11650](https://github.com/NativeScript/NativeScript/pull/11650))
+  requires NativeScript CLI 9.2 and the 9.2 runtimes
+  (@nativescript/ios, @nativescript/android) with the unified ESM/CommonJS
+  loader; older runtimes and CLIs are not supported. The two-process dev mode
+  is removed. Release output is bundle.mjs plus flat <name>-<hash>.mjs chunks
+  at the app root, workers included, and CSS url() is no longer rewritten.
+  Solid apps need Solid 2.0+ and @solidjs/vite-plugin (vite-plugin-solid and
+  Solid 1 are not supported). React apps are detected by
+  @nativescript-community/react, not react-nativescript.
+
+### ❤️ Thank You
+
+- Alec Larson @aleclarson
+- Eduardo Speroni @edusperoni
+- Nathan Walker
+- NginxL
+
 ## 8.4.0-next.2 (2026-12-08)
 
 ### 🚀 Features
