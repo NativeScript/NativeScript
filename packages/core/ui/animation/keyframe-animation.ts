@@ -1,3 +1,4 @@
+import type { LayerPath } from '../../css/cascade-layer';
 import { View } from '../core/view';
 import { Color } from '../../color';
 
@@ -8,6 +9,7 @@ import { Trace } from '../../trace';
 // Types.
 import { unsetValue } from '../core/properties/property-shared';
 import { Animation } from './index';
+import { createCancelError } from './animation-shared';
 import { backgroundColorProperty, scaleXProperty, scaleYProperty, translateXProperty, translateYProperty, rotateProperty, opacityProperty, rotateXProperty, rotateYProperty, widthProperty, heightProperty } from '../styling/style-properties';
 
 export interface Keyframes {
@@ -16,6 +18,7 @@ export interface Keyframes {
 	tag?: string | number;
 	scopedTag?: string;
 	mediaQueryString?: string | string[];
+	layerPath?: LayerPath;
 }
 
 export class UnparsedKeyframe {
@@ -87,7 +90,10 @@ export class KeyframeAnimation {
 	public iterations = 1;
 
 	private _resolve;
+	private _reject;
+	private _finishedPromise: Promise<void>;
 	private _isPlaying: boolean;
+	private _runId = 0;
 	private _isForwards: boolean;
 	private _nativeAnimations: Array<Animation>;
 	private _target: View;
@@ -185,7 +191,7 @@ export class KeyframeAnimation {
 
 	public cancel() {
 		if (!this.isPlaying) {
-			Trace.write('Keyframe animation is already playing.', Trace.categories.Animation, Trace.messageType.warn);
+			Trace.write('Keyframe animation is not currently playing.', Trace.categories.Animation, Trace.messageType.warn);
 
 			return;
 		}
@@ -202,6 +208,14 @@ export class KeyframeAnimation {
 			this._resetAnimationValues(this._target, animation);
 		}
 		this._resetAnimations();
+		this._settleCancelled();
+	}
+
+	private _settleCancelled() {
+		if (Animation.rejectOnCancel) {
+			this._finishedPromise.catch(() => {});
+			this._reject(createCancelError());
+		}
 	}
 
 	public play(view: View): Promise<void> {
@@ -213,26 +227,29 @@ export class KeyframeAnimation {
 			});
 		}
 
-		const animationFinishedPromise = new Promise<void>((resolve) => {
+		const animationFinishedPromise = new Promise<void>((resolve, reject) => {
 			this._resolve = resolve;
+			this._reject = reject;
 		});
+		this._finishedPromise = animationFinishedPromise;
 
 		this._isPlaying = true;
 		this._nativeAnimations = new Array<Animation>();
 		this._target = view;
 		this._fillImplicitKeyframes(view);
 
+		const runId = ++this._runId;
 		if (this.delay !== 0) {
-			setTimeout(() => this.animate(view, 0, this.iterations), this.delay);
+			setTimeout(() => this.animate(view, 0, this.iterations, runId), this.delay);
 		} else {
-			this.animate(view, 0, this.iterations);
+			this.animate(view, 0, this.iterations, runId);
 		}
 
 		return animationFinishedPromise;
 	}
 
-	private animate(view: View, index: number, iterations: number) {
-		if (!this._isPlaying) {
+	private animate(view: View, index: number, iterations: number, runId: number) {
+		if (!this._isPlaying || runId !== this._runId) {
 			return;
 		}
 		if (index === 0) {
@@ -264,11 +281,11 @@ export class KeyframeAnimation {
 				view.style[widthProperty.keyframe] = animation.width;
 			}
 
-			setTimeout(() => this.animate(view, 1, iterations), 1);
+			setTimeout(() => this.animate(view, 1, iterations, runId), 1);
 		} else if (index < 0 || index >= this.animations.length) {
 			iterations -= 1;
 			if (iterations > 0) {
-				this.animate(view, 0, iterations);
+				this.animate(view, 0, iterations, runId);
 			} else {
 				if (this._isForwards === false) {
 					const animation = this.animations[this.animations.length - 1];
@@ -295,10 +312,15 @@ export class KeyframeAnimation {
 				.play(isLastIteration)
 				.then(
 					() => {
-						this.animate(view, index + 1, iterations);
+						this.animate(view, index + 1, iterations, runId);
 					},
 					(error: any) => {
 						Trace.write(typeof error === 'string' ? error : error.message, Trace.categories.Animation, Trace.messageType.warn);
+						// A step cancelled from outside, e.g. by tearing down the view
+						if (this._isPlaying && runId === this._runId && error instanceof Error && Animation.rejectOnCancel) {
+							this._resetAnimations();
+							this._settleCancelled();
+						}
 					},
 				)
 				.catch((error: any) => {

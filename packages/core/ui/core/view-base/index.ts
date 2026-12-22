@@ -1154,23 +1154,11 @@ export abstract class ViewBase extends Observable {
 		//
 	}
 
-	private resetNativeViewInternal(): void {
-		// const nativeView = this.nativeViewProtected;
-		// if (nativeView && __ANDROID__) {
-		//     const recycle = this.recycleNativeView;
-		//     if (recycle === "always" || (recycle === "auto" && !this._disableNativeViewRecycling)) {
-		//         resetNativeView(this);
-		//         if (this._isPaddingRelative) {
-		//             nativeView.setPaddingRelative(this._defaultPaddingLeft, this._defaultPaddingTop, this._defaultPaddingRight, this._defaultPaddingBottom);
-		//         } else {
-		//             nativeView.setPadding(this._defaultPaddingLeft, this._defaultPaddingTop, this._defaultPaddingRight, this._defaultPaddingBottom);
-		//         }
-		//         this.resetNativeView();
-		//     }
-		// }
-		// if (this._cssState) {
-		//     this._cancelAllAnimations();
-		// }
+	/**
+	 * Stops running animations at their end values before the native view is disposed.
+	 */
+	public _stopAnimationsForTearDown(): void {
+		//
 	}
 
 	_setupAsRootView(context: any): void {
@@ -1307,9 +1295,8 @@ export abstract class ViewBase extends Observable {
 		}
 		const preserveNativeView = this.reusable && !force;
 
-		this.resetNativeViewInternal();
-
 		if (!preserveNativeView) {
+			this._stopAnimationsForTearDown();
 			this.eachChild((child) => {
 				// if we decided to tear down the current view, we should also tear down the children, even if they are reusable
 				// the developer is responsible to detach them if they need to reuse them somewhere else

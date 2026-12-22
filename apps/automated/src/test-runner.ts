@@ -271,8 +271,11 @@ allTests['REPEATER'] = repeaterTests;
 import * as segmentedBarTests from './ui/segmented-bar/segmented-bar-tests';
 allTests['SEGMENTED-BAR'] = segmentedBarTests;
 
-// import * as animationTests from './ui/animation/animation-tests';
-// allTests['ANIMATION'] = animationTests;
+import * as animationTests from './ui/animation/animation-tests';
+allTests['ANIMATION'] = animationTests;
+
+import * as rootLayoutTests from './ui/root-layout/root-layout-tests';
+allTests['ROOT-LAYOUT'] = rootLayoutTests;
 
 import * as lifecycle from './ui/lifecycle/lifecycle-tests';
 allTests['LIFECYCLE'] = lifecycle;

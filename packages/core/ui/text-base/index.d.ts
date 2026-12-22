@@ -229,6 +229,22 @@ export const textOverflowProperty: CssProperty<Style, CoreTypes.TextOverflowType
 export const letterSpacingProperty: InheritedCssProperty<Style, number>;
 export const lineHeightProperty: InheritedCssProperty<Style, number>;
 
+/**
+ * Resolves logical `start` and `end` text alignment to `left` or `right` for a layout direction.
+ * @param value Text alignment value.
+ * @param direction Layout direction of the view.
+ * @returns The physical text alignment.
+ */
+export function getPhysicalTextAlignment(value: CoreTypes.TextAlignmentType, direction: CoreTypes.LayoutDirectionType): CoreTypes.TextAlignmentType;
+
+/**
+ * Gets the layout direction that logical `start` and `end` text alignment resolve against.
+ * Uses the view's own `direction` when set, otherwise the layout direction of its window.
+ * @param view The view to resolve the direction for.
+ * @returns The layout direction.
+ */
+export function getTextAlignmentDirection(view: View): CoreTypes.LayoutDirectionType;
+
 // Used by tab view
 export function getTransformedText(text: string, textTransform: CoreTypes.TextTransformType): string;
 

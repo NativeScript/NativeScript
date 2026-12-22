@@ -1,5 +1,5 @@
 // Types
-import { AnimationDefinitionInternal, AnimationPromise, IOSView, PropertyAnimation, PropertyAnimationInfo, AnimationBase, Properties } from './animation-common';
+import { AnimationDefinitionInternal, IOSView, PropertyAnimation, PropertyAnimationInfo, AnimationBase, Properties } from './animation-common';
 import { View } from '../core/view';
 import { CubicBezierAnimationCurve } from '../../core-types/animation-types';
 import { Trace } from '../../trace';
@@ -29,6 +29,57 @@ class AnimationInfo {
 	public delay: number;
 }
 
+function applyEndValue(propertyAnimation: PropertyAnimationInfo, valueSource: 'animation' | 'keyframe'): void {
+	const value = propertyAnimation.value;
+	const setLocal = valueSource === 'animation';
+	const targetStyle = propertyAnimation.target.style;
+
+	switch (propertyAnimation.property) {
+		case Properties.backgroundColor:
+			targetStyle[setLocal ? backgroundColorProperty.name : backgroundColorProperty.keyframe] = value;
+			break;
+		case Properties.opacity:
+			targetStyle[setLocal ? opacityProperty.name : opacityProperty.keyframe] = value;
+			break;
+		case Properties.rotate:
+			targetStyle[setLocal ? rotateXProperty.name : rotateXProperty.keyframe] = value.x;
+			targetStyle[setLocal ? rotateYProperty.name : rotateYProperty.keyframe] = value.y;
+			targetStyle[setLocal ? rotateProperty.name : rotateProperty.keyframe] = value.z;
+			break;
+		case Properties.translate:
+			targetStyle[setLocal ? translateXProperty.name : translateXProperty.keyframe] = value.x;
+			targetStyle[setLocal ? translateYProperty.name : translateYProperty.keyframe] = value.y;
+			break;
+		case Properties.height:
+			targetStyle[setLocal ? heightProperty.name : heightProperty.keyframe] = value;
+			break;
+		case Properties.width:
+			targetStyle[setLocal ? widthProperty.name : widthProperty.keyframe] = value;
+			break;
+		case Properties.scale:
+			targetStyle[setLocal ? scaleXProperty.name : scaleXProperty.keyframe] = value.x === 0 ? 0.001 : value.x;
+			targetStyle[setLocal ? scaleYProperty.name : scaleYProperty.keyframe] = value.y === 0 ? 0.001 : value.y;
+			break;
+		case _transform:
+			if (value[Properties.translate] !== undefined) {
+				targetStyle[setLocal ? translateXProperty.name : translateXProperty.keyframe] = value[Properties.translate].x;
+				targetStyle[setLocal ? translateYProperty.name : translateYProperty.keyframe] = value[Properties.translate].y;
+			}
+			if (value[Properties.rotate] !== undefined) {
+				targetStyle[setLocal ? rotateXProperty.name : rotateXProperty.keyframe] = value[Properties.rotate].x;
+				targetStyle[setLocal ? rotateYProperty.name : rotateYProperty.keyframe] = value[Properties.rotate].y;
+				targetStyle[setLocal ? rotateProperty.name : rotateProperty.keyframe] = value[Properties.rotate].z;
+			}
+			if (value[Properties.scale] !== undefined) {
+				const x = value[Properties.scale].x;
+				const y = value[Properties.scale].y;
+				targetStyle[setLocal ? scaleXProperty.name : scaleXProperty.keyframe] = x === 0 ? 0.001 : x;
+				targetStyle[setLocal ? scaleYProperty.name : scaleYProperty.keyframe] = y === 0 ? 0.001 : y;
+			}
+			break;
+	}
+}
+
 @NativeClass
 class AnimationDelegateImpl extends NSObject implements CAAnimationDelegate {
 	public nextAnimation: Function;
@@ -39,6 +90,7 @@ class AnimationDelegateImpl extends NSObject implements CAAnimationDelegate {
 	private _finishedCallback: Function;
 	private _propertyAnimation: PropertyAnimationInfo;
 	private _valueSource: 'animation' | 'keyframe';
+	private _stopped = false;
 
 	public static initWithFinishedCallback(finishedCallback: Function, propertyAnimation: PropertyAnimationInfo, valueSource: 'animation' | 'keyframe'): AnimationDelegateImpl {
 		const delegate = <AnimationDelegateImpl>AnimationDelegateImpl.new();
@@ -50,66 +102,22 @@ class AnimationDelegateImpl extends NSObject implements CAAnimationDelegate {
 	}
 
 	animationDidStart(anim: CAAnimation): void {
-		const value = this._propertyAnimation.value;
-		const setLocal = this._valueSource === 'animation';
-		const targetStyle = this._propertyAnimation.target.style;
-
 		(<IOSView>this._propertyAnimation.target)._suspendPresentationLayerUpdates();
-
-		switch (this._propertyAnimation.property) {
-			case Properties.backgroundColor:
-				targetStyle[setLocal ? backgroundColorProperty.name : backgroundColorProperty.keyframe] = value;
-				break;
-			case Properties.opacity:
-				targetStyle[setLocal ? opacityProperty.name : opacityProperty.keyframe] = value;
-				break;
-			case Properties.rotate:
-				targetStyle[setLocal ? rotateXProperty.name : rotateXProperty.keyframe] = value.x;
-				targetStyle[setLocal ? rotateYProperty.name : rotateYProperty.keyframe] = value.y;
-				targetStyle[setLocal ? rotateProperty.name : rotateProperty.keyframe] = value.z;
-				break;
-			case Properties.translate:
-				targetStyle[setLocal ? translateXProperty.name : translateXProperty.keyframe] = value.x;
-				targetStyle[setLocal ? translateYProperty.name : translateYProperty.keyframe] = value.y;
-				break;
-			case Properties.height:
-				targetStyle[setLocal ? heightProperty.name : heightProperty.keyframe] = value;
-				break;
-			case Properties.width:
-				targetStyle[setLocal ? widthProperty.name : widthProperty.keyframe] = value;
-				break;
-			case Properties.scale:
-				targetStyle[setLocal ? scaleXProperty.name : scaleXProperty.keyframe] = value.x === 0 ? 0.001 : value.x;
-				targetStyle[setLocal ? scaleYProperty.name : scaleYProperty.keyframe] = value.y === 0 ? 0.001 : value.y;
-				break;
-			case _transform:
-				if (value[Properties.translate] !== undefined) {
-					targetStyle[setLocal ? translateXProperty.name : translateXProperty.keyframe] = value[Properties.translate].x;
-					targetStyle[setLocal ? translateYProperty.name : translateYProperty.keyframe] = value[Properties.translate].y;
-				}
-				if (value[Properties.rotate] !== undefined) {
-					targetStyle[setLocal ? rotateXProperty.name : rotateXProperty.keyframe] = value[Properties.rotate].x;
-					targetStyle[setLocal ? rotateYProperty.name : rotateYProperty.keyframe] = value[Properties.rotate].y;
-					targetStyle[setLocal ? rotateProperty.name : rotateProperty.keyframe] = value[Properties.rotate].z;
-				}
-				if (value[Properties.scale] !== undefined) {
-					const x = value[Properties.scale].x;
-					const y = value[Properties.scale].y;
-					targetStyle[setLocal ? scaleXProperty.name : scaleXProperty.keyframe] = x === 0 ? 0.001 : x;
-					targetStyle[setLocal ? scaleYProperty.name : scaleYProperty.keyframe] = y === 0 ? 0.001 : y;
-				}
-				break;
-		}
-
+		applyEndValue(this._propertyAnimation, this._valueSource);
 		(<IOSView>this._propertyAnimation.target)._resumePresentationLayerUpdates();
 	}
 
 	public animationDidStopFinished(anim: CAAnimation, finished: boolean): void {
-		if (this._finishedCallback) {
-			this._finishedCallback(!finished);
+		// The same animation is added to several layers, and each copy reports here
+		if (this._stopped) {
+			return;
 		}
+		this._stopped = true;
+
 		if (finished && this.nextAnimation) {
 			this.nextAnimation();
+		} else if (this._finishedCallback) {
+			this._finishedCallback(!finished);
 		}
 	}
 }
@@ -139,8 +147,54 @@ export function _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve
 	}
 }
 
+const ANIMATION_ID_KEY = 'nsAnimationId';
+let nextAnimationId = 0;
+
+function getAnimatedLayers(nativeView: NativeScriptUIView): CALayer[] {
+	const { layer, gradientLayer, borderLayer, outerShadowContainerLayer } = nativeView;
+	const borderSublayers = getSublayers(borderLayer);
+	const shadowSublayers = getSublayers(outerShadowContainerLayer);
+
+	return [layer, layer.mask, gradientLayer, borderLayer, borderLayer?.mask, ...borderSublayers, outerShadowContainerLayer, outerShadowContainerLayer?.mask, ...shadowSublayers, ...shadowSublayers.map((sublayer) => sublayer.mask)].filter((animatedLayer) => !!animatedLayer);
+}
+
+function getSublayers(layer: CALayer): CALayer[] {
+	return layer?.sublayers ? iosHelper.collections.nsArrayToJSArray(layer.sublayers) : [];
+}
+
+function removeNativeAnimations(propertyAnimation: PropertyAnimationInfo): void {
+	const nativeView: NativeScriptUIView = propertyAnimation.target?.nativeViewProtected;
+	if (!nativeView) {
+		return;
+	}
+
+	// UIKit adds spring animations under its own keys, so they cannot be told apart
+	if (propertyAnimation.curve === 'spring') {
+		getAnimatedLayers(nativeView).forEach((layer) => layer.removeAllAnimations());
+
+		return;
+	}
+
+	for (const layer of getAnimatedLayers(nativeView)) {
+		const keys = layer.animationKeys();
+		for (let i = 0, count = keys?.count ?? 0; i < count; i++) {
+			const key = keys.objectAtIndex(i);
+			if (layer.animationForKey(key)?.valueForKey(ANIMATION_ID_KEY) === propertyAnimation._animationId) {
+				layer.removeAnimationForKey(key);
+			}
+		}
+	}
+}
+
+function tagNativeAnimation(nativeAnimation: CAAnimation, propertyAnimation: PropertyAnimationInfo): void {
+	if (propertyAnimation._animationId) {
+		nativeAnimation.setValueForKey(propertyAnimation._animationId, ANIMATION_ID_KEY);
+	}
+}
+
 export class Animation extends AnimationBase {
-	private _iOSAnimationFunction: Function;
+	private _animationId: string;
+	private _runId = 0;
 	private _finishedAnimations: number;
 	private _cancelledAnimations: number;
 	private _mergedPropertyAnimations: Array<PropertyAnimationInfo>;
@@ -158,7 +212,7 @@ export class Animation extends AnimationBase {
 			if (Trace.isEnabled()) {
 				Trace.write('Non-merged Property Animations: ' + this._propertyAnimations.length, Trace.categories.Animation);
 			}
-			this._mergedPropertyAnimations = Animation._mergeAffineTransformAnimations(this._propertyAnimations);
+			this._mergedPropertyAnimations = this._propertyAnimations ? Animation._mergeAffineTransformAnimations(this._propertyAnimations) : [];
 			if (Trace.isEnabled()) {
 				Trace.write('Merged Property Animations: ' + this._mergedPropertyAnimations.length, Trace.categories.Animation);
 			}
@@ -166,114 +220,84 @@ export class Animation extends AnimationBase {
 			this._mergedPropertyAnimations = this._propertyAnimations;
 		}
 
-		const animationFinishedCallback = (cancelled: boolean) => {
-			if (this._playSequentially) {
-				// This function will be called by the last animation when done or by another animation if the user cancels them halfway through.
-				if (!cancelled) {
-					this._resolveAnimationFinishedPromise();
-				}
-			} else {
-				// This callback will be called by each INDIVIDUAL animation when it finishes or is cancelled.
-				if (cancelled) {
-					this._cancelledAnimations++;
-				} else {
-					this._finishedAnimations++;
-				}
-
-				if (this._cancelledAnimations > 0 && this._cancelledAnimations + this._finishedAnimations === this._mergedPropertyAnimations.length) {
-					if (Trace.isEnabled()) {
-						Trace.write(this._cancelledAnimations + ' animations cancelled.', Trace.categories.Animation);
-					}
-				} else if (this._finishedAnimations === this._mergedPropertyAnimations.length) {
-					if (Trace.isEnabled()) {
-						Trace.write(this._finishedAnimations + ' animations finished.', Trace.categories.Animation);
-					}
-					this._resolveAnimationFinishedPromise();
-				}
-			}
-		};
-
-		this._iOSAnimationFunction = Animation._createiOSAnimationFunction(this._mergedPropertyAnimations, 0, this._playSequentially, this._valueSource, animationFinishedCallback);
+		this._animationId = `${ANIMATION_ID_KEY}-${nextAnimationId++}`;
 	}
 
-	public play(): AnimationPromise {
-		if (this.isPlaying) {
-			return this._rejectAlreadyPlaying();
-		}
-
-		const animationFinishedPromise = super.play();
+	protected _startNative(): void {
+		const runId = ++this._runId;
 		this._finishedAnimations = 0;
 		this._cancelledAnimations = 0;
-		this._iOSAnimationFunction();
+		for (const propertyAnimation of this._mergedPropertyAnimations) {
+			propertyAnimation._animationId = this._animationId;
+		}
 
-		return animationFinishedPromise;
+		Animation._createiOSAnimationFunction(this._mergedPropertyAnimations, 0, this._playSequentially, this._valueSource, (cancelled: boolean) => this._onNativeAnimationStopped(runId, cancelled))();
 	}
 
-	public cancel(): void {
-		if (!this.isPlaying) {
-			Trace.write('Animation is not currently playing.', Trace.categories.Animation, Trace.messageType.warn);
+	private _onNativeAnimationStopped(runId: number, cancelled: boolean): void {
+		if (runId !== this._runId || !this.isPlaying) {
 			return;
 		}
 
-		if (this._mergedPropertyAnimations) {
-			for (let i = 0; i < this._mergedPropertyAnimations.length; i++) {
-				const propertyAnimation = this._mergedPropertyAnimations[i];
-				if (propertyAnimation) {
-					if (propertyAnimation.target?.nativeViewProtected) {
-						const nativeView: NativeScriptUIView = propertyAnimation.target.nativeViewProtected;
-						if (nativeView.layer.mask) {
-							nativeView.layer.mask.removeAllAnimations();
-						}
-						nativeView.layer.removeAllAnimations();
+		// Unfinished means another animation for the same key replaced this one
+		if (this._playSequentially) {
+			this._runId++;
+			if (cancelled) {
+				this._settleCancelled();
+			} else {
+				this._resolveAnimationFinishedPromise();
+			}
 
-						// Gradient background animations
-						if (nativeView.gradientLayer) {
-							nativeView.gradientLayer.removeAllAnimations();
-						}
+			return;
+		}
 
-						// Border animations
-						if (nativeView.borderLayer) {
-							if (nativeView.borderLayer.mask) {
-								nativeView.borderLayer.mask.removeAllAnimations();
-							}
+		if (cancelled) {
+			this._cancelledAnimations++;
+		} else {
+			this._finishedAnimations++;
+		}
 
-							const borderLayers = nativeView.borderLayer.sublayers;
-							if (borderLayers?.count) {
-								for (let i = 0, count = borderLayers.count; i < count; i++) {
-									borderLayers[i].removeAllAnimations();
-								}
-							}
+		if (this._cancelledAnimations + this._finishedAnimations < this._mergedPropertyAnimations.length) {
+			return;
+		}
 
-							nativeView.borderLayer.removeAllAnimations();
-						}
+		this._runId++;
+		if (this._cancelledAnimations > 0) {
+			if (Trace.isEnabled()) {
+				Trace.write(this._cancelledAnimations + ' animations were replaced.', Trace.categories.Animation);
+			}
+			this._settleCancelled();
+		} else {
+			this._resolveAnimationFinishedPromise();
+		}
+	}
 
-						// Shadow animations
-						if (nativeView.outerShadowContainerLayer) {
-							if (nativeView.outerShadowContainerLayer.mask) {
-								nativeView.outerShadowContainerLayer.mask.removeAllAnimations();
-							}
-
-							const outerShadowLayers = nativeView.outerShadowContainerLayer.sublayers;
-							if (outerShadowLayers?.count) {
-								for (let i = 0, count = outerShadowLayers.count; i < count; i++) {
-									const shadowLayer = outerShadowLayers[i];
-
-									if (shadowLayer.mask) {
-										shadowLayer.mask.removeAllAnimations();
-									}
-									shadowLayer.removeAllAnimations();
-								}
-							}
-
-							nativeView.outerShadowContainerLayer.removeAllAnimations();
-						}
-					}
-					if (propertyAnimation._propertyResetCallback) {
-						propertyAnimation._propertyResetCallback(propertyAnimation._originalValue, this._valueSource);
-					}
-				}
+	protected _cancelNative(): void {
+		this._runId++;
+		for (const propertyAnimation of this._mergedPropertyAnimations ?? []) {
+			if (!propertyAnimation) {
+				continue;
+			}
+			removeNativeAnimations(propertyAnimation);
+			if (propertyAnimation._propertyResetCallback) {
+				propertyAnimation._propertyResetCallback(propertyAnimation._originalValue, this._valueSource);
 			}
 		}
+		this._settleCancelled();
+	}
+
+	protected _endNative(): void {
+		this._runId++;
+		for (const propertyAnimation of this._mergedPropertyAnimations ?? []) {
+			if (!propertyAnimation) {
+				continue;
+			}
+			// The spring completion block resets values unless this is cleared
+			propertyAnimation._propertyResetCallback = undefined;
+			applyEndValue(propertyAnimation, this._valueSource);
+			removeNativeAnimations(propertyAnimation);
+		}
+		this._settleCancelled();
 	}
 
 	public _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve | CAMediaTimingFunction): CAMediaTimingFunction | string {
@@ -546,6 +570,7 @@ export class Animation extends AnimationBase {
 		});
 
 		groupAnimation.animations = animations;
+		tagNativeAnimation(groupAnimation, animation);
 
 		return groupAnimation;
 	}
@@ -564,6 +589,7 @@ export class Animation extends AnimationBase {
 		if (animation.curve !== undefined) {
 			basicAnimation.timingFunction = animation.curve;
 		}
+		tagNativeAnimation(basicAnimation, animation);
 
 		return basicAnimation;
 	}
@@ -654,12 +680,10 @@ export class Animation extends AnimationBase {
 						animation._propertyResetCallback(animation._originalValue);
 					}
 				}
-				if (finishedCallback) {
-					const cancelled = !animationDidFinish;
-					finishedCallback(cancelled);
-				}
 				if (animationDidFinish && nextAnimation) {
 					nextAnimation();
+				} else if (finishedCallback) {
+					finishedCallback(!animationDidFinish);
 				}
 			},
 		);

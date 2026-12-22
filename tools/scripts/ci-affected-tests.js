@@ -21,7 +21,7 @@ if (platform !== 'ios' && platform !== 'android') {
 const otherPlatform = platform === 'ios' ? 'android' : 'ios';
 
 // Never affect a build or a test run.
-const IGNORED = [/\.md$/i, /(^|\/)LICENSE$/, /^\.(agent|claude|husky|vscode)\//, /^\.github\/(?!workflows\/)/, /^\.(editorconfig|gitignore|prettierignore|prettierrc\.json|npsrc)$/, /^(AGENTS\.md|eslint\.config\.mjs|migrations\.json|osv-scanner\.toml|tsconfig\.eslint\.json)$/, /^apps\/(?!automated\/)/, /^packages\/(devtools|types|types-android|types-ios|types-minimal|vite)\//, /^tools\/(graphics|notes|vite-server-env-spike)\//, /^\.github\/workflows\/(?!apps_automated_)/];
+const IGNORED = [/\.md$/i, /(^|\/)LICENSE$/, /^\.(agent|claude|husky|vscode)\//, /^\.github\/(?!workflows\/)/, /^\.(editorconfig|gitignore|prettierignore|prettierrc\.json|npsrc)$/, /^(AGENTS\.md|eslint\.config\.mjs|migrations\.json|osv-scanner\.toml|tsconfig\.eslint\.json)$/, /^apps\/(?!automated\/)/, /^packages\/(devtools|types|types-android|types-ios|vite)\//, /^tools\/(graphics|notes|vite-server-env-spike)\//, /^\.github\/workflows\/(?!apps_automated_)/];
 
 // Only the unit tests read these.
 const UNIT_ONLY = [/^packages\/core\/.*\.spec\.ts$/, /^packages\/core\/__tests__\//, /^packages\/core\/(vite\.config\.ts|vitest\.setup\.ts|tsconfig\.spec\.json)$/, /^vitest\.config\.ts$/, /^tools\/testing\//];
@@ -32,6 +32,8 @@ const WEBPACK_TESTS_ONLY = [/^packages\/webpack5\/__tests__\//, /^packages\/webp
 // Native or platform-qualified sources that only one platform builds.
 const platformOnly = (target) => [new RegExp(`\\.${target}\\.[a-z]+$`), new RegExp(`^packages/core/platforms/${target}/`), new RegExp(`^packages/(ui-mobile-base|winter-tc)/${target}/`), new RegExp(`^packages/(ui-mobile-base|winter-tc)/build\\.${target}\\.sh$`), new RegExp(`^\\.github/workflows/apps_automated_${target}\\.yml$`)];
 const APPLE_ONLY = [/\.(visionos|tvos)\.[a-z]+$/];
+// Core unit tests run in Node on the Linux (Android) workflow and resolve .ios.ts.
+const IOS_CORE_SOURCE = /^packages\/core\/.*\.ios\.[a-z]+$/;
 
 const matches = (rules, file) => rules.some((rule) => rule.test(file));
 
@@ -47,6 +49,10 @@ lines.on('line', (line) => {
 		return;
 	}
 	if (matches(UNIT_ONLY, file)) {
+		unit = true;
+		return;
+	}
+	if (platform === 'android' && IOS_CORE_SOURCE.test(file)) {
 		unit = true;
 		return;
 	}

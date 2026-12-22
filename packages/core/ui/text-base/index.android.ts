@@ -1,7 +1,7 @@
 import { getClosestPropertyValue, maxLinesProperty, textOverflowProperty } from './text-base-common';
 import { ShadowCSSValues } from '../styling/css-shadow';
 import { Font } from '../styling/font';
-import { TextBaseCommon, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, whiteSpaceProperty, lineHeightProperty, resetSymbol } from './text-base-common';
+import { TextBaseCommon, getPhysicalTextAlignment, getTextAlignmentDirection, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, whiteSpaceProperty, lineHeightProperty, resetSymbol } from './text-base-common';
 import { Color } from '../../color';
 import { colorProperty, fontSizeProperty, fontInternalProperty, directionProperty, paddingInternalProperty } from '../styling/style-properties';
 import { Length } from '../styling/length-shared';
@@ -326,7 +326,7 @@ export class TextBase extends TextBaseCommon {
 		// In the cases of left and right, use gravity alignment as TEXT_ALIGNMENT_TEXT_START
 		// and TEXT_ALIGNMENT_TEXT_END are affected by text direction
 		// Also, gravity start seem to affect text direction based on language, so use gravity left and right respectively
-		switch (value) {
+		switch (getPhysicalTextAlignment(value, getTextAlignmentDirection(this))) {
 			case 'left':
 			case 'justify':
 				if (supportsRtlTextAlign) {
@@ -380,6 +380,10 @@ export class TextBase extends TextBaseCommon {
 			this.nativeTextViewProtected.setEllipsize(value === CoreTypes.LayoutDirection.rtl ? android.text.TextUtils.TruncateAt.START : android.text.TextUtils.TruncateAt.END);
 		}
 		super[directionProperty.setNative](value);
+		const textAlignment = this.style.textAlignment;
+		if (textAlignment === CoreTypes.TextAlignment.start || textAlignment === CoreTypes.TextAlignment.end) {
+			this[textAlignmentProperty.setNative](textAlignment);
+		}
 	}
 
 	private adjustLineBreak() {

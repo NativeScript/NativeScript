@@ -1,3 +1,24 @@
+## 5.0.44 (2026-12-22)
+
+### 🚀 Features
+
+- **vite,webpack:** choose which dependencies' bundler configs apply ([#11816](https://github.com/NativeScript/NativeScript/pull/11816))
+- **core,webpack:** tvOS platform support ([#11759](https://github.com/NativeScript/NativeScript/pull/11759))
+- **webpack,vite:** ns:interop and ns:native support, with a legacy mode for runtimes without them ([#11755](https://github.com/NativeScript/NativeScript/pull/11755))
+
+### 🩹 Fixes
+
+- **webpack:** keep other platforms' files out of require.context ([#11825](https://github.com/NativeScript/NativeScript/pull/11825))
+- **webpack:** include the inspector modules on Android with a prerelease core ([#11808](https://github.com/NativeScript/NativeScript/pull/11808))
+- **webpack:** support Svelte 5 alongside Svelte 3/4 ([#11670](https://github.com/NativeScript/NativeScript/pull/11670))
+- **webpack,vite:** downlevel nested native classes and keep them on their own line ([#11686](https://github.com/NativeScript/NativeScript/pull/11686))
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+- Lorenzo Nuvoletta
+- Nathan Walker
+
 ## 5.0.43 (2026-12-02)
 
 ### 🩹 Fixes

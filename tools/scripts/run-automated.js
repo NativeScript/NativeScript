@@ -33,8 +33,11 @@ stderr.pipe(process.stderr)
 
 let lineBuffer = []
 let timeout_id;
+let finished = false;
 
 function exit(code) {
+	finished = true;
+	clearTimeout(timeout_id);
 	kill(spawned_process.pid)
 	process.exit(code)
 }
@@ -48,6 +51,21 @@ function healthCheck() {
 	clearTimeout(timeout_id)
 	timeout_id = setTimeout(onTimeout, TIMEOUT_MS)
 }
+
+spawned_process.on('error', (err) => {
+	if (!finished) {
+		console.error(`Failed to start ns process: ${err.message}`);
+		exit(1);
+	}
+});
+
+spawned_process.on('exit', (code, signal) => {
+	if (!finished) {
+		console.error(`ns process exited before tests completed (code=${code}, signal=${signal})`);
+		clearTimeout(timeout_id);
+		process.exit(code || 1);
+	}
+});
 
 stdout.on('data', data => {
 	healthCheck();

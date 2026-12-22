@@ -23,6 +23,30 @@ describe('base configuration', () => {
 		});
 	}
 
+	for (const [platform, other] of [
+		['ios', 'android'],
+		['android', 'ios'],
+	]) {
+		it(`excludes .${other} files from require.context for ${platform}`, () => {
+			init({ [platform]: true });
+
+			let exclude: RegExp;
+			base(new Config())
+				.plugin('ContextExclusionPlugin|Other_Platforms')
+				.tap((args) => {
+					exclude = args[0];
+					return args;
+				});
+
+			for (const ext of ['ts', 'js', 'xml', 'css']) {
+				expect(`./pages/home.${other}.${ext}`).toMatch(exclude);
+				expect(`./pages/home.${platform}.${ext}`).not.toMatch(exclude);
+			}
+			expect('./pages/home.ts').not.toMatch(exclude);
+			expect(`./pages/${other}.ts`).not.toMatch(exclude);
+		});
+	}
+
 	it('supports tsconfig.app.json if exists', () => {
 		const fsSpy = jest.spyOn(fs, 'existsSync');
 		fsSpy.withImplementation(
@@ -310,5 +334,34 @@ describe('base configuration', () => {
 				expect(entry.values().length).toBe(1);
 			},
 		);
+	});
+
+	function inspectorModulesEntryWithCore(version: string) {
+		const getDependencyVersionSpy = jest.spyOn(
+			dependenciesHelpers,
+			'getDependencyVersion',
+		);
+		let entry: ReturnType<Config['entryPoints']['get']> | undefined;
+		getDependencyVersionSpy.withImplementation(
+			(name) => (name === '@nativescript/core' ? version : null),
+			() => {
+				init({
+					android: true,
+				});
+
+				entry = base(new Config()).entryPoints.get(
+					'tns_modules/inspector_modules',
+				);
+			},
+		);
+		return entry;
+	}
+
+	it('includes inspector_modules on android for a prerelease @nativescript/core >= 8.7.0', () => {
+		expect(inspectorModulesEntryWithCore('9.2.0-next.18')).toBeDefined();
+	});
+
+	it('leaves inspector_modules out on android when @nativescript/core is < 8.7.0', () => {
+		expect(inspectorModulesEntryWithCore('8.6.5')).toBeUndefined();
 	});
 });

@@ -5,6 +5,7 @@ import { GridLayout } from '../grid-layout';
 import { RootLayout, RootLayoutOptions, ShadeCoverOptions, TransitionAnimation } from '.';
 import { Animation } from '../../animation';
 import { AnimationDefinition } from '../../animation/animation-types';
+import { isCancelError } from '../../animation/animation-shared';
 import { isNumber } from '../../../utils/types';
 import { _findRootLayoutById, _pushIntoRootLayoutStack, _removeFromRootLayoutStack, _geRootLayoutFromStack } from './root-layout-stack';
 
@@ -83,20 +84,27 @@ export class RootLayoutBase extends GridLayout {
 			toOpen.push(
 				new Promise<void>((res, rej) => {
 					setTimeout(() => {
+						// An animation on a view closed before this tick would wait for it forever
+						if (!this.hasChild(view)) {
+							res();
+
+							return;
+						}
 						// only apply initial state and animate after the first tick - ensures safe areas and other measurements apply correctly
 						this.applyInitialState(view, enterAnimationDefinition);
-						this.getEnterAnimation(view, enterAnimationDefinition)
-							.play()
-							.then(
-								() => {
+						this.playToEnd(this.getEnterAnimation(view, enterAnimationDefinition)).then(
+							(finished) => {
+								// The exit animation owns the view's state once the popup is closing
+								if (finished || this.getPopupIndex(view) > -1) {
 									this.applyDefaultState(view);
 									view.notify({ eventName: 'opened', object: view });
-									res();
-								},
-								(err) => {
-									rej(new Error(`Error playing enter animation: ${err}`));
-								},
-							);
+								}
+								res();
+							},
+							(err) => {
+								rej(new Error(`Error playing enter animation: ${err}`));
+							},
+						);
 					});
 				}),
 			);
@@ -135,7 +143,10 @@ export class RootLayoutBase extends GridLayout {
 			const poppedView = this._popupViews[popupIndex];
 			const cleanupAndFinish = () => {
 				view.notify({ eventName: 'closed', object: view });
-				this.removeChild(view);
+				// Removing the view mid-animation is one of the ways to cancel it
+				if (this.hasChild(view)) {
+					this.removeChild(view);
+				}
 				resolve();
 			};
 			// use exitAnimation that is passed in and fallback to the exitAnimation passed in when opening
@@ -148,12 +159,14 @@ export class RootLayoutBase extends GridLayout {
 
 			toClose.push(
 				new Promise<void>((res, rej) => {
-					if (exitAnimationDefinition) {
-						this.getExitAnimation(view, exitAnimationDefinition)
-							.play()
-							.then(res, (err) => {
+					// A view without a native view would wait to be loaded before closing
+					if (exitAnimationDefinition && view.nativeViewProtected) {
+						this.playToEnd(this.getExitAnimation(view, exitAnimationDefinition)).then(
+							() => res(),
+							(err) => {
 								rej(new Error(`Error playing exit animation: ${err}`));
-							});
+							},
+						);
 					} else {
 						res();
 					}
@@ -301,17 +314,20 @@ export class RootLayoutBase extends GridLayout {
 
 			const exitAnimation = this.getViewExitState(view);
 			if (animated && exitAnimation) {
-				this.getExitAnimation(view, exitAnimation)
-					.play()
-					.then(() => {
+				this.playToEnd(this.getExitAnimation(view, exitAnimation))
+					.then((finished) => {
+						if (!finished && this.getPopupIndex(view) === -1) {
+							return;
+						}
 						this._bringToFront(view);
 						const initialState = this.getViewInitialState(currentView.view);
 						if (initialState) {
 							this.applyInitialState(view, initialState);
-							this.getEnterAnimation(view, initialState)
-								.play()
-								.then(() => {
-									this.applyDefaultState(view);
+							this.playToEnd(this.getEnterAnimation(view, initialState))
+								.then((finished) => {
+									if (finished || this.getPopupIndex(view) > -1) {
+										this.applyDefaultState(view);
+									}
 								})
 								.catch((ex) => {
 									reject(new Error(`Error playing enter animation: ${ex}`));
@@ -335,6 +351,20 @@ export class RootLayoutBase extends GridLayout {
 			}
 			resolve();
 		});
+	}
+
+	// Resolves to false when the animation was cancelled, e.g. replaced by another one or its view torn down
+	private playToEnd(animation: Animation): Promise<boolean> {
+		return animation.play().then(
+			() => true,
+			(err) => {
+				if (isCancelError(err)) {
+					return false;
+				}
+
+				throw err;
+			},
+		);
 	}
 
 	private getPopupIndex(view: View): number {

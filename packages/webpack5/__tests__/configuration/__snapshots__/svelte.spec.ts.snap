@@ -31,7 +31,7 @@ exports[`svelte 5 configuration for android 1`] = `
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
@@ -41,10 +41,10 @@ exports[`svelte 5 configuration for android 1`] = `
       '...'
     ],
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'tns-core-modules': '@nativescript/core'
@@ -136,6 +136,21 @@ exports[`svelte 5 configuration for android 1`] = `
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'android',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -318,7 +333,7 @@ exports[`svelte 5 configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos).(w+)$/
+      /\\.(ios|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -334,10 +349,12 @@ exports[`svelte 5 configuration for android 1`] = `
         __ANDROID__: true,
         __IOS__: false,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process'
       }
     ),
@@ -421,7 +438,7 @@ exports[`svelte 5 configuration for ios 1`] = `
   },
   resolve: {
     fallback: {
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts'
+      module: '<webpack-root>/src/polyfills/module.ts'
     },
     fullySpecified: false,
     symlinks: true,
@@ -431,10 +448,10 @@ exports[`svelte 5 configuration for ios 1`] = `
       '...'
     ],
     alias: {
-      'mdn-data/css/properties.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-properties.ts',
-      'mdn-data/css/syntaxes.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-syntaxes.ts',
-      'mdn-data/css/at-rules.json': '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/mdn-data-at-rules.ts',
-      module: '/Users/nstudio/Documents/github/NativeScript/NativeScript/packages/webpack5/src/polyfills/module.ts',
+      'mdn-data/css/properties.json': '<webpack-root>/src/polyfills/mdn-data-properties.ts',
+      'mdn-data/css/syntaxes.json': '<webpack-root>/src/polyfills/mdn-data-syntaxes.ts',
+      'mdn-data/css/at-rules.json': '<webpack-root>/src/polyfills/mdn-data-at-rules.ts',
+      module: '<webpack-root>/src/polyfills/module.ts',
       '~': '__jest__/src',
       '@': '__jest__/src',
       'tns-core-modules': '@nativescript/core'
@@ -526,6 +543,21 @@ exports[`svelte 5 configuration for ios 1`] = `
           /* config.module.rule('ts').use('native-class-strip-loader') */
           {
             loader: 'native-class-strip-loader'
+          }
+        ]
+      },
+      /* config.module.rule('native-namespace-imports') */
+      {
+        enforce: 'post',
+        test: /\\.(m?js|tsx?)$/,
+        use: [
+          /* config.module.rule('native-namespace-imports').use('native-interop-loader') */
+          {
+            loader: 'native-interop-loader',
+            options: {
+              platform: 'ios',
+              phase: 'namespaces'
+            }
           }
         ]
       },
@@ -708,7 +740,7 @@ exports[`svelte 5 configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos).(w+)$/
+      /\\.(android|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -724,10 +756,12 @@ exports[`svelte 5 configuration for ios 1`] = `
         __ANDROID__: false,
         __IOS__: true,
         __VISIONOS__: false,
+        __TVOS__: false,
         __APPLE__: true,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
+        'global.isTvOS': false,
         process: 'global.process'
       }
     ),
@@ -1104,7 +1138,7 @@ exports[`svelte configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos).(w+)$/
+      /\\.(ios|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1501,7 +1535,7 @@ exports[`svelte configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos).(w+)$/
+      /\\.(android|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(

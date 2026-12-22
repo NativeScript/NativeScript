@@ -5,11 +5,11 @@ import { ShadowCSSValues } from '../styling/css-shadow';
 // Requires
 import { Font } from '../styling/font';
 import { iosAccessibilityAdjustsFontSizeProperty, iosAccessibilityMaxFontScaleProperty, iosAccessibilityMinFontScaleProperty } from '../../accessibility/accessibility-properties';
-import { TextBaseCommon, textProperty, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, lineHeightProperty, maxLinesProperty, resetSymbol } from './text-base-common';
+import { TextBaseCommon, getPhysicalTextAlignment, getTextAlignmentDirection, textProperty, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textTransformProperty, textShadowProperty, textStrokeProperty, letterSpacingProperty, lineHeightProperty, maxLinesProperty, resetSymbol } from './text-base-common';
 import { Color } from '../../color';
 import { FormattedString } from './formatted-string';
 import { Span } from './span';
-import { colorProperty, fontInternalProperty, fontScaleInternalProperty } from '../styling/style-properties';
+import { colorProperty, directionProperty, fontInternalProperty, fontScaleInternalProperty } from '../styling/style-properties';
 import { Length } from '../styling/length-shared';
 import { StrokeCSSValues } from '../styling/css-stroke';
 import { isString, isNullOrUndefined } from '../../utils/types';
@@ -37,7 +37,7 @@ class UILabelClickHandlerImpl extends NSObject {
 
 			// This offset along with setting paragraph style alignment will achieve perfect horizontal alignment for NSTextContainer
 			let offsetXMultiplier: number;
-			switch (owner.textAlignment) {
+			switch (getPhysicalTextAlignment(owner.textAlignment, getTextAlignmentDirection(owner))) {
 				case 'center':
 					offsetXMultiplier = 0.5;
 					break;
@@ -246,7 +246,7 @@ export class TextBase extends TextBaseCommon {
 
 	[textAlignmentProperty.setNative](value: CoreTypes.TextAlignmentType) {
 		const nativeView = <UITextField | UITextView | UILabel>this.nativeTextViewProtected;
-		switch (value) {
+		switch (getPhysicalTextAlignment(value, getTextAlignmentDirection(this))) {
 			case 'left':
 				nativeView.textAlignment = NSTextAlignment.Left;
 				break;
@@ -262,6 +262,14 @@ export class TextBase extends TextBaseCommon {
 			default:
 				nativeView.textAlignment = NSTextAlignment.Natural;
 				break;
+		}
+	}
+
+	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {
+		super[directionProperty.setNative](value);
+		const textAlignment = this.style.textAlignment;
+		if (textAlignment === CoreTypes.TextAlignment.start || textAlignment === CoreTypes.TextAlignment.end) {
+			this[textAlignmentProperty.setNative](textAlignment);
 		}
 	}
 

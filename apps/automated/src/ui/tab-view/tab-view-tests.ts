@@ -273,11 +273,14 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		const tabView = this.testView;
 		tabView.items = this._createItems(10);
 		this.waitUntilTestElementIsLoaded();
-		if (tabView.ios) {
+		// iOS 27+ configures UITabBarController via `tabs` (`viewControllers` is null) and
+		// does not create the legacy `viewControllers` "More" parented controllers.
+		const usesLegacyViewControllers = Boolean(tabView.ios && tabView.ios.viewControllers);
+		if (usesLegacyViewControllers) {
 			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
 		}
 		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
-		if (tabView.ios) {
+		if (usesLegacyViewControllers) {
 			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
 		}
 
@@ -290,11 +293,12 @@ export class TabViewTest extends UITest<tabViewModule.TabView> {
 		const tabView = this.testView;
 		tabView.items = this._createItems(10);
 		this.waitUntilTestElementIsLoaded();
-		if (tabView.ios) {
+		const usesLegacyViewControllers = Boolean(tabView.ios && tabView.ios.viewControllers);
+		if (usesLegacyViewControllers) {
 			TKUnit.waitUntilReady(() => tabViewTestsNative.getMoreControllers(tabView).controllers.length > 0, 1);
 		}
 		const { tabBarController, controllers } = tabViewTestsNative.getMoreControllers(tabView);
-		if (tabView.ios) {
+		if (usesLegacyViewControllers) {
 			TKUnit.assert(controllers.length > 0, 'UIKit should parent the "More" tabs controllers to the tab bar controller.');
 		}
 

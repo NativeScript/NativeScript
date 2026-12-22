@@ -78,6 +78,37 @@ server itself knows no device address. Relevant settings:
 - `NS_HMR_HOST=<host[:port]>` — point every device at an explicit host (CI / tunnels).
 - `NS_HMR_NO_ADB_REVERSE=1` — don't tunnel Android devices with `adb reverse`.
 
+### When the dev server is unreachable
+
+An HMR app launched while its dev server is down, or out of the device's reach,
+boots an offline copy of the app instead, says so in a dismissable notice, and
+restarts into a live session once the server answers. The dev server keeps that
+copy on the device (in `ns-vite-dev-snapshot/`) as you work, without restarting
+the app. What the copy holds is the `offlineFallback` setting:
+
+| Value | Offline, the app runs |
+| --- | --- |
+| `'snapshot'` (default) | The modules the device last loaded from the dev server. Code it never loaded, such as a lazy route never opened, is missing. |
+| `'build'` | A full development build, the one `--no-hmr` builds, which the dev server keeps current with `vite build --watch` alongside itself. Each save rebuilds it. |
+| `'off'` | Nothing: the app shows that the dev server is unreachable. |
+
+Set it with the `nativescriptDevServer` plugin in any Vite config:
+
+```ts
+import { defineConfig, mergeConfig } from 'vite';
+import { nativescriptDevServer, typescriptConfig } from '@nativescript/vite';
+
+export default defineConfig(({ mode }) =>
+	mergeConfig(typescriptConfig({ mode }), {
+		plugins: [nativescriptDevServer({ offlineFallback: 'build' })],
+	}),
+);
+```
+
+Every flavor config, including a framework package's, takes it in its `baseConfig` option too
+(`typescriptConfig({ mode }, { baseConfig: { offlineFallback: 'build' } })`), and
+`--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
+
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:
@@ -201,6 +232,84 @@ export default {
 
 3) Enjoy Vite.
 
+### Dependency configs (`nativescript.vite.mjs`)
+
+A dependency listed in the app's `package.json` can ship a `nativescript.vite.mjs` at its
+root (`@nativescript/tailwind` does, for its PostCSS chain). The flavor configs apply each
+one, in dependency order, as their last step, and return the result.
+
+Its default export is either a Vite config, which is merged in, or a function. The function
+gets the config built so far (the flavor's whole config, plus what earlier dependencies
+applied) and what the build is for. Like a Vite plugin's `config` hook, it can change that
+config in place, to remove or replace what merging can't, and it can return a config to
+merge:
+
+```js
+// nativescript.vite.mjs
+export default (config, { mode, platform, hmr, flavor }) => {
+	config.resolve.conditions = config.resolve.conditions.filter((condition) => condition !== 'browser');
+	return { define: { __MY_PLUGIN_PLATFORM__: JSON.stringify(platform) } };
+};
+```
+
+Its plugins go at the end of the plugin list; one that must run earlier sets `enforce: 'pre'`.
+
+The file is loaded synchronously while the flavor config runs, so it can't use a top-level
+`await`; the build stops with an error naming the dependency. Async work belongs in a plugin
+hook.
+
+Your `vite.config` gets the final config, so it has the last word on all of it:
+
+```ts
+import { defineConfig, type PluginOption } from 'vite';
+import { typescriptConfig } from '@nativescript/vite/typescript';
+
+export default defineConfig(({ mode }) => {
+	const config = typescriptConfig({ mode });
+	config.define = { ...config.define, __MY_FLAG__: 'true' };
+	// Drop a plugin a dependency adds:
+	config.plugins = (config.plugins as PluginOption[]).flat(Infinity as 1).filter((plugin: any) => plugin?.name !== 'some-dependency-plugin');
+	return config;
+});
+```
+
+`mergeConfig(typescriptConfig({ mode }), { ... })` works the same way: your values win.
+
+As in Vite, nothing is copied for you: `mergeConfig` shares nested objects between the configs
+it merges and its result. Each flavor config call builds a new config, but an object that a
+dependency's `nativescript.vite.mjs` creates once, outside its function, is shared by every call,
+and your config is evaluated again when the dev server restarts. So change nested values with
+`mergeConfig`, or by replacing them, rather than in place:
+
+```ts
+// Adds the plugin again on each restart if the dependency shares the array:
+config.css.postcss.plugins.push(myPlugin);
+
+// Safe:
+return mergeConfig(config, { css: { postcss: { plugins: [myPlugin] } } });
+```
+
+A dependency avoids this by exporting a function that creates its objects on each call.
+
+To choose which dependencies' configs apply, pass `dependencyConfigs` in the flavor config's `baseConfig` option.
+Left-out dependencies' files aren't loaded at all:
+
+```ts
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { exclude: ['some-plugin'] } } }); // all but these
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { include: ['@nativescript/tailwind'] } } }); // only these
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: { scope: 'workspace' } } }); // the workspace's too
+typescriptConfig({ mode }, { baseConfig: { dependencyConfigs: false } }); // none
+```
+
+| Option | Meaning |
+|--------|---------|
+| `scope` | Whose `package.json` files are read for `dependencies` and `devDependencies`: the app's (`'app'`, the default), or with `'workspace'` the app's, then each one above it up to the monorepo's root. Use `'workspace'` when plugins are declared at the root of a monorepo. Outside one, both are the same. |
+| `include` | Exactly these packages apply, in this order, whether or not any `package.json` lists them. They are looked up in `node_modules` from the app's directory upwards. One that isn't installed stops the build, and one without a `nativescript.vite.mjs` gives a warning. Can't be combined with `scope`. |
+| `exclude` | These packages are left out, even when `include` names them. |
+
+A config built on `baseConfig` from `@nativescript/vite/framework` passes the same
+`dependencyConfigs` to `baseConfig`.
+
 ### Runtime builtin modules (`ns:` / `node:`)
 
 The NativeScript runtimes provide builtin modules under the `ns:` scheme (`ns:util`, `ns:module`, `ns:worker_threads`, …) and resolve them themselves. Every `ns:` import is left as-is in the output, including modules added in future runtime versions, and so is `node:module`. This covers `vite build`, workers and HMR dev sessions.
@@ -267,7 +376,7 @@ const require = createRequire('app:///');
 
 `app:///` is the app root, so `app:///x` is the same file as `~/x`.
 
-Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they throw, because the session replaces the runtime's global `require` with one that throws. Set `NS_VITE_STRICT_REQUIRE=0` to turn that check off.
+Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they reach the runtime's global `require`, which resolves from the app root too. Set `NS_VITE_STRICT_REQUIRE=1` to make them throw instead: the session then replaces the runtime's global `require` with one that throws for anything but the runtime's `ns:` and `node:` builtins, which it passes to the runtime's own `require` with a warning, once per specifier. Builtins resolve the same from any base, so tools that evaluate `require("ns:runtime")` in the app, such as DevTools, keep working.
 
 ### Build output
 
@@ -281,6 +390,32 @@ A build (release, or a `--no-hmr` run) writes these files at the app root:
 - The app's `assets/` and `fonts/` folders (in the app source folder, e.g. `src/`), copied as-is.
 
 Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
+
+### Copying other files
+
+The `assets/` and `fonts/` folders are copied with [`vite-plugin-static-copy`](https://github.com/sapphi-red/vite-plugin-static-copy). To ship other files, such as fonts or images kept in a shared folder outside the app, add your own `viteStaticCopy()` to the config. `dest` is relative to the app root on the device:
+
+```ts
+import { defineConfig, mergeConfig, UserConfig } from 'vite';
+import { viteStaticCopy } from 'vite-plugin-static-copy';
+import { typescriptConfig } from '@nativescript/vite/typescript';
+
+export default defineConfig(({ mode }): UserConfig => {
+	return mergeConfig(typescriptConfig({ mode }), {
+		plugins: [
+			viteStaticCopy({
+				// `stripBase` drops the source folders from the copied path: ../../libs/shared/fonts → 3.
+				targets: [{ src: '../../libs/shared/fonts/*', dest: 'fonts', rename: { stripBase: 3 } }],
+				watch: { reloadPageOnChange: true },
+			}),
+		],
+	});
+});
+```
+
+Every `viteStaticCopy()` in the config copies into builds and HMR dev sessions alike. In an HMR session the dev server runs the copies into the directory the CLI syncs to the device (`.ns-vite-build/<platform>`), rather than serving the files over HTTP as it would for a browser. The session starts by emptying that directory, except the offline copy in `ns-vite-dev-snapshot/`. From then on, every file in it goes to the device, including files a target with an absolute `dest` writes there. As in a build, a target that writes outside it doesn't reach the device.
+
+With `watch.reloadPageOnChange`, a change to a copied file copies it again, syncs the changed and deleted files to the device, and then restarts the app. Without it, `vite-plugin-static-copy` reports no change, and the change reaches the device at the next `ns run`. Other copy plugins run only in builds (`--no-hmr` and release).
 
 ### CSS
 

@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import Config from 'webpack-chain';
 
 import svelte from '../../src/configuration/svelte';
@@ -23,6 +26,24 @@ function withSvelteVersion<T>(version: string | null, fn: () => T): T {
 	}
 }
 
+// A root with no node_modules above it, so the workspace's own svelte install can't resolve.
+function withoutInstalledSvelte<T>(packageJson: object, fn: () => T): T {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-webpack-svelte-'));
+	const rootSpy = jest
+		.spyOn(projectHelpers, 'getProjectRootPath')
+		.mockReturnValue(root);
+	const packageJsonSpy = jest
+		.spyOn(projectHelpers, 'getPackageJson')
+		.mockReturnValue(packageJson);
+	try {
+		return fn();
+	} finally {
+		rootSpy.mockRestore();
+		packageJsonSpy.mockRestore();
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+}
+
 function svelteLoaderOptions(config: Config) {
 	return config.module.rule('svelte').use('svelte-loader').get('options');
 }
@@ -41,14 +62,19 @@ describe('svelte configuration', () => {
 
 	it('keeps the Svelte 4 config when the svelte version cannot be detected', () => {
 		init({ ios: true });
-		const svelte4 = withSvelteVersion('4.2.19', () =>
-			svelte(new Config()).toString(),
-		);
-		const undetected = withSvelteVersion(null, () =>
-			svelte(new Config()).toString(),
-		);
+		withoutInstalledSvelte(
+			{ main: 'src/app.js', devDependencies: { typescript: '*' } },
+			() => {
+				const svelte4 = withSvelteVersion('4.2.19', () =>
+					svelte(new Config()).toString(),
+				);
+				const undetected = withSvelteVersion(null, () =>
+					svelte(new Config()).toString(),
+				);
 
-		expect(undetected).toBe(svelte4);
+				expect(undetected).toBe(svelte4);
+			},
+		);
 	});
 });
 
@@ -131,20 +157,16 @@ describe('svelte 5 configuration', () => {
 	});
 
 	it('detects Svelte 5 from the declared dependency when it is not installed', () => {
-		const packageJsonSpy = jest
-			.spyOn(projectHelpers, 'getPackageJson')
-			.mockReturnValue({
+		init({ ios: true });
+		const config = withoutInstalledSvelte(
+			{
 				main: 'src/app.js',
 				devDependencies: { svelte: '^5.59.0', typescript: '*' },
-			});
-		try {
-			init({ ios: true });
-			const config = withSvelteVersion(null, () => svelte(new Config()));
+			},
+			() => withSvelteVersion(null, () => svelte(new Config())),
+		);
 
-			expect(config.resolve.alias.has('svelte$')).toBe(false);
-			expect(config.resolve.get('conditionNames')).toContain('svelte');
-		} finally {
-			packageJsonSpy.mockRestore();
-		}
+		expect(config.resolve.alias.has('svelte$')).toBe(false);
+		expect(config.resolve.get('conditionNames')).toContain('svelte');
 	});
 });

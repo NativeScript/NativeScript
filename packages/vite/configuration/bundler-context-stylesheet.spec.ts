@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const fixture = vi.hoisted(() => ({ root: '', flags: {} as Record<string, unknown> }));
 
 vi.mock('./base.js', () => ({ baseConfig: vi.fn(() => ({})) }));
+vi.mock('../helpers/external-configs.js', () => ({ applyDependencyConfigs: (config: unknown) => config }));
 vi.mock('../helpers/typescript-check.js', () => ({ getTypeCheckPlugins: vi.fn(() => []) }));
 vi.mock('../helpers/cli-flags.js', () => ({ getCliFlags: () => fixture.flags, resolvePlatform: () => 'ios' }));
 vi.mock('../helpers/project.js', () => ({

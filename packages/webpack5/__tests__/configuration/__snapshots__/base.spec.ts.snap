@@ -302,7 +302,7 @@ exports[`base configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos).(w+)$/
+      /\\.(ios|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -684,7 +684,7 @@ exports[`base configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos).(w+)$/
+      /\\.(android|visionos|tvos)\\.(\\w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(

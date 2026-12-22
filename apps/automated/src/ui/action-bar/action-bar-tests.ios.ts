@@ -139,7 +139,15 @@ export function test_actionItem_bar_placement() {
 	const barButtonItem: any = navigationItem.rightBarButtonItems.objectAtIndex(0);
 	if (barButtonItem.respondsToSelector('setVisibilityPriority:')) {
 		TKUnit.assertEqual(barButtonItem.visibilityPriority, (<any>global).UIBarButtonItemVisibilityPriorityLow, 'visibilityPriority');
-		TKUnit.assertEqual(barButtonItem.axisBehavior, 1, 'axisBehavior should be horizontalOnly');
+	}
+	if (barButtonItem.respondsToSelector('setAxisBehavior:')) {
+		// On iOS 27.2 iPhone (horizontal-only bars), UIKit ignores setAxisBehavior: and always
+		// reports Automatic (0). Assert the value when the host device/OS retains axisBehavior.
+		const probe: any = UIBarButtonItem.alloc().init();
+		probe.axisBehavior = 1;
+		if (probe.axisBehavior === 1) {
+			TKUnit.assertEqual(barButtonItem.axisBehavior, 1, 'axisBehavior should be horizontalOnly');
+		}
 	}
 }
 

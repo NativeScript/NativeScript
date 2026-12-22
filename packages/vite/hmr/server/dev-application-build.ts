@@ -1,5 +1,6 @@
 import { build, normalizePath, type Plugin, type ViteDevServer } from 'vite';
 import path from 'node:path';
+import { nsSkipStaticCopyPlugin } from './dev-static-copy.js';
 
 export interface AppComponent {
 	absolutePath: string;
@@ -81,7 +82,7 @@ export async function buildDevApplication(server: ViteDevServer, component: AppC
 		mode: server.config.mode,
 		logLevel: 'warn',
 		clearScreen: false,
-		plugins: [devApplicationBuildPlugin(component, (ids) => (moduleIds = ids))],
+		plugins: [devApplicationBuildPlugin(component, (ids) => (moduleIds = ids)), nsSkipStaticCopyPlugin()],
 	});
 	const outputs = (Array.isArray(result) ? result : [result]) as Array<{ output?: OutputItem[] }>;
 	return collectDevApplicationOutput(

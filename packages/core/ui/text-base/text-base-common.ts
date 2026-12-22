@@ -11,6 +11,7 @@ import { Property, CssProperty, InheritedCssProperty, makeValidator, makeParser 
 import { Style } from '../styling/style';
 import { Observable } from '../../data/observable';
 import { CoreTypes } from '../../core-types';
+import { layout } from '../../utils/layout-helper';
 import { TextBase as TextBaseDefinition } from '.';
 import { ShadowCSSValues, parseCSSShadow } from '../styling/css-shadow';
 import { StrokeCSSValues, parseCSSStroke } from '../styling/css-stroke';
@@ -283,7 +284,47 @@ export function getClosestPropertyValue<T>(property: CssProperty<any, T>, span: 
 	}
 }
 
-const textAlignmentConverter = makeParser<CoreTypes.TextAlignmentType>(makeValidator<CoreTypes.TextAlignmentType>('left', 'center', 'right', 'justify'));
+/**
+ * Resolves logical `start` and `end` text alignment to `left` or `right` for a layout direction.
+ * @param value Text alignment value.
+ * @param direction Layout direction of the view.
+ * @returns The physical text alignment.
+ */
+export function getPhysicalTextAlignment(value: CoreTypes.TextAlignmentType, direction: CoreTypes.LayoutDirectionType): CoreTypes.TextAlignmentType {
+	const isRtl = direction === CoreTypes.LayoutDirection.rtl;
+	switch (value) {
+		case CoreTypes.TextAlignment.start:
+			return isRtl ? CoreTypes.TextAlignment.right : CoreTypes.TextAlignment.left;
+		case CoreTypes.TextAlignment.end:
+			return isRtl ? CoreTypes.TextAlignment.left : CoreTypes.TextAlignment.right;
+		default:
+			return value;
+	}
+}
+
+/**
+ * Gets the layout direction that logical `start` and `end` text alignment resolve against.
+ * Uses the view's own `direction` when set, otherwise the layout direction of its window,
+ * so unstyled and `start` aligned text line up on RTL devices.
+ * @param view The view to resolve the direction for.
+ * @returns The layout direction.
+ */
+export function getTextAlignmentDirection(view: View): CoreTypes.LayoutDirectionType {
+	if (view.direction) {
+		return view.direction;
+	}
+
+	if (layout.hasRtlSupport()) {
+		const windowDirection = view.getNativeWindow?.()?.layoutDirection();
+		if (windowDirection) {
+			return windowDirection;
+		}
+	}
+
+	return CoreTypes.LayoutDirection.ltr;
+}
+
+const textAlignmentConverter = makeParser<CoreTypes.TextAlignmentType>(makeValidator<CoreTypes.TextAlignmentType>('left', 'center', 'right', 'justify', 'start', 'end'));
 export const textAlignmentProperty = new InheritedCssProperty<Style, CoreTypes.TextAlignmentType>({
 	name: 'textAlignment',
 	cssName: 'text-align',

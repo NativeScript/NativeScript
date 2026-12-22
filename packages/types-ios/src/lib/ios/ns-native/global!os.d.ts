@@ -1,0 +1,50 @@
+/// <reference path="./ns!os.d.ts" />
+declare var OS_os_activity: typeof import("ns:native/ios/os").OS_os_activity;
+type OS_os_activity = import("ns:native/ios/os").OS_os_activity;
+declare var OS_os_log: typeof import("ns:native/ios/os").OS_os_log;
+type OS_os_log = import("ns:native/ios/os").OS_os_log;
+declare var __dso_handle: typeof import("ns:native/ios/os").__dso_handle;
+declare function _os_activity_create(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_create>): ReturnType<typeof import("ns:native/ios/os")._os_activity_create>;
+declare var _os_activity_current: typeof import("ns:native/ios/os")._os_activity_current;
+declare function _os_activity_initiate(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_initiate>): ReturnType<typeof import("ns:native/ios/os")._os_activity_initiate>;
+declare function _os_activity_initiate_f(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_initiate_f>): ReturnType<typeof import("ns:native/ios/os")._os_activity_initiate_f>;
+declare function _os_activity_label_useraction(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_label_useraction>): ReturnType<typeof import("ns:native/ios/os")._os_activity_label_useraction>;
+declare var _os_activity_none: typeof import("ns:native/ios/os")._os_activity_none;
+declare function _os_activity_set_breadcrumb(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_set_breadcrumb>): ReturnType<typeof import("ns:native/ios/os")._os_activity_set_breadcrumb>;
+declare function _os_activity_start(...args: Parameters<typeof import("ns:native/ios/os")._os_activity_start>): ReturnType<typeof import("ns:native/ios/os")._os_activity_start>;
+declare function _os_log_create(...args: Parameters<typeof import("ns:native/ios/os")._os_log_create>): ReturnType<typeof import("ns:native/ios/os")._os_log_create>;
+declare function _os_log_debug_impl(...args: Parameters<typeof import("ns:native/ios/os")._os_log_debug_impl>): ReturnType<typeof import("ns:native/ios/os")._os_log_debug_impl>;
+declare var _os_log_default: typeof import("ns:native/ios/os")._os_log_default;
+declare var _os_log_disabled: typeof import("ns:native/ios/os")._os_log_disabled;
+declare function _os_log_error_impl(...args: Parameters<typeof import("ns:native/ios/os")._os_log_error_impl>): ReturnType<typeof import("ns:native/ios/os")._os_log_error_impl>;
+declare function _os_log_fault_impl(...args: Parameters<typeof import("ns:native/ios/os")._os_log_fault_impl>): ReturnType<typeof import("ns:native/ios/os")._os_log_fault_impl>;
+declare function _os_log_impl(...args: Parameters<typeof import("ns:native/ios/os")._os_log_impl>): ReturnType<typeof import("ns:native/ios/os")._os_log_impl>;
+declare function _os_signpost_emit_with_name_impl(...args: Parameters<typeof import("ns:native/ios/os")._os_signpost_emit_with_name_impl>): ReturnType<typeof import("ns:native/ios/os")._os_signpost_emit_with_name_impl>;
+declare function _os_trace_with_buffer(...args: Parameters<typeof import("ns:native/ios/os")._os_trace_with_buffer>): ReturnType<typeof import("ns:native/ios/os")._os_trace_with_buffer>;
+declare function os_activity_apply(...args: Parameters<typeof import("ns:native/ios/os").os_activity_apply>): ReturnType<typeof import("ns:native/ios/os").os_activity_apply>;
+declare function os_activity_apply_f(...args: Parameters<typeof import("ns:native/ios/os").os_activity_apply_f>): ReturnType<typeof import("ns:native/ios/os").os_activity_apply_f>;
+declare function os_activity_end(...args: Parameters<typeof import("ns:native/ios/os").os_activity_end>): ReturnType<typeof import("ns:native/ios/os").os_activity_end>;
+declare var os_activity_flag_t: typeof import("ns:native/ios/os").os_activity_flag_t;
+type os_activity_flag_t = import("ns:native/ios/os").os_activity_flag_t;
+declare namespace os_activity_flag_t { type OS_ACTIVITY_FLAG_DEFAULT = import("ns:native/ios/os").os_activity_flag_t.OS_ACTIVITY_FLAG_DEFAULT; type OS_ACTIVITY_FLAG_DETACHED = import("ns:native/ios/os").os_activity_flag_t.OS_ACTIVITY_FLAG_DETACHED; type OS_ACTIVITY_FLAG_IF_NONE_PRESENT = import("ns:native/ios/os").os_activity_flag_t.OS_ACTIVITY_FLAG_IF_NONE_PRESENT; }
+declare function os_activity_get_active(...args: Parameters<typeof import("ns:native/ios/os").os_activity_get_active>): ReturnType<typeof import("ns:native/ios/os").os_activity_get_active>;
+declare function os_activity_get_identifier(...args: Parameters<typeof import("ns:native/ios/os").os_activity_get_identifier>): ReturnType<typeof import("ns:native/ios/os").os_activity_get_identifier>;
+declare function os_activity_scope_enter(...args: Parameters<typeof import("ns:native/ios/os").os_activity_scope_enter>): ReturnType<typeof import("ns:native/ios/os").os_activity_scope_enter>;
+declare function os_activity_scope_leave(...args: Parameters<typeof import("ns:native/ios/os").os_activity_scope_leave>): ReturnType<typeof import("ns:native/ios/os").os_activity_scope_leave>;
+declare var os_activity_scope_state_s: typeof import("ns:native/ios/os").os_activity_scope_state_s;
+type os_activity_scope_state_s = import("ns:native/ios/os").os_activity_scope_state_s;
+declare function os_log_create(...args: Parameters<typeof import("ns:native/ios/os").os_log_create>): ReturnType<typeof import("ns:native/ios/os").os_log_create>;
+declare function os_log_is_debug_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_log_is_debug_enabled>): ReturnType<typeof import("ns:native/ios/os").os_log_is_debug_enabled>;
+declare function os_log_is_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_log_is_enabled>): ReturnType<typeof import("ns:native/ios/os").os_log_is_enabled>;
+declare function os_log_type_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_log_type_enabled>): ReturnType<typeof import("ns:native/ios/os").os_log_type_enabled>;
+declare var os_log_type_t: typeof import("ns:native/ios/os").os_log_type_t;
+type os_log_type_t = import("ns:native/ios/os").os_log_type_t;
+declare namespace os_log_type_t { type OS_LOG_TYPE_DEFAULT = import("ns:native/ios/os").os_log_type_t.OS_LOG_TYPE_DEFAULT; type OS_LOG_TYPE_INFO = import("ns:native/ios/os").os_log_type_t.OS_LOG_TYPE_INFO; type OS_LOG_TYPE_DEBUG = import("ns:native/ios/os").os_log_type_t.OS_LOG_TYPE_DEBUG; type OS_LOG_TYPE_ERROR = import("ns:native/ios/os").os_log_type_t.OS_LOG_TYPE_ERROR; type OS_LOG_TYPE_FAULT = import("ns:native/ios/os").os_log_type_t.OS_LOG_TYPE_FAULT; }
+declare function os_signpost_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_signpost_enabled>): ReturnType<typeof import("ns:native/ios/os").os_signpost_enabled>;
+declare function os_signpost_id_generate(...args: Parameters<typeof import("ns:native/ios/os").os_signpost_id_generate>): ReturnType<typeof import("ns:native/ios/os").os_signpost_id_generate>;
+declare function os_signpost_id_make_with_pointer(...args: Parameters<typeof import("ns:native/ios/os").os_signpost_id_make_with_pointer>): ReturnType<typeof import("ns:native/ios/os").os_signpost_id_make_with_pointer>;
+declare var os_signpost_type_t: typeof import("ns:native/ios/os").os_signpost_type_t;
+type os_signpost_type_t = import("ns:native/ios/os").os_signpost_type_t;
+declare namespace os_signpost_type_t { type OS_SIGNPOST_EVENT = import("ns:native/ios/os").os_signpost_type_t.OS_SIGNPOST_EVENT; type OS_SIGNPOST_INTERVAL_BEGIN = import("ns:native/ios/os").os_signpost_type_t.OS_SIGNPOST_INTERVAL_BEGIN; type OS_SIGNPOST_INTERVAL_END = import("ns:native/ios/os").os_signpost_type_t.OS_SIGNPOST_INTERVAL_END; }
+declare function os_trace_debug_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_trace_debug_enabled>): ReturnType<typeof import("ns:native/ios/os").os_trace_debug_enabled>;
+declare function os_trace_info_enabled(...args: Parameters<typeof import("ns:native/ios/os").os_trace_info_enabled>): ReturnType<typeof import("ns:native/ios/os").os_trace_info_enabled>;

@@ -678,7 +678,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	config
 		.plugin('ContextExclusionPlugin|Other_Platforms')
 		.use(ContextExclusionPlugin, [
-			new RegExp(`\.(${otherPlatformsRE})\.(\w+)$`),
+			new RegExp(`\\.(${otherPlatformsRE})\\.(\\w+)$`),
 		]);
 
 	// Filter common undesirable warnings
@@ -765,7 +765,10 @@ function shouldIncludeInspectorModules(): boolean {
 	const platform = getPlatformName();
 	const coreVersion = getDependencyVersion('@nativescript/core');
 
-	if (coreVersion && satisfies(coreVersion, '>=8.7.0')) {
+	if (
+		coreVersion &&
+		satisfies(coreVersion, '>=8.7.0', { includePrerelease: true })
+	) {
 		return platform === 'ios' || platform === 'android';
 	}
 

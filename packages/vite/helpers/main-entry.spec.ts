@@ -17,18 +17,20 @@ afterEach(() => {
 });
 
 describe('strict global require flag', () => {
-	it('is on unless NS_VITE_STRICT_REQUIRE is a falsy spelling', () => {
-		expect(isStrictGlobalRequireEnabled({})).toBe(true);
-		for (const value of ['1', 'true', '']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(true);
-		for (const value of ['0', 'false', 'OFF', ' no ']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(false);
+	it('is on only when NS_VITE_STRICT_REQUIRE is a truthy spelling', () => {
+		expect(isStrictGlobalRequireEnabled({})).toBe(false);
+		for (const value of ['1', 'true', 'ON', ' yes ']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(true);
+		for (const value of ['', '0', 'false', 'OFF', ' no ', 'maybe']) expect(isStrictGlobalRequireEnabled({ NS_VITE_STRICT_REQUIRE: value })).toBe(false);
 	});
 
-	it.each(['ios', 'android', 'visionos', 'tvos'] as const)('makes the shadow the first import of the %s dev boot module by default', (platform) => {
+	it.each(['ios', 'android', 'visionos', 'tvos'] as const)('makes the shadow the first import of the %s dev boot module only when NS_VITE_STRICT_REQUIRE=1', (platform) => {
 		const opts = { platform, verbose: false, flavor: 'typescript' };
-		const code = generateDevBootCode(opts);
-		expect(code.split('\n').find((line) => line.startsWith('import '))).toBe(STRICT_IMPORT);
+		expect(generateDevBootCode(opts)).not.toContain(STRICT_IMPORT);
 		process.env.NS_VITE_STRICT_REQUIRE = '0';
 		expect(generateDevBootCode(opts)).not.toContain(STRICT_IMPORT);
+		process.env.NS_VITE_STRICT_REQUIRE = '1';
+		const code = generateDevBootCode(opts);
+		expect(code.split('\n').find((line) => line.startsWith('import '))).toBe(STRICT_IMPORT);
 	});
 });
 

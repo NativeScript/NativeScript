@@ -64,6 +64,21 @@ export interface IWebpackEnv {
 	nativeESClasses?: boolean;
 }
 
+/**
+ * Which dependencies' `nativescript.webpack.js` apply, by package name.
+ *
+ * - `true` (the default): those the app's package.json lists. `false`: none.
+ * - `include`: exactly these, in this order, whether or not a package.json
+ *   lists them. One that isn't installed is an error.
+ * - `scope`: whose package.json files list them: the `'app'`'s (the default),
+ *   or with `'workspace'` also each one above it, up to the workspace root.
+ * - `exclude`: leaves these out, even ones in `include`.
+ */
+export type DependencyConfigsSetting =
+	| boolean
+	| { include: string[]; exclude?: string[]; scope?: never }
+	| { scope?: 'app' | 'workspace'; exclude?: string[]; include?: never };
+
 interface IChainEntry {
 	chainFn: any;
 	order?: number;
@@ -73,6 +88,7 @@ interface IChainEntry {
 const webpackChains: IChainEntry[] = [];
 const webpackMerges: any[] = [];
 let explicitUseConfig = false;
+let dependencyConfigs: DependencyConfigsSetting = true;
 let hasInitialized = false;
 let currentPlugin: string | undefined;
 
@@ -145,6 +161,16 @@ export function useConfig(config: keyof typeof defaultConfigs | false) {
 }
 
 /**
+ * Choose which dependencies' `nativescript.webpack.js` configs apply.
+ * Applies to the next config that is resolved.
+ *
+ * @param setting `true` for the dependencies in the app's package.json (the default), `false` for none, or an object to select them.
+ */
+export function useDependencyConfigs(setting: DependencyConfigsSetting) {
+	dependencyConfigs = setting;
+}
+
+/**
  * Add a new function to be called when building the internal config using webpack-chain.
  *
  * @param chainFn A function that accepts the internal chain config, and the current environment
@@ -185,8 +211,11 @@ export function resolveChainableConfig(): Config {
 	}
 
 	// apply configs from dependencies
-	// todo: allow opt-out
-	applyExternalConfigs();
+	try {
+		applyExternalConfigs(dependencyConfigs);
+	} finally {
+		dependencyConfigs = true;
+	}
 
 	webpackChains
 		.splice(0)

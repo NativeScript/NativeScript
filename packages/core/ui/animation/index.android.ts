@@ -1,4 +1,4 @@
-import { AnimationDefinitionInternal, AnimationPromise, PropertyAnimation, AnimationBase, Properties } from './animation-common';
+import { AnimationDefinitionInternal, PropertyAnimation, AnimationBase, Properties } from './animation-common';
 import { View } from '../core/view';
 import { CubicBezierAnimationCurve } from '../../core-types/animation-types';
 import { Color } from '../../color';
@@ -6,7 +6,6 @@ import { Trace } from '../../trace';
 import { opacityProperty, backgroundColorProperty, rotateProperty, rotateXProperty, rotateYProperty, translateXProperty, translateYProperty, scaleXProperty, scaleYProperty, heightProperty, widthProperty } from '../styling/style-properties';
 import { PercentLength } from '../styling/length-shared';
 import { layout } from '../../utils/layout-helper';
-import { SDK_VERSION } from '../../utils/constants';
 import { Screen } from '../../platform/screen';
 import lazy from '../../utils/lazy';
 
@@ -107,14 +106,12 @@ function createAnimationSet(animators: android.animation.ObjectAnimator[], itera
 
 export class Animation extends AnimationBase {
 	private _animatorListener: android.animation.Animator.AnimatorListener;
-	private _nativeAnimatorsArray: any;
 	private _animatorSet: android.animation.AnimatorSet;
 	private _animators: Array<android.animation.Animator>;
 	private _propertyUpdateCallbacks: Array<Function>;
 	private _propertyResetCallbacks: Array<Function>;
 	private _valueSource: 'animation' | 'keyframe';
-	private _target: View;
-	private _resetOnFinish = true;
+	private _endingForTearDown = false;
 
 	constructor(animationDefinitions: Array<AnimationDefinitionInternal>, playSequentially?: boolean) {
 		super(animationDefinitions, playSequentially);
@@ -157,99 +154,72 @@ export class Animation extends AnimationBase {
 		});
 	}
 
-	public play(resetOnFinish?: boolean): AnimationPromise {
-		if (resetOnFinish !== undefined) {
-			this._resetOnFinish = resetOnFinish;
+	protected _startNative(): void {
+		this._animators = new Array<android.animation.Animator>();
+		this._propertyUpdateCallbacks = new Array<Function>();
+		this._propertyResetCallbacks = new Array<Function>();
+
+		for (let i = 0, length = this._propertyAnimations.length; i < length; i++) {
+			this._createAnimators(this._propertyAnimations[i]);
 		}
 
-		if (this.isPlaying) {
-			return this._rejectAlreadyPlaying();
+		const nativeAnimators = Array.create(android.animation.Animator, this._animators.length);
+		for (let i = 0, length = this._animators.length; i < length; i++) {
+			nativeAnimators[i] = this._animators[i];
 		}
 
-		const animationFinishedPromise = super.play();
-
-		if (!this._animatorSet) {
-			this._animators = new Array<android.animation.Animator>();
-			this._propertyUpdateCallbacks = new Array<Function>();
-			this._propertyResetCallbacks = new Array<Function>();
-
-			for (let i = 0, length = this._propertyAnimations.length; i < length; i++) {
-				this._createAnimators(this._propertyAnimations[i]);
-			}
-
-			this._nativeAnimatorsArray = Array.create(android.animation.Animator, this._animators.length);
-			for (let i = 0, length = this._animators.length; i < length; i++) {
-				this._nativeAnimatorsArray[i] = this._animators[i];
-			}
-
-			this._animatorSet = new android.animation.AnimatorSet();
-			this._animatorSet.addListener(this._animatorListener);
+		this._animatorSet = new android.animation.AnimatorSet();
+		this._animatorSet.addListener(this._animatorListener);
+		if (this._playSequentially) {
+			this._animatorSet.playSequentially(nativeAnimators);
+		} else {
+			this._animatorSet.playTogether(nativeAnimators);
 		}
-		this._play();
-		return animationFinishedPromise;
+
+		if (Trace.isEnabled()) {
+			Trace.write('Starting ' + this._animators.length + ' animations ' + (this._playSequentially ? 'sequentially.' : 'together.'), Trace.categories.Animation);
+		}
+
+		this._endingForTearDown = false;
+		this._animatorSet.setupStartValues();
+		this._animatorSet.start();
 	}
 
-	public cancel(): void {
-		if (!this.isPlaying) {
-			Trace.write('Animation is not currently playing.', Trace.categories.Animation, Trace.messageType.warn);
-
-			return;
-		}
-
-		Trace.write('Cancelling AnimatorSet.', Trace.categories.Animation);
-
+	protected _cancelNative(): void {
 		this._animatorSet.cancel();
+	}
+
+	protected _endNative(): void {
+		this._endingForTearDown = true;
+		this._animatorSet.end();
 	}
 
 	public _resolveAnimationCurve(curve: string | CubicBezierAnimationCurve | android.view.animation.Interpolator): android.view.animation.Interpolator {
 		return _resolveAnimationCurve(curve);
 	}
 
-	protected _play(): void {
-		if (SDK_VERSION <= 23) {
-			this._animatorSet = new android.animation.AnimatorSet();
-			this._animatorSet.addListener(this._animatorListener);
-		}
-
-		if (this._animators.length > 0) {
-			if (this._playSequentially) {
-				this._animatorSet.playSequentially(this._nativeAnimatorsArray);
-			} else {
-				this._animatorSet.playTogether(this._nativeAnimatorsArray);
-			}
-		}
-
-		if (Trace.isEnabled()) {
-			Trace.write('Starting ' + this._nativeAnimatorsArray.length + ' animations ' + (this._playSequentially ? 'sequentially.' : 'together.'), Trace.categories.Animation);
-		}
-
-		this._animatorSet.setupStartValues();
-		this._animatorSet.start();
-	}
-
 	private _onAndroidAnimationEnd() {
-		// tslint:disable-line
 		if (!this.isPlaying) {
 			// It has been cancelled
 			return;
 		}
 
 		this._propertyUpdateCallbacks.forEach((v) => v());
-		this._resolveAnimationFinishedPromise();
-
-		if (this._resetOnFinish && this._target) {
-			this._target._removeAnimation(this);
+		if (this._endingForTearDown) {
+			this._endingForTearDown = false;
+			this._settleCancelled();
+		} else {
+			this._resolveAnimationFinishedPromise();
 		}
 	}
 
 	private _onAndroidAnimationCancel() {
-		// tslint:disable-line
-		this._propertyResetCallbacks.forEach((v) => v());
-		this._resolveAnimationFinishedPromise();
-
-		if (this._target) {
-			this._target._removeAnimation(this);
+		if (!this.isPlaying) {
+			return;
 		}
+
+		this._propertyResetCallbacks.forEach((v) => v());
+		this._settleCancelled();
 	}
 
 	private _createAnimators(propertyAnimation: PropertyAnimation): void {
@@ -272,8 +242,6 @@ export class Animation extends AnimationBase {
 		if (propertyAnimation.value === null || propertyAnimation.value === undefined) {
 			throw new Error(`Animation value cannot be null or undefined; target: ${propertyAnimation.target}; property: ${propertyAnimation.property};`);
 		}
-
-		this._target = propertyAnimation.target;
 
 		const nativeView = <android.view.View>propertyAnimation.target.nativeViewProtected;
 		const animators = new Array<android.animation.Animator>();

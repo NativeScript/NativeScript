@@ -1,3 +1,20 @@
+## 9.2.1 (2026-12-21)
+
+### 🚀 Features
+
+- **types-ios:** `ns:native/ios/*` module typings, with the same globals kept over them ([#11779](https://github.com/NativeScript/NativeScript/pull/11779))
+- **types-ios:** declare the global `interop` from the `ns:*` modules in `@nativescript/runtime-types` ([#11779](https://github.com/NativeScript/NativeScript/pull/11779))
+
+### ⚠️ Upgrade Notes
+
+- `NSObject.new()` and `alloc()` are typed by their receiver, so a `static new(): Foo` override in a subclass now fails with TS2417. Delete the override: `Foo.new()` already returns `Foo`.
+- `interop.NSErrorWrapper` is no longer declared; the runtime does not have it.
+- Types that used to read as `any` because their module was not referenced now resolve, which can surface errors in app code.
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.0 (2026-12-13)
 
 ### 🚀 Features

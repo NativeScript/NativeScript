@@ -1,0 +1,355 @@
+/// <reference path="./ns!AuthenticationServices.d.ts" />
+/// <reference path="./global!UIKit.d.ts" />
+declare var ASAccountAuthenticationModificationController: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationController;
+type ASAccountAuthenticationModificationController = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationController;
+declare namespace ASAccountAuthenticationModificationController { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationController.Initializers; }
+declare var ASAccountAuthenticationModificationControllerDelegate: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationControllerDelegate;
+type ASAccountAuthenticationModificationControllerDelegate = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationControllerDelegate;
+declare var ASAccountAuthenticationModificationControllerPresentationContextProviding: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationControllerPresentationContextProviding;
+type ASAccountAuthenticationModificationControllerPresentationContextProviding = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationControllerPresentationContextProviding;
+declare var ASAccountAuthenticationModificationExtensionContext: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationExtensionContext;
+type ASAccountAuthenticationModificationExtensionContext = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationExtensionContext;
+declare namespace ASAccountAuthenticationModificationExtensionContext { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationExtensionContext.Initializers; }
+declare var ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest;
+type ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest;
+declare namespace ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationReplacePasswordWithSignInWithAppleRequest.Initializers; }
+declare var ASAccountAuthenticationModificationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationRequest;
+type ASAccountAuthenticationModificationRequest = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationRequest;
+declare namespace ASAccountAuthenticationModificationRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationRequest.Initializers; }
+declare var ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest;
+type ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest;
+declare namespace ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationUpgradePasswordToStrongPasswordRequest.Initializers; }
+declare var ASAccountAuthenticationModificationViewController: typeof import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationViewController;
+type ASAccountAuthenticationModificationViewController = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationViewController;
+declare namespace ASAccountAuthenticationModificationViewController { type Initializers = import("ns:native/ios/AuthenticationServices").ASAccountAuthenticationModificationViewController.Initializers; }
+declare var ASAuthorization: typeof import("ns:native/ios/AuthenticationServices").ASAuthorization;
+type ASAuthorization = import("ns:native/ios/AuthenticationServices").ASAuthorization;
+declare namespace ASAuthorization { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorization.Initializers; }
+declare function ASAuthorizationAllSupportedPublicKeyCredentialDescriptorTransports(...args: Parameters<typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAllSupportedPublicKeyCredentialDescriptorTransports>): ReturnType<typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAllSupportedPublicKeyCredentialDescriptorTransports>;
+declare var ASAuthorizationAppleIDButton: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButton;
+type ASAuthorizationAppleIDButton = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButton;
+declare namespace ASAuthorizationAppleIDButton { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButton.Initializers; }
+declare var ASAuthorizationAppleIDButtonStyle: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonStyle;
+type ASAuthorizationAppleIDButtonStyle = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonStyle;
+declare namespace ASAuthorizationAppleIDButtonStyle { type White = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonStyle.White; type WhiteOutline = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonStyle.WhiteOutline; type Black = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonStyle.Black; }
+declare var ASAuthorizationAppleIDButtonType: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType;
+type ASAuthorizationAppleIDButtonType = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType;
+declare namespace ASAuthorizationAppleIDButtonType { type SignIn = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType.SignIn; type Continue = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType.Continue; type SignUp = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType.SignUp; type Default = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDButtonType.Default; }
+declare var ASAuthorizationAppleIDCredential: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDCredential;
+type ASAuthorizationAppleIDCredential = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDCredential;
+declare namespace ASAuthorizationAppleIDCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDCredential.Initializers; }
+declare var ASAuthorizationAppleIDProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProvider;
+type ASAuthorizationAppleIDProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProvider;
+declare namespace ASAuthorizationAppleIDProvider { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProvider.Initializers; }
+declare var ASAuthorizationAppleIDProviderCredentialRevokedNotification: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialRevokedNotification;
+declare var ASAuthorizationAppleIDProviderCredentialState: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState;
+type ASAuthorizationAppleIDProviderCredentialState = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState;
+declare namespace ASAuthorizationAppleIDProviderCredentialState { type Revoked = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState.Revoked; type Authorized = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState.Authorized; type NotFound = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState.NotFound; type Transferred = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDProviderCredentialState.Transferred; }
+declare var ASAuthorizationAppleIDRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDRequest;
+type ASAuthorizationAppleIDRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDRequest;
+declare namespace ASAuthorizationAppleIDRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationAppleIDRequest.Initializers; }
+declare var ASAuthorizationController: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationController;
+type ASAuthorizationController = import("ns:native/ios/AuthenticationServices").ASAuthorizationController;
+declare namespace ASAuthorizationController { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationController.Initializers; }
+declare var ASAuthorizationControllerDelegate: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerDelegate;
+type ASAuthorizationControllerDelegate = import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerDelegate;
+declare var ASAuthorizationControllerPresentationContextProviding: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerPresentationContextProviding;
+type ASAuthorizationControllerPresentationContextProviding = import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerPresentationContextProviding;
+declare var ASAuthorizationControllerRequestOptions: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerRequestOptions;
+type ASAuthorizationControllerRequestOptions = import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerRequestOptions;
+declare namespace ASAuthorizationControllerRequestOptions { type PreferImmediatelyAvailableCredentials = import("ns:native/ios/AuthenticationServices").ASAuthorizationControllerRequestOptions.PreferImmediatelyAvailableCredentials; }
+declare var ASAuthorizationCredential: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationCredential;
+type ASAuthorizationCredential = import("ns:native/ios/AuthenticationServices").ASAuthorizationCredential;
+declare var ASAuthorizationError: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationError;
+type ASAuthorizationError = import("ns:native/ios/AuthenticationServices").ASAuthorizationError;
+declare namespace ASAuthorizationError { type Unknown = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.Unknown; type Canceled = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.Canceled; type InvalidResponse = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.InvalidResponse; type NotHandled = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.NotHandled; type Failed = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.Failed; type NotInteractive = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.NotInteractive; type MatchedExcludedCredential = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.MatchedExcludedCredential; type CredentialImport = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.CredentialImport; type CredentialExport = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.CredentialExport; type PreferSignInWithApple = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.PreferSignInWithApple; type DeviceNotConfiguredForPasskeyCreation = import("ns:native/ios/AuthenticationServices").ASAuthorizationError.DeviceNotConfiguredForPasskeyCreation; }
+declare var ASAuthorizationErrorDomain: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationErrorDomain;
+declare var ASAuthorizationOpenIDRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationOpenIDRequest;
+type ASAuthorizationOpenIDRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationOpenIDRequest;
+declare namespace ASAuthorizationOpenIDRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationOpenIDRequest.Initializers; }
+declare var ASAuthorizationOperationImplicit: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationOperationImplicit;
+declare var ASAuthorizationOperationLogin: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationOperationLogin;
+declare var ASAuthorizationOperationLogout: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationOperationLogout;
+declare var ASAuthorizationOperationRefresh: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationOperationRefresh;
+declare var ASAuthorizationPasswordProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordProvider;
+type ASAuthorizationPasswordProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordProvider;
+declare namespace ASAuthorizationPasswordProvider { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordProvider.Initializers; }
+declare var ASAuthorizationPasswordRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordRequest;
+type ASAuthorizationPasswordRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordRequest;
+declare namespace ASAuthorizationPasswordRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPasswordRequest.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialAssertion: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertion;
+type ASAuthorizationPlatformPublicKeyCredentialAssertion = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertion;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialAssertion { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertion.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialAssertionRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertionRequest;
+type ASAuthorizationPlatformPublicKeyCredentialAssertionRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertionRequest;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialAssertionRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialAssertionRequest.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialDescriptor: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialDescriptor;
+type ASAuthorizationPlatformPublicKeyCredentialDescriptor = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialDescriptor;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialDescriptor { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialDescriptor.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialProvider;
+type ASAuthorizationPlatformPublicKeyCredentialProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialProvider;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialProvider { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialProvider.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialRegistration: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistration;
+type ASAuthorizationPlatformPublicKeyCredentialRegistration = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistration;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialRegistration { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistration.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest;
+type ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest.Initializers; }
+declare var ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle;
+type ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle;
+declare namespace ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle { type Standard = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle.Standard; type Conditional = import("ns:native/ios/AuthenticationServices").ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle.Conditional; }
+declare var ASAuthorizationProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProvider;
+type ASAuthorizationProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationProvider;
+declare var ASAuthorizationProviderAuthorizationOperationConfigurationRemoved: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderAuthorizationOperationConfigurationRemoved;
+declare var ASAuthorizationProviderAuthorizationOperationDirectRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderAuthorizationOperationDirectRequest;
+declare var ASAuthorizationProviderExtensionAuthorizationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationRequest;
+type ASAuthorizationProviderExtensionAuthorizationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationRequest;
+declare namespace ASAuthorizationProviderExtensionAuthorizationRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationRequest.Initializers; }
+declare var ASAuthorizationProviderExtensionAuthorizationRequestHandler: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationRequestHandler;
+type ASAuthorizationProviderExtensionAuthorizationRequestHandler = import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationRequestHandler;
+declare var ASAuthorizationProviderExtensionAuthorizationResult: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationResult;
+type ASAuthorizationProviderExtensionAuthorizationResult = import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationResult;
+declare namespace ASAuthorizationProviderExtensionAuthorizationResult { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationProviderExtensionAuthorizationResult.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialAssertion: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAssertion;
+type ASAuthorizationPublicKeyCredentialAssertion = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAssertion;
+declare var ASAuthorizationPublicKeyCredentialAssertionRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAssertionRequest;
+type ASAuthorizationPublicKeyCredentialAssertionRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAssertionRequest;
+declare var ASAuthorizationPublicKeyCredentialAttachment: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttachment;
+type ASAuthorizationPublicKeyCredentialAttachment = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttachment;
+declare namespace ASAuthorizationPublicKeyCredentialAttachment { type Platform = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttachment.Platform; type CrossPlatform = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttachment.CrossPlatform; }
+declare var ASAuthorizationPublicKeyCredentialAttestationKindDirect: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttestationKindDirect;
+declare var ASAuthorizationPublicKeyCredentialAttestationKindEnterprise: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttestationKindEnterprise;
+declare var ASAuthorizationPublicKeyCredentialAttestationKindIndirect: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttestationKindIndirect;
+declare var ASAuthorizationPublicKeyCredentialAttestationKindNone: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialAttestationKindNone;
+declare var ASAuthorizationPublicKeyCredentialDescriptor: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialDescriptor;
+type ASAuthorizationPublicKeyCredentialDescriptor = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialDescriptor;
+declare var ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput;
+type ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation;
+type ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation { type Read = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.Read; type Write = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.Write; }
+declare var ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput;
+type ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobAssertionOutput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput;
+type ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput;
+type ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobRegistrationOutput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement;
+type ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement;
+declare namespace ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement { type Required = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement.Required; type Preferred = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement.Preferred; }
+declare var ASAuthorizationPublicKeyCredentialPRFAssertionInput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInput;
+type ASAuthorizationPublicKeyCredentialPRFAssertionInput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInput;
+declare namespace ASAuthorizationPublicKeyCredentialPRFAssertionInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialPRFAssertionInputValues: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInputValues;
+type ASAuthorizationPublicKeyCredentialPRFAssertionInputValues = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInputValues;
+declare namespace ASAuthorizationPublicKeyCredentialPRFAssertionInputValues { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionInputValues.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialPRFAssertionOutput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionOutput;
+type ASAuthorizationPublicKeyCredentialPRFAssertionOutput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionOutput;
+declare namespace ASAuthorizationPublicKeyCredentialPRFAssertionOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFAssertionOutput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialPRFRegistrationInput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationInput;
+type ASAuthorizationPublicKeyCredentialPRFRegistrationInput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationInput;
+declare namespace ASAuthorizationPublicKeyCredentialPRFRegistrationInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationInput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialPRFRegistrationOutput: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationOutput;
+type ASAuthorizationPublicKeyCredentialPRFRegistrationOutput = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationOutput;
+declare namespace ASAuthorizationPublicKeyCredentialPRFRegistrationOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialPRFRegistrationOutput.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialParameters: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialParameters;
+type ASAuthorizationPublicKeyCredentialParameters = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialParameters;
+declare namespace ASAuthorizationPublicKeyCredentialParameters { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialParameters.Initializers; }
+declare var ASAuthorizationPublicKeyCredentialRegistration: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialRegistration;
+type ASAuthorizationPublicKeyCredentialRegistration = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialRegistration;
+declare var ASAuthorizationPublicKeyCredentialRegistrationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialRegistrationRequest;
+type ASAuthorizationPublicKeyCredentialRegistrationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialRegistrationRequest;
+declare var ASAuthorizationPublicKeyCredentialResidentKeyPreferenceDiscouraged: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialResidentKeyPreferenceDiscouraged;
+declare var ASAuthorizationPublicKeyCredentialResidentKeyPreferencePreferred: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialResidentKeyPreferencePreferred;
+declare var ASAuthorizationPublicKeyCredentialResidentKeyPreferenceRequired: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialResidentKeyPreferenceRequired;
+declare var ASAuthorizationPublicKeyCredentialUserVerificationPreferenceDiscouraged: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialUserVerificationPreferenceDiscouraged;
+declare var ASAuthorizationPublicKeyCredentialUserVerificationPreferencePreferred: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialUserVerificationPreferencePreferred;
+declare var ASAuthorizationPublicKeyCredentialUserVerificationPreferenceRequired: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationPublicKeyCredentialUserVerificationPreferenceRequired;
+declare var ASAuthorizationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationRequest;
+type ASAuthorizationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationRequest;
+declare namespace ASAuthorizationRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationRequest.Initializers; }
+declare var ASAuthorizationScopeEmail: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationScopeEmail;
+declare var ASAuthorizationScopeFullName: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationScopeFullName;
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialAssertion: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertion;
+type ASAuthorizationSecurityKeyPublicKeyCredentialAssertion = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertion;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialAssertion { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertion.Initializers; }
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest;
+type ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest.Initializers; }
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor;
+type ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Initializers; }
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportBluetooth: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportBluetooth;
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportNFC: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportNFC;
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportUSB: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialDescriptorTransportUSB;
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialProvider;
+type ASAuthorizationSecurityKeyPublicKeyCredentialProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialProvider;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialProvider { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialProvider.Initializers; }
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialRegistration: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistration;
+type ASAuthorizationSecurityKeyPublicKeyCredentialRegistration = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistration;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialRegistration { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistration.Initializers; }
+declare var ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest;
+type ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest;
+declare namespace ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSecurityKeyPublicKeyCredentialRegistrationRequest.Initializers; }
+declare var ASAuthorizationSingleSignOnCredential: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnCredential;
+type ASAuthorizationSingleSignOnCredential = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnCredential;
+declare namespace ASAuthorizationSingleSignOnCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnCredential.Initializers; }
+declare var ASAuthorizationSingleSignOnProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnProvider;
+type ASAuthorizationSingleSignOnProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnProvider;
+declare namespace ASAuthorizationSingleSignOnProvider { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnProvider.Initializers; }
+declare var ASAuthorizationSingleSignOnRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnRequest;
+type ASAuthorizationSingleSignOnRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnRequest;
+declare namespace ASAuthorizationSingleSignOnRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationSingleSignOnRequest.Initializers; }
+declare var ASAuthorizationWebBrowserPlatformPublicKeyCredential: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredential;
+type ASAuthorizationWebBrowserPlatformPublicKeyCredential = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredential;
+declare namespace ASAuthorizationWebBrowserPlatformPublicKeyCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredential.Initializers; }
+declare var ASAuthorizationWebBrowserPlatformPublicKeyCredentialAssertionRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialAssertionRequest;
+type ASAuthorizationWebBrowserPlatformPublicKeyCredentialAssertionRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialAssertionRequest;
+declare var ASAuthorizationWebBrowserPlatformPublicKeyCredentialProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialProvider;
+type ASAuthorizationWebBrowserPlatformPublicKeyCredentialProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialProvider;
+declare var ASAuthorizationWebBrowserPlatformPublicKeyCredentialRegistrationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialRegistrationRequest;
+type ASAuthorizationWebBrowserPlatformPublicKeyCredentialRegistrationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPlatformPublicKeyCredentialRegistrationRequest;
+declare var ASAuthorizationWebBrowserPublicKeyCredentialManager: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManager;
+type ASAuthorizationWebBrowserPublicKeyCredentialManager = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManager;
+declare namespace ASAuthorizationWebBrowserPublicKeyCredentialManager { type Initializers = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManager.Initializers; }
+declare var ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState;
+type ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState;
+declare namespace ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState { type Authorized = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState.Authorized; type Denied = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState.Denied; type NotDetermined = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserPublicKeyCredentialManagerAuthorizationState.NotDetermined; }
+declare var ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialAssertionRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialAssertionRequest;
+type ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialAssertionRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialAssertionRequest;
+declare var ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialProvider: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialProvider;
+type ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialProvider = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialProvider;
+declare var ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialRegistrationRequest: typeof import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialRegistrationRequest;
+type ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialRegistrationRequest = import("ns:native/ios/AuthenticationServices").ASAuthorizationWebBrowserSecurityKeyPublicKeyCredentialRegistrationRequest;
+declare var ASCOSEAlgorithmIdentifierES256: typeof import("ns:native/ios/AuthenticationServices").ASCOSEAlgorithmIdentifierES256;
+declare var ASCOSEEllipticCurveIdentifierP256: typeof import("ns:native/ios/AuthenticationServices").ASCOSEEllipticCurveIdentifierP256;
+declare var ASCredentialIdentity: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentity;
+type ASCredentialIdentity = import("ns:native/ios/AuthenticationServices").ASCredentialIdentity;
+declare var ASCredentialIdentityStore: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStore;
+type ASCredentialIdentityStore = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStore;
+declare namespace ASCredentialIdentityStore { type Initializers = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStore.Initializers; }
+declare var ASCredentialIdentityStoreErrorCode: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorCode;
+type ASCredentialIdentityStoreErrorCode = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorCode;
+declare namespace ASCredentialIdentityStoreErrorCode { type InternalError = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorCode.InternalError; type StoreDisabled = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorCode.StoreDisabled; type StoreBusy = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorCode.StoreBusy; }
+declare var ASCredentialIdentityStoreErrorDomain: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreErrorDomain;
+declare var ASCredentialIdentityStoreState: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreState;
+type ASCredentialIdentityStoreState = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreState;
+declare namespace ASCredentialIdentityStoreState { type Initializers = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityStoreState.Initializers; }
+declare var ASCredentialIdentityTypes: typeof import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes;
+type ASCredentialIdentityTypes = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes;
+declare namespace ASCredentialIdentityTypes { type All = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes.All; type Password = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes.Password; type Passkey = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes.Passkey; type OneTimeCode = import("ns:native/ios/AuthenticationServices").ASCredentialIdentityTypes.OneTimeCode; }
+declare var ASCredentialProviderExtensionContext: typeof import("ns:native/ios/AuthenticationServices").ASCredentialProviderExtensionContext;
+type ASCredentialProviderExtensionContext = import("ns:native/ios/AuthenticationServices").ASCredentialProviderExtensionContext;
+declare namespace ASCredentialProviderExtensionContext { type Initializers = import("ns:native/ios/AuthenticationServices").ASCredentialProviderExtensionContext.Initializers; }
+declare var ASCredentialProviderViewController: typeof import("ns:native/ios/AuthenticationServices").ASCredentialProviderViewController;
+type ASCredentialProviderViewController = import("ns:native/ios/AuthenticationServices").ASCredentialProviderViewController;
+declare namespace ASCredentialProviderViewController { type Initializers = import("ns:native/ios/AuthenticationServices").ASCredentialProviderViewController.Initializers; }
+declare var ASCredentialRequest: typeof import("ns:native/ios/AuthenticationServices").ASCredentialRequest;
+type ASCredentialRequest = import("ns:native/ios/AuthenticationServices").ASCredentialRequest;
+declare var ASCredentialRequestType: typeof import("ns:native/ios/AuthenticationServices").ASCredentialRequestType;
+type ASCredentialRequestType = import("ns:native/ios/AuthenticationServices").ASCredentialRequestType;
+declare namespace ASCredentialRequestType { type Password = import("ns:native/ios/AuthenticationServices").ASCredentialRequestType.Password; type PasskeyAssertion = import("ns:native/ios/AuthenticationServices").ASCredentialRequestType.PasskeyAssertion; type PasskeyRegistration = import("ns:native/ios/AuthenticationServices").ASCredentialRequestType.PasskeyRegistration; type OneTimeCode = import("ns:native/ios/AuthenticationServices").ASCredentialRequestType.OneTimeCode; }
+declare var ASCredentialServiceIdentifier: typeof import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifier;
+type ASCredentialServiceIdentifier = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifier;
+declare namespace ASCredentialServiceIdentifier { type Initializers = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifier.Initializers; }
+declare var ASCredentialServiceIdentifierType: typeof import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifierType;
+type ASCredentialServiceIdentifierType = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifierType;
+declare namespace ASCredentialServiceIdentifierType { type Domain = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifierType.Domain; type URL = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifierType.URL; type App = import("ns:native/ios/AuthenticationServices").ASCredentialServiceIdentifierType.App; }
+declare var ASExtensionErrorCode: typeof import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode;
+type ASExtensionErrorCode = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode;
+declare namespace ASExtensionErrorCode { type Failed = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode.Failed; type UserCanceled = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode.UserCanceled; type UserInteractionRequired = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode.UserInteractionRequired; type CredentialIdentityNotFound = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode.CredentialIdentityNotFound; type MatchedExcludedCredential = import("ns:native/ios/AuthenticationServices").ASExtensionErrorCode.MatchedExcludedCredential; }
+declare var ASExtensionErrorDomain: typeof import("ns:native/ios/AuthenticationServices").ASExtensionErrorDomain;
+declare var ASExtensionLocalizedFailureReasonErrorKey: typeof import("ns:native/ios/AuthenticationServices").ASExtensionLocalizedFailureReasonErrorKey;
+declare var ASGeneratePasswordsRequest: typeof import("ns:native/ios/AuthenticationServices").ASGeneratePasswordsRequest;
+type ASGeneratePasswordsRequest = import("ns:native/ios/AuthenticationServices").ASGeneratePasswordsRequest;
+declare namespace ASGeneratePasswordsRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASGeneratePasswordsRequest.Initializers; }
+declare var ASGeneratedPassword: typeof import("ns:native/ios/AuthenticationServices").ASGeneratedPassword;
+type ASGeneratedPassword = import("ns:native/ios/AuthenticationServices").ASGeneratedPassword;
+declare namespace ASGeneratedPassword { type Initializers = import("ns:native/ios/AuthenticationServices").ASGeneratedPassword.Initializers; }
+declare var ASGeneratedPasswordKindAlphanumeric: typeof import("ns:native/ios/AuthenticationServices").ASGeneratedPasswordKindAlphanumeric;
+declare var ASGeneratedPasswordKindPassphrase: typeof import("ns:native/ios/AuthenticationServices").ASGeneratedPasswordKindPassphrase;
+declare var ASGeneratedPasswordKindStrong: typeof import("ns:native/ios/AuthenticationServices").ASGeneratedPasswordKindStrong;
+declare var ASOneTimeCodeCredential: typeof import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredential;
+type ASOneTimeCodeCredential = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredential;
+declare namespace ASOneTimeCodeCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredential.Initializers; }
+declare var ASOneTimeCodeCredentialIdentity: typeof import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialIdentity;
+type ASOneTimeCodeCredentialIdentity = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialIdentity;
+declare namespace ASOneTimeCodeCredentialIdentity { type Initializers = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialIdentity.Initializers; }
+declare var ASOneTimeCodeCredentialRequest: typeof import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialRequest;
+type ASOneTimeCodeCredentialRequest = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialRequest;
+declare namespace ASOneTimeCodeCredentialRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASOneTimeCodeCredentialRequest.Initializers; }
+declare var ASPasskeyAssertionCredential: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredential;
+type ASPasskeyAssertionCredential = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredential;
+declare namespace ASPasskeyAssertionCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredential.Initializers; }
+declare var ASPasskeyAssertionCredentialExtensionInput: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionInput;
+type ASPasskeyAssertionCredentialExtensionInput = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionInput;
+declare namespace ASPasskeyAssertionCredentialExtensionInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionInput.Initializers; }
+declare var ASPasskeyAssertionCredentialExtensionOutput: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionOutput;
+type ASPasskeyAssertionCredentialExtensionOutput = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionOutput;
+declare namespace ASPasskeyAssertionCredentialExtensionOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyAssertionCredentialExtensionOutput.Initializers; }
+declare var ASPasskeyCredentialIdentity: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialIdentity;
+type ASPasskeyCredentialIdentity = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialIdentity;
+declare namespace ASPasskeyCredentialIdentity { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialIdentity.Initializers; }
+declare var ASPasskeyCredentialRequest: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequest;
+type ASPasskeyCredentialRequest = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequest;
+declare namespace ASPasskeyCredentialRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequest.Initializers; }
+declare var ASPasskeyCredentialRequestParameters: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequestParameters;
+type ASPasskeyCredentialRequestParameters = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequestParameters;
+declare namespace ASPasskeyCredentialRequestParameters { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyCredentialRequestParameters.Initializers; }
+declare var ASPasskeyRegistrationCredential: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredential;
+type ASPasskeyRegistrationCredential = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredential;
+declare namespace ASPasskeyRegistrationCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredential.Initializers; }
+declare var ASPasskeyRegistrationCredentialExtensionInput: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionInput;
+type ASPasskeyRegistrationCredentialExtensionInput = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionInput;
+declare namespace ASPasskeyRegistrationCredentialExtensionInput { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionInput.Initializers; }
+declare var ASPasskeyRegistrationCredentialExtensionOutput: typeof import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionOutput;
+type ASPasskeyRegistrationCredentialExtensionOutput = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionOutput;
+declare namespace ASPasskeyRegistrationCredentialExtensionOutput { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasskeyRegistrationCredentialExtensionOutput.Initializers; }
+declare var ASPasswordCredential: typeof import("ns:native/ios/AuthenticationServices").ASPasswordCredential;
+type ASPasswordCredential = import("ns:native/ios/AuthenticationServices").ASPasswordCredential;
+declare namespace ASPasswordCredential { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasswordCredential.Initializers; }
+declare var ASPasswordCredentialIdentity: typeof import("ns:native/ios/AuthenticationServices").ASPasswordCredentialIdentity;
+type ASPasswordCredentialIdentity = import("ns:native/ios/AuthenticationServices").ASPasswordCredentialIdentity;
+declare namespace ASPasswordCredentialIdentity { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasswordCredentialIdentity.Initializers; }
+declare var ASPasswordCredentialRequest: typeof import("ns:native/ios/AuthenticationServices").ASPasswordCredentialRequest;
+type ASPasswordCredentialRequest = import("ns:native/ios/AuthenticationServices").ASPasswordCredentialRequest;
+declare namespace ASPasswordCredentialRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASPasswordCredentialRequest.Initializers; }
+declare var ASPublicKeyCredential: typeof import("ns:native/ios/AuthenticationServices").ASPublicKeyCredential;
+type ASPublicKeyCredential = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredential;
+declare var ASPublicKeyCredentialClientData: typeof import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientData;
+type ASPublicKeyCredentialClientData = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientData;
+declare namespace ASPublicKeyCredentialClientData { type Initializers = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientData.Initializers; }
+declare var ASPublicKeyCredentialClientDataCrossOriginValue: typeof import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientDataCrossOriginValue;
+type ASPublicKeyCredentialClientDataCrossOriginValue = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientDataCrossOriginValue;
+declare namespace ASPublicKeyCredentialClientDataCrossOriginValue { type NotSet = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientDataCrossOriginValue.NotSet; type CrossOrigin = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientDataCrossOriginValue.CrossOrigin; type SameOriginWithAncestors = import("ns:native/ios/AuthenticationServices").ASPublicKeyCredentialClientDataCrossOriginValue.SameOriginWithAncestors; }
+declare var ASSavePasswordRequest: typeof import("ns:native/ios/AuthenticationServices").ASSavePasswordRequest;
+type ASSavePasswordRequest = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequest;
+declare namespace ASSavePasswordRequest { type Initializers = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequest.Initializers; }
+declare var ASSavePasswordRequestEvent: typeof import("ns:native/ios/AuthenticationServices").ASSavePasswordRequestEvent;
+type ASSavePasswordRequestEvent = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequestEvent;
+declare namespace ASSavePasswordRequestEvent { type UserInitiated = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequestEvent.UserInitiated; type FormDidDisappear = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequestEvent.FormDidDisappear; type GeneratedPasswordFilled = import("ns:native/ios/AuthenticationServices").ASSavePasswordRequestEvent.GeneratedPasswordFilled; }
+declare var ASSettingsHelper: typeof import("ns:native/ios/AuthenticationServices").ASSettingsHelper;
+type ASSettingsHelper = import("ns:native/ios/AuthenticationServices").ASSettingsHelper;
+declare namespace ASSettingsHelper { type Initializers = import("ns:native/ios/AuthenticationServices").ASSettingsHelper.Initializers; }
+declare var ASUserAgeRange: typeof import("ns:native/ios/AuthenticationServices").ASUserAgeRange;
+type ASUserAgeRange = import("ns:native/ios/AuthenticationServices").ASUserAgeRange;
+declare namespace ASUserAgeRange { type Unknown = import("ns:native/ios/AuthenticationServices").ASUserAgeRange.Unknown; type Child = import("ns:native/ios/AuthenticationServices").ASUserAgeRange.Child; type NotChild = import("ns:native/ios/AuthenticationServices").ASUserAgeRange.NotChild; }
+declare var ASUserDetectionStatus: typeof import("ns:native/ios/AuthenticationServices").ASUserDetectionStatus;
+type ASUserDetectionStatus = import("ns:native/ios/AuthenticationServices").ASUserDetectionStatus;
+declare namespace ASUserDetectionStatus { type Unsupported = import("ns:native/ios/AuthenticationServices").ASUserDetectionStatus.Unsupported; type Unknown = import("ns:native/ios/AuthenticationServices").ASUserDetectionStatus.Unknown; type LikelyReal = import("ns:native/ios/AuthenticationServices").ASUserDetectionStatus.LikelyReal; }
+declare var ASWebAuthenticationPresentationContextProviding: typeof import("ns:native/ios/AuthenticationServices").ASWebAuthenticationPresentationContextProviding;
+type ASWebAuthenticationPresentationContextProviding = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationPresentationContextProviding;
+declare var ASWebAuthenticationSession: typeof import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSession;
+type ASWebAuthenticationSession = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSession;
+declare namespace ASWebAuthenticationSession { type Initializers = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSession.Initializers; }
+declare var ASWebAuthenticationSessionCallback: typeof import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionCallback;
+type ASWebAuthenticationSessionCallback = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionCallback;
+declare namespace ASWebAuthenticationSessionCallback { type Initializers = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionCallback.Initializers; }
+declare var ASWebAuthenticationSessionErrorCode: typeof import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorCode;
+type ASWebAuthenticationSessionErrorCode = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorCode;
+declare namespace ASWebAuthenticationSessionErrorCode { type CanceledLogin = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorCode.CanceledLogin; type PresentationContextNotProvided = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorCode.PresentationContextNotProvided; type PresentationContextInvalid = import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorCode.PresentationContextInvalid; }
+declare var ASWebAuthenticationSessionErrorDomain: typeof import("ns:native/ios/AuthenticationServices").ASWebAuthenticationSessionErrorDomain;

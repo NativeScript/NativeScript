@@ -131,6 +131,9 @@ declare module globalThis {
 
 	// used to get the rootlayout instance to add/remove childviews
 	var rootLayout: any;
+
+	/** Development builds only. */
+	var nscore: import('./dev-api').NativeScriptCoreDevApi | undefined;
 }
 declare const __DEV__: boolean;
 declare const __CSS_PARSER__: string;
