@@ -71,6 +71,26 @@ describe('nsConfigToJson', () => {
 		expect(() => nsConfigToJson()).toThrow('broken config');
 	});
 
+	it('reports an error thrown by the config when resolving the app path', async () => {
+		const dir = project({ 'cli.js': "exports.loadConfig = () => { throw new Error('broken config'); };" });
+		runBy(dir, 'cli.js');
+		const { getProjectAppPath } = await load(dir);
+		expect(() => getProjectAppPath()).toThrow('broken config');
+	});
+
+	it('does not load a running CLI older than 9.2', async () => {
+		const dir = project({
+			'old/package.json': JSON.stringify({ name: 'nativescript', version: '9.1.2' }),
+			'old/lib/cli.js': 'globalThis.__oldCliLoaded = true; module.exports = {};',
+			'node_modules/nativescript/package.json': JSON.stringify({ name: 'nativescript', version: '9.2.0-next.1', main: 'index.js' }),
+			'node_modules/nativescript/index.js': ECHO_CLI('installed'),
+		});
+		runBy(dir, 'old/lib/cli.js');
+		const { nsConfigToJson } = await load(dir);
+		expect(nsConfigToJson()).toMatchObject({ cli: 'installed' });
+		expect(globalThis).not.toHaveProperty('__oldCliLoaded');
+	});
+
 	it('does not change the object the CLI returns', async () => {
 		const dir = project({ 'cli.js': "const config = Object.freeze({ id: 'org.app', name: 'other' }); exports.loadConfig = () => config;" });
 		runBy(dir, 'cli.js');
@@ -100,8 +120,30 @@ describe('nsConfigToJson', () => {
 			expect(nsConfigToJson()).toEqual({ id: 'org.app', appPath: 'src', name: 'my-app', main: 'bundle' });
 		});
 
-		it('says which CLI a config function needs', async () => {
-			const dir = project({ 'cli.js': OLD_CLI, 'node_modules/nativescript/index.js': OLD_CLI, 'nativescript.config.ts': "export default () => ({ id: 'org.app' });" });
+		it('evaluates an object passed to defineConfig', async () => {
+			const dir = project({ 'cli.js': OLD_CLI, 'node_modules/nativescript/index.js': OLD_CLI, 'nativescript.config.ts': "import { defineConfig } from 'nativescript'; export default defineConfig({ id: 'org.app' });" });
+			runBy(dir, 'cli.js');
+			const { nsConfigToJson } = await load(dir);
+			expect(nsConfigToJson()).toMatchObject({ id: 'org.app' });
+		});
+
+		it('evaluates a JavaScript config', async () => {
+			const dir = project({ 'cli.js': OLD_CLI, 'node_modules/nativescript/index.js': OLD_CLI, 'nativescript.config.js': "module.exports = { id: 'org.app' };" });
+			runBy(dir, 'cli.js');
+			const { nsConfigToJson } = await load(dir);
+			expect(nsConfigToJson()).toMatchObject({ id: 'org.app' });
+		});
+
+		it('has only the name and main without a config file', async () => {
+			const dir = project({ 'cli.js': OLD_CLI, 'node_modules/nativescript/index.js': OLD_CLI });
+			runBy(dir, 'cli.js');
+			const { nsConfigToJson, getProjectAppPath } = await load(dir);
+			expect(nsConfigToJson()).toEqual({ name: 'my-app', main: 'bundle' });
+			expect(getProjectAppPath()).toBe('fallback');
+		});
+
+		it.each(['() => ({})', 'defineConfig(() => ({}))'])('says which CLI %s needs', async (config) => {
+			const dir = project({ 'cli.js': OLD_CLI, 'node_modules/nativescript/index.js': OLD_CLI, 'nativescript.config.ts': `import { defineConfig } from 'nativescript'; export default ${config};` });
 			runBy(dir, 'cli.js');
 			const { nsConfigToJson } = await load(dir);
 			expect(() => nsConfigToJson()).toThrow('needs NativeScript CLI 9.2 or later');

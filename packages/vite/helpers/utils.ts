@@ -110,11 +110,7 @@ function deriveAppPathFromPackage(): string | undefined {
 
 function computeProjectAppPath(): string {
 	if (cachedAppPath) return cachedAppPath;
-	let candidate: string | undefined;
-	try {
-		const config = nsConfigToJson();
-		candidate = normalizePathSegment((config as any)?.appPath);
-	} catch {}
+	let candidate = normalizePathSegment(nsConfigToJson().appPath);
 	if (!candidate) {
 		candidate = deriveAppPathFromPackage();
 	}

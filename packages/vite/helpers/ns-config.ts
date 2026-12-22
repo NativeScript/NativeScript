@@ -18,6 +18,26 @@ interface ConfigEnv {
 
 type LoadConfig = (options: { projectDir: string; env?: ConfigEnv }) => NsConfig | undefined;
 
+const NEEDS_NEWER_CLI = 'which needs NativeScript CLI 9.2 or later. Update the `nativescript` package.';
+
+/**
+ * Whether the CLI at `entry` is 9.1 or older, going by its package.json. Every
+ * CLI registers on the same global injector, so loading a second one in this
+ * process throws: an old one has to be passed over without loading it.
+ */
+function isCliWithoutLoadConfig(entry: string): boolean {
+	for (let dir = path.dirname(entry); ; dir = path.dirname(dir)) {
+		const file = path.join(dir, 'package.json');
+		if (fs.existsSync(file)) {
+			const { name, version } = JSON.parse(fs.readFileSync(file, 'utf-8'));
+			if (name !== 'nativescript') return false;
+			const [major, minor] = String(version).split('.').map(Number);
+			return major < 9 || (major === 9 && minor < 2);
+		}
+		if (dir === path.dirname(dir)) return false;
+	}
+}
+
 /**
  * `loadConfig` from the CLI running this build, else from the one installed in
  * the project. Undefined when neither has it (CLI 9.1 and older).
@@ -31,7 +51,9 @@ function findCliLoadConfig(): LoadConfig | undefined {
 	for (const cli of [runningCli, 'nativescript']) {
 		if (!cli) continue;
 		try {
-			const { loadConfig } = projectRequire(cli);
+			const entry = projectRequire.resolve(cli);
+			if (isCliWithoutLoadConfig(entry)) continue;
+			const { loadConfig } = projectRequire(entry);
 			if (typeof loadConfig === 'function') return loadConfig;
 		} catch {}
 	}
@@ -50,14 +72,24 @@ function getDirectRunEnv(): ConfigEnv | undefined {
 	return { ...(platform && { platform }), release: String(flags.production) === 'true', env: flags };
 }
 
+/** What a config importing `nativescript` gets when no CLI has `loadConfig`. */
+const nativescriptStub = {
+	defineConfig: <T>(config: T): T => config,
+	mergeConfig: () => {
+		throw new Error(`nativescript.config uses mergeConfig, ${NEEDS_NEWER_CLI}`);
+	},
+};
+
 function evaluateConfigFile(): NsConfig {
-	const tsPath = getProjectFilePath('nativescript.config.ts');
-	const { code } = transformSync(fs.readFileSync(tsPath, 'utf-8'), { loader: 'ts', format: 'cjs', target: 'esnext' });
+	const file = ['nativescript.config.ts', 'nativescript.config.js'].map(getProjectFilePath).find((candidate) => fs.existsSync(candidate));
+	if (!file) return {};
+	const { code } = transformSync(fs.readFileSync(file, 'utf-8'), { loader: 'ts', format: 'cjs', target: 'esnext' });
 	const module = { exports: {} as any };
-	new Function('exports', 'require', 'module', '__filename', '__dirname', code)(module.exports, (id: string) => require(id), module, tsPath, path.dirname(tsPath));
+	const requireFunc = (id: string) => (id === 'nativescript' ? nativescriptStub : require(id));
+	new Function('exports', 'require', 'module', '__filename', '__dirname', code)(module.exports, requireFunc, module, file, path.dirname(file));
 	const config = module.exports.default ?? module.exports;
 	if (typeof config === 'function') {
-		throw new Error('nativescript.config.ts exports a function, which needs NativeScript CLI 9.2 or later. Update the `nativescript` package.');
+		throw new Error(`${path.basename(file)} exports a function, ${NEEDS_NEWER_CLI}`);
 	}
 	return config;
 }
