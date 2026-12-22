@@ -23,6 +23,30 @@ describe('base configuration', () => {
 		});
 	}
 
+	for (const [platform, other] of [
+		['ios', 'android'],
+		['android', 'ios'],
+	]) {
+		it(`excludes .${other} files from require.context for ${platform}`, () => {
+			init({ [platform]: true });
+
+			let exclude: RegExp;
+			base(new Config())
+				.plugin('ContextExclusionPlugin|Other_Platforms')
+				.tap((args) => {
+					exclude = args[0];
+					return args;
+				});
+
+			for (const ext of ['ts', 'js', 'xml', 'css']) {
+				expect(`./pages/home.${other}.${ext}`).toMatch(exclude);
+				expect(`./pages/home.${platform}.${ext}`).not.toMatch(exclude);
+			}
+			expect('./pages/home.ts').not.toMatch(exclude);
+			expect(`./pages/${other}.ts`).not.toMatch(exclude);
+		});
+	}
+
 	it('supports tsconfig.app.json if exists', () => {
 		const fsSpy = jest.spyOn(fs, 'existsSync');
 		fsSpy.withImplementation(
