@@ -678,7 +678,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	config
 		.plugin('ContextExclusionPlugin|Other_Platforms')
 		.use(ContextExclusionPlugin, [
-			new RegExp(`\.(${otherPlatformsRE})\.(\w+)$`),
+			new RegExp(`\\.(${otherPlatformsRE})\\.(\\w+)$`),
 		]);
 
 	// Filter common undesirable warnings

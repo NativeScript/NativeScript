@@ -38,7 +38,7 @@ export function addVirtualModule(
 	// include the virtual entry.
 	config
 		.plugin(`ContextExclusionPlugin|${name}`)
-		.use(ContextExclusionPlugin, [new RegExp(`${name}\.js$`)]);
+		.use(ContextExclusionPlugin, [new RegExp(`${name}\\.js$`)]);
 
 	const options = {
 		[virtualEntryPath]: dedent(contents),
