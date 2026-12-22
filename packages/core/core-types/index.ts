@@ -80,12 +80,14 @@ export namespace CoreTypes {
 		export const send = 'send';
 	}
 
-	export type TextAlignmentType = 'left' | 'center' | 'right' | 'justify' | CSSWideKeywords;
+	export type TextAlignmentType = 'left' | 'center' | 'right' | 'justify' | 'start' | 'end' | CSSWideKeywords;
 	export namespace TextAlignment {
 		export const left = 'left';
 		export const center = 'center';
 		export const right = 'right';
 		export const justify = 'justify';
+		export const start = 'start';
+		export const end = 'end';
 	}
 
 	export type TextDecorationType = 'none' | 'underline' | 'line-through' | 'underline line-through' | CSSWideKeywords;
