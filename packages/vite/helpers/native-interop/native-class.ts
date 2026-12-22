@@ -270,6 +270,11 @@ export function downlevelNativeClasses(code: string, fileName: string, parse: Pa
 			});
 		};
 
+		// `super` in a method's parameter defaults and body.
+		const rewriteMethod = (fn: Node, isStatic: boolean) => {
+			for (const root of [...fn.params, fn.body]) rewriteContext(root, { receiver: 'this', isStatic });
+		};
+
 		// Private names everywhere in the class, except nested classes that declare the same name.
 		const rewritePrivates = () => {
 			if (!privates.size) return;
@@ -431,7 +436,7 @@ export function downlevelNativeClasses(code: string, fileName: string, parse: Pa
 			if (member.type !== 'MethodDefinition' || member.kind === 'constructor' || member.value.type !== 'FunctionExpression' || emitted.has(member)) continue;
 			const fn = member.value;
 			const paramDecorators = parameterDecorators(fn);
-			rewriteContext(fn.body, { receiver: 'this', isStatic: !!member.static });
+			rewriteMethod(fn, !!member.static);
 			const target = member.static ? name : `${name}.prototype`;
 			if (member.kind === 'method') {
 				const keyword = `${fn.async ? 'async ' : ''}function${fn.generator ? '*' : ''} `;
@@ -446,7 +451,7 @@ export function downlevelNativeClasses(code: string, fileName: string, parse: Pa
 			pieces.push(`\n${in1}Object.defineProperty(${target}, ${key.literal ?? textOf(member.key)}, {`);
 			for (const accessor of accessors) {
 				emitted.add(accessor);
-				if (accessor !== member) rewriteContext(accessor.value.body, { receiver: 'this', isStatic: !!accessor.static });
+				if (accessor !== member) rewriteMethod(accessor.value, !!accessor.static);
 				pieces.push(`\n${in2}${accessor.kind}: function `, { start: accessor.value.start, end: accessor.value.end }, ',');
 			}
 			pieces.push(`\n${in2}enumerable: true,\n${in2}configurable: true\n${in1}});`);
@@ -476,7 +481,9 @@ export function downlevelNativeClasses(code: string, fileName: string, parse: Pa
 
 		const decoratorTexts = decorators.filter((d) => !isMarker(d.expression)).map((d) => textOf(d.expression));
 		decoratorTexts.push(...classDecorators);
-		pieces.push(...members.map((member) => memberDecorators.get(member)).filter(Boolean));
+		// TypeScript applies instance member decorators before static ones.
+		const decorated = [...members.filter((member) => !member.static), ...members.filter((member) => member.static)];
+		pieces.push(...decorated.map((member) => memberDecorators.get(member)).filter(Boolean));
 		if (decoratorTexts.length) pieces.push(`\n${in1}${name} = __decorate([${decoratorTexts.join(', ')}], ${name});`);
 		const base = !superClass ? '' : superClass.type === 'SequenceExpression' ? `(${textOf(superClass)})` : textOf(superClass);
 		pieces.push({ start: cls.end - 1, end: cls.end, text: `\n${in1}return ${name};\n${indent}}(${base}))${trailer}` });

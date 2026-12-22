@@ -166,6 +166,44 @@ log.push([inner.args, inner.value, new Plain(4, 5).args, new Plain().field, new 
 export { log };
 `,
 	},
+	'super in parameter defaults': {
+		fileName: '/app/defaults.ts',
+		source: `
+const log: unknown[] = [];
+@NativeClass
+class View extends Base {
+	w = 2;
+	m(x: any = this.w, f = () => super.m('d')) {
+		return [x, f()] as any;
+	}
+	static make(v = super.foo()) {
+		return v;
+	}
+}
+log.push([(new View() as any).m(), View.make()]);
+export { log };
+`,
+	},
+	'static members decorated before instance members': {
+		fileName: '/app/decorated.ts',
+		source: `
+const log: unknown[] = [];
+function Dec(tag: string) {
+	return (target: any, key?: any) => {
+		log.push([tag, key]);
+	};
+}
+@NativeClass
+class View extends Base {
+	@Dec('static') static s = 1;
+	@Dec('static method') static sm() {}
+	@Dec('field') p = 1;
+	@Dec('method') dm() {}
+}
+log.push(new View().p);
+export { log };
+`,
+	},
 	'a default-exported class': {
 		fileName: '/app/default.ts',
 		source: `
