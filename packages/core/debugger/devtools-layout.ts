@@ -163,8 +163,9 @@ function deepestViewAt(view: ViewBase, x: number, y: number): ViewBase | undefin
 		return undefined;
 	}
 	const boxes = getViewBoxes(view);
+	// A view with no box of its own, such as a ProxyViewContainer (no native view), can still have children under the point.
 	// Native wrappers with no NativeScript view can hide a laid-out subtree.
-	if (!boxes || !contains(boxes.border, x, y) || !isNativelyShown(<View>view)) {
+	if (boxes && (!contains(boxes.border, x, y) || !isNativelyShown(<View>view))) {
 		return undefined;
 	}
 
@@ -182,7 +183,7 @@ function deepestViewAt(view: ViewBase, x: number, y: number): ViewBase | undefin
 		}
 	}
 
-	return view;
+	return boxes ? view : undefined;
 }
 
 /**

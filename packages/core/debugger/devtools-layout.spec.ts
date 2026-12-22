@@ -195,6 +195,29 @@ describe('devtools-layout', () => {
 			expect((<any>getViewAtLocation(50, 150)).name).toBe('drawer');
 		});
 
+		// Like a ProxyViewContainer, such as an Angular component's host: no native view, so no box.
+		function boxless(name: string, children: any[]) {
+			return { ...fakeView({ name, x: 0, y: 0, width: 0, height: 0, children }), getLocationInWindow: () => undefined };
+		}
+
+		it('selects views inside a container that has no box of its own', () => {
+			const card = fakeView({ name: 'card', x: 0, y: 100, width: 100, height: 50 });
+			const host = boxless('host', [card]);
+			card.parent = host;
+			state.root = fakeView({ name: 'root', x: 0, y: 0, width: 100, height: 200, children: [host] });
+
+			expect((<any>getViewAtLocation(50, 120)).name).toBe('card');
+		});
+
+		it('never selects a container that has no box of its own', () => {
+			const card = fakeView({ name: 'card', x: 0, y: 100, width: 100, height: 50 });
+			const host = boxless('host', [card]);
+			card.parent = host;
+			state.root = fakeView({ name: 'root', x: 0, y: 0, width: 100, height: 200, children: [host] });
+
+			expect((<any>getViewAtLocation(50, 20)).name).toBe('root');
+		});
+
 		it('skips a view whose own native view is hidden', () => {
 			const rootNative = uiView(null);
 			const below = fakeView({ name: 'below', x: 0, y: 0, width: 100, height: 100, native: uiView(rootNative) });
