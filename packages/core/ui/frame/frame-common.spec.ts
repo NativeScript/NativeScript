@@ -611,6 +611,64 @@ describe('navigating with a seeded backstack', () => {
 		expect(frame.canGoBack()).toBe(false);
 	});
 
+	it('gives seeded pages the bindingContext of their entry', () => {
+		const frame = new FrameBase();
+		const viewModel = { name: 'seed' };
+		const own = createPage('own');
+		own.bindingContext = 'own';
+
+		frame.navigate({
+			create: () => createPage('top'),
+			backstack: [{ create: () => createPage('seed'), bindingContext: viewModel }, { create: () => own }],
+		});
+
+		const pages = queuedEntry(frame).seededBackstack.map((seed) => seed.resolvedPage);
+		expect(pages.map((page) => page.bindingContext)).toEqual([viewModel, 'own']);
+	});
+
+	it('skips seeds hidden from the backstack without creating their pages', () => {
+		const frame = new FrameBase();
+		const createHidden = vi.fn(() => createPage('hidden'));
+
+		frame.navigate({
+			create: () => createPage('top'),
+			backstack: [{ create: createHidden, backstackVisible: false }],
+		});
+
+		expect(createHidden).not.toHaveBeenCalled();
+		expect(queuedEntry(frame).seededBackstack).toEqual([]);
+		expect(frame.canGoBack()).toBe(false);
+	});
+
+	it('accepts a function as a seed, like navigate() does', () => {
+		const frame = new FrameBase();
+
+		frame.navigate({ create: () => createPage('top'), backstack: [(() => createPage('seed')) as any] });
+
+		expect(queuedEntry(frame).seededBackstack[0].resolvedPage).toMatchObject({ name: 'seed' });
+	});
+
+	it.each([{ clearHistory: true }, {}])('does not count a pending replace of a root page navigated with %o', (navigationEntry) => {
+		const frame = new FrameBase();
+		frame._currentEntry = entryFor(createPage('root'), navigationEntry);
+
+		frame.replacePage({ create: () => createPage('replacement') });
+
+		expect(frame.canGoBack()).toBe(false);
+		frame.navigate({ create: () => createPage('next') });
+		expect(frame.canGoBack()).toBe(true);
+	});
+
+	it('does not count a replaced page hidden from the backstack for the next navigation', () => {
+		const frame = new FrameBase();
+		frame._currentEntry = entryFor(createPage('hidden'), { backstackVisible: false });
+
+		frame.replacePage({ create: () => createPage('replacement') });
+		frame.navigate({ create: () => createPage('next') });
+
+		expect(frame.canGoBack()).toBe(false);
+	});
+
 	it('keeps the history when a page navigated with a backstack is replaced', () => {
 		const frame = new FrameBase();
 		const history = withHistory(frame, 2);

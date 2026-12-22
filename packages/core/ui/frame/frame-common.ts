@@ -51,6 +51,21 @@ function buildEntryFromArgs(arg: any): NavigationEntry {
 	return entry;
 }
 
+function createSeededEntry(entry: NavigationEntry): BackstackEntry {
+	const page = Builder.createViewFromEntry(entry) as Page;
+	// Pages only take the entry's bindingContext on forward navigation, which a seed never gets.
+	if (entry.bindingContext !== undefined && entry.bindingContext !== null) {
+		page.bindingContext = entry.bindingContext;
+	}
+
+	return {
+		entry,
+		resolvedPage: page,
+		navDepth: undefined,
+		fragmentTag: undefined,
+	};
+}
+
 @CSSType('Frame')
 export class FrameBase extends CustomLayoutView implements FrameDefinition {
 	public static navigatingToEvent = 'navigatingTo';
@@ -175,6 +190,8 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 						backstack--;
 					}
 				}
+			} else if (item.navigationType === NavigationType.replace) {
+				previousForwardNotInBackstack = !FrameBase._isEntryBackstackVisible(entry);
 			} else if (FrameBase._clearsHistory(entry, item.navigationType)) {
 				previousForwardNotInBackstack = false;
 				backstack = entry.seededBackstack?.length ?? 0;
@@ -256,12 +273,10 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 		this._pushInFrameStack();
 
 		const entry = buildEntryFromArgs(param);
-		const seededBackstack = entry.backstack?.map((seed): BackstackEntry => ({
-			entry: seed,
-			resolvedPage: Builder.createViewFromEntry(seed) as Page,
-			navDepth: undefined,
-			fragmentTag: undefined,
-		}));
+		const seededBackstack = entry.backstack
+			?.map(buildEntryFromArgs)
+			.filter((seed) => seed.backstackVisible !== false)
+			.map(createSeededEntry);
 		const page = Builder.createViewFromEntry(entry) as Page;
 
 		const backstackEntry: BackstackEntry = {
