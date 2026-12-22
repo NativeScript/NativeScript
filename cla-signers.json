@@ -25,6 +25,11 @@
 			"github": "NginxL",
 			"signedAt": "2026-12-06",
 			"cla": "individual"
+		},
+		{
+			"github": "jssrom",
+			"signedAt": "2026-12-21",
+			"cla": "individual"
 		}
 	]
 }
