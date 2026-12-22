@@ -10,6 +10,9 @@
 		"nativescript-webpack": "dist/bin/index.js"
 	},
 	"license": "MIT",
+	"engines": {
+		"node": "^20.19.0 || >=22.12.0"
+	},
 	"scripts": {
 		"test": "jest",
 		"copy-stubs": "mkdirp dist/stubs && cp -R src/stubs/* dist/stubs"
