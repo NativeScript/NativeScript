@@ -163,22 +163,65 @@ describe('defaultSceneConfiguration', () => {
 });
 
 describe('delegate warnings', () => {
-	it('warns when the delegate class does not declare UIApplicationDelegate conformance', () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+	describe('conformance', () => {
+		let app: typeof Application;
+		let warn: ReturnType<typeof vi.spyOn>;
+		let main: ReturnType<typeof vi.fn>;
 
-		class CustomDelegate {}
-		Application.ios.delegate = CustomDelegate as any;
+		beforeEach(async () => {
+			// The warning is one-shot per module instance.
+			vi.resetModules();
+			app = (await import('./application.ios')).Application as any;
+			warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+			main = vi.fn();
+			vi.stubGlobal('UIApplicationMain', main);
+			vi.stubGlobal('NSStringFromClass', (cls: any) => cls.name);
+			vi.spyOn(app.ios, 'nativeApp', 'get').mockReturnValue(null);
+		});
 
-		expect(warn).toHaveBeenCalledTimes(1);
-		expect(warn.mock.calls[0][0]).toContain('ObjCProtocols');
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			vi.restoreAllMocks();
+		});
 
-		// The warning is one-shot, so a second offending class must stay quiet.
-		class AnotherDelegate {}
-		Application.ios.delegate = AnotherDelegate as any;
+		function createConformingClass(conforms: boolean) {
+			return class CustomDelegate {
+				static conformsToProtocol = vi.fn((protocol: any) => conforms && protocol === (global as any).UIApplicationDelegate);
+			} as any;
+		}
 
-		expect(warn).toHaveBeenCalledTimes(1);
+		it('accepts a class that conforms without a static ObjCProtocols', () => {
+			app.ios.delegate = createConformingClass(true);
+			app.ios.run();
 
-		warn.mockRestore();
+			expect(warn).not.toHaveBeenCalled();
+			expect(main).toHaveBeenCalledWith(0, null, null, 'CustomDelegate');
+		});
+
+		it('warns once about a class that does not conform', () => {
+			app.ios.delegate = createConformingClass(false);
+			app.ios.run();
+			app.ios.run();
+
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn.mock.calls[0][0]).toContain('does not conform to UIApplicationDelegate');
+		});
+
+		it('does not message the class until every delegate method is in place', () => {
+			const CustomDelegate = createConformingClass(true);
+			let membersWhenMessaged: string[];
+			CustomDelegate.conformsToProtocol.mockImplementation(() => {
+				membersWhenMessaged = Object.getOwnPropertyNames(CustomDelegate.prototype);
+				return true;
+			});
+
+			app.ios.delegate = CustomDelegate;
+			app.ios.addDelegateHandler('applicationDidBecomeActive', () => undefined);
+			expect(CustomDelegate.conformsToProtocol).not.toHaveBeenCalled();
+
+			app.ios.run();
+			expect(membersWhenMessaged).toEqual(expect.arrayContaining(['window', 'applicationDidBecomeActive']));
+		});
 	});
 
 	it('warns when the delegate is assigned after the app has started', () => {
