@@ -73,6 +73,24 @@
                         public error: java.lang.Exception;
                     }
 
+                    export namespace RequestResult {
+                        export class ByteArrayOutputStream2 extends java.io.ByteArrayOutputStream {
+                            constructor();
+                            constructor(size: number);
+                        }
+                    }
+
+                    export class HttpStream {
+                        constructor(options: RequestOptions, streamsRequest: boolean, callback: CompleteCallback, context: any);
+                        public responseBuffer: java.nio.ByteBuffer;
+                        public capture: java.io.ByteArrayOutputStream;
+                        public open(): void;
+                        public write(chunk: java.nio.ByteBuffer | Uint8Array): void;
+                        public getResponse(): void;
+                        public read(): void;
+                        public abort(): void;
+                    }
+
                     export function setCookieManager(cookieManager: java.net.CookieManager): void;
                     export function initializeCookieManager(): java.net.CookieManager;
                     export function MakeRequest(options: RequestOptions, callback: CompleteCallback, context: any);

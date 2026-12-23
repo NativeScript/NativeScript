@@ -319,6 +319,8 @@ global.NSURLSessionConfiguration = {
 	},
 };
 global.NSURLSessionTaskDelegate = function () {};
+global.NSURLSessionDataDelegate = function () {};
+global.NSStreamDelegate = function () {};
 global.NSOperationQueue = {
 	mainQueue: {
 		addOperationWithBlock(fn: Function) {
