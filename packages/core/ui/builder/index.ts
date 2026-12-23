@@ -63,10 +63,11 @@ export class Builder {
 	/**
 	 * Creates view from navigation entry
 	 * @param entry NavigationEntry
+	 * @param host Optional host view (e.g. Frame or modal owner View) initiating creation
 	 */
-	static createViewFromEntry(entry: ViewEntry): View {
+	static createViewFromEntry(entry: ViewEntry, host?: ViewBase): View {
 		if (entry.create) {
-			const view = entry.create();
+			const view = entry.create(host);
 			if (!view) {
 				throw new Error('Failed to create View with entry.create() function.');
 			}
@@ -78,7 +79,7 @@ export class Builder {
 			const moduleExports = resolvedCodeModuleName ? loadCodeModule(resolvedCodeModuleName) : null;
 			if (moduleExports && moduleExports.createPage) {
 				// Exports has a createPage() method
-				const view = moduleExports.createPage();
+				const view = moduleExports.createPage(host);
 				const resolvedCssModuleName = resolveModuleName(moduleName, 'css'); //entry.moduleName + ".css";
 				if (resolvedCssModuleName) {
 					view.addCssFile(resolvedCssModuleName);
@@ -175,10 +176,10 @@ export async function load(pathOrOptions: string | LoadOptions, context?: any): 
 /**
  * @deprecated Use Builder.createViewFromEntry() instead.
  */
-export function createViewFromEntry(entry: ViewEntry): View {
+export function createViewFromEntry(entry: ViewEntry, host?: ViewBase): View {
 	console.log('createViewFromEntry() is deprecated. Use Builder.createViewFromEntry() instead.');
 
-	return Builder.createViewFromEntry(entry);
+	return Builder.createViewFromEntry(entry, host);
 }
 
 /**
