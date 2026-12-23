@@ -30,6 +30,11 @@
 			"github": "jssrom",
 			"signedAt": "2026-12-21",
 			"cla": "individual"
+		},
+		{
+			"github": "ws-rush",
+			"signedAt": "2026-12-14",
+			"cla": "individual"
 		}
 	]
 }
