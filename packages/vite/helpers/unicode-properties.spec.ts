@@ -9,7 +9,7 @@ import { expandPattern, expandUnicodeProperties, unicodePropertiesPlugin } from 
 const expand = (code: string) => expandUnicodeProperties(code)?.toString() ?? null;
 
 describe('expandPattern', () => {
-	const samples = ['a', 'Z', 'é', 'ß', 'Σ', 'ς', '漢', 'ا', '𝒜', '𐐀', '😀', '5', '٣', '_', '-', ' ', '\n', '\u{e000}', 'p', 'L', '{'];
+	const samples = ['a', 'Z', 'é', 'ß', 'Σ', 'ς', '漢', 'ا', '𝒜', '𐐀', '😀', '5', '٣', '_', '-', ' ', '\n', '\u{e000}', 'p', 'L', '{', '(abc', '[a'];
 
 	it.each([
 		['\\p{L}', 'u'],
@@ -23,6 +23,9 @@ describe('expandPattern', () => {
 		['\\p{Any}|\\P{Any}', 'u'],
 		['[\\p{L}--[a-z]]', 'v'],
 		['[\\p{L}&&\\p{ASCII}]', 'v'],
+		['^[[(]\\p{L}+$', 'u'],
+		['^\\P{Lu}$', 'iv'],
+		['^[\\P{Lu}&&\\p{ASCII}]$', 'iv'],
 	])('/%s/%s matches the same', (pattern, flags) => {
 		const expanded = expandPattern(pattern, flags);
 		expect(expanded).not.toMatch(/\\p/i);

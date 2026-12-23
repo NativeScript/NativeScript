@@ -42,13 +42,16 @@ export function expandPattern(pattern: string, flags: string): string {
 	// Without these flags `\p` is just the letter.
 	if (!/[uv]/.test(flags)) return pattern;
 
+	const nestsClasses = flags.includes('v');
 	let classDepth = 0;
 	return pattern.replace(/\\[pP]\{[^}]*\}|\\.|[[\]]/gs, (token) => {
-		if (token === '[') classDepth++;
+		if (token === '[') classDepth = nestsClasses ? classDepth + 1 : 1;
 		else if (token === ']') classDepth--;
 		if (!UNICODE_PROPERTY.test(token)) return token;
+		// With `v`, case folding comes before the complement.
+		if (nestsClasses && token[1] === 'P') return `[^${getClassContent(`\\p${token.slice(2)}`)}]`;
 		const content = getClassContent(token);
-		return classDepth > 0 && !flags.includes('v') ? content : `[${content}]`;
+		return classDepth > 0 && !nestsClasses ? content : `[${content}]`;
 	});
 }
 
