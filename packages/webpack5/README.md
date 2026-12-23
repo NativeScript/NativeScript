@@ -134,6 +134,14 @@ webpack.chainWebpack((config) => {
 
 `resolve.alias` doesn't apply here: webpack treats `ns:util` as a URL scheme and skips resolution.
 
+### `@NativeClass`
+
+Classes decorated with the global `@NativeClass` are downleveled to the ES5 form the runtimes and the Android static binding generator read before any compiler runs, so the project can compile its TypeScript or JavaScript with ts-loader, babel-loader, swc-loader or esbuild-loader. Angular's compiler output is downleveled again after `@ngtools/webpack`. This needs Node 20.19+ or 22.12+.
+
+A class the downlevel can't express fails the build: private accessors, `accessor` fields, decorators on computed members, compound assignments to a private field (`this.#x += 1`), and a `super()` call that isn't a statement directly in the constructor body.
+
+`--env.nativeESClasses` (or `NS_NATIVE_ES_CLASSES=1`) skips the downlevel on Apple platforms, for runtimes that register ES classes extending native types themselves and provide the global `NativeClass` decorator. `NS_NATIVE_ES_CLASSES=0` or `false` turns it off even when the flag is passed. Android always gets the downlevel, which the static binding generator reads. It can't be combined with `--env.legacyInterop`, which needs the downlevel.
+
 ### `ns:native` imports
 
 An `ns:native/<platform>/<namespace>` module only has a default export: the namespace, whose members resolve when they're read. Named and namespace imports of it are rewritten to that default export, with each use reading the member where it is evaluated, so a use that never runs never resolves anything:
@@ -172,6 +180,7 @@ NativeScript 9.x and the napi runtimes don't run a native class's constructor wh
 | `--env.verbose` | Print verbose logs and internal config |
 | `--env.e2e` | Enable E2E mode (enables `testID` property) |
 | `--env.legacyInterop` | Compile `ns:interop`/`ns:native` for runtimes without them |
+| `--env.nativeESClasses` | Leave `@NativeClass` classes to runtimes with native ES class support (Apple platforms) |
 
 ## 📖 Documentation
 

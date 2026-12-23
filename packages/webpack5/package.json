@@ -10,6 +10,9 @@
 		"nativescript-webpack": "dist/bin/index.js"
 	},
 	"license": "MIT",
+	"engines": {
+		"node": "^20.19.0 || >=22.12.0"
+	},
 	"scripts": {
 		"test": "jest",
 		"copy-stubs": "mkdirp dist/stubs && cp -R src/stubs/* dist/stubs"
@@ -30,6 +33,8 @@
 		"dotenv-webpack": "^8.0.0",
 		"fork-ts-checker-webpack-plugin": "^9.0.0",
 		"loader-utils": "^2.0.0 || ^3.0.0",
+		"magic-string": "^0.30.21",
+		"oxc-parser": "^0.162.0",
 		"postcss": "^8.0.0",
 		"postcss-import": "^16.0.0",
 		"postcss-loader": "^8.0.0",

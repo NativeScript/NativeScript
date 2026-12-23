@@ -1,14 +1,14 @@
 import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
-import { lowerCompiledNativeClasses, lowerNativeClasses, rewriteNativeModules, rewriteNativeNamespaceImports, type NativeInteropPlatform, type NativeInteropResult } from './native-interop.js';
-import { loadTypeScript } from './typescript.js';
+import { lowerCompiledNativeClasses, lowerNativeClasses, rewriteNativeModules, rewriteNativeNamespaceImports, type NativeInteropPlatform, type NativeInteropResult } from './native-interop/index.js';
+import { parseModule } from './parse.js';
 
 export interface NativeScriptLegacyInteropOptions {
 	/** The build platform, whose native globals `ns:native` imports become. */
 	platform: NativeInteropPlatform;
 }
 
-interface PhaseContext {
+export interface PhaseContext {
 	warn(message: string): void;
 	error(message: string): never;
 }
@@ -16,14 +16,18 @@ interface PhaseContext {
 const BUILTIN = /^ns:(interop|native)(\/|$)/;
 const SCRIPT = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 
-function scriptFileName(id: string): string | undefined {
+/**
+ * The file name a module id parses as: its path, or for an SFC block with a
+ * script `lang` query, the path with that extension.
+ */
+export function scriptFileName(id: string): string | undefined {
 	const [file, query = ''] = id.split('?');
 	if (SCRIPT.test(file)) return file;
 	const lang = /(?:^|&)lang\.([jt]sx?)\b/.exec(query);
 	return lang ? `${file}.${lang[1]}` : undefined;
 }
 
-function applyResult(this: PhaseContext, code: string, id: string, result: NativeInteropResult) {
+export function applyResult(this: PhaseContext, code: string, id: string, result: NativeInteropResult) {
 	for (const warning of result.warnings) this.warn(warning);
 	if (result.errors.length) this.error(result.errors.join('\n'));
 	if (!result.edits.length) return null;
@@ -36,13 +40,11 @@ function applyResult(this: PhaseContext, code: string, id: string, result: Nativ
 	return { code: s.toString(), map: s.generateMap({ hires: true, source: id }) };
 }
 
-function runPhase(this: PhaseContext, phase: (ts: Parameters<typeof lowerNativeClasses>[0], code: string, fileName: string) => NativeInteropResult, code: string, id: string) {
+function runPhase(this: PhaseContext, phase: (code: string, fileName: string) => NativeInteropResult, code: string, id: string) {
 	if (!code.includes('ns:interop') && !code.includes('ns:native')) return null;
 	const fileName = scriptFileName(id);
 	if (!fileName) return null;
-	const ts = loadTypeScript();
-	if (!ts) this.error(`${fileName} imports ns:interop or ns:native; rewriting those imports needs the 'typescript' package.`);
-	return applyResult.call(this, code, id, phase(ts, code, fileName));
+	return applyResult.call(this, code, id, phase(code, fileName));
 }
 
 /**
@@ -56,7 +58,7 @@ export function nativescriptNativeNamespaceImports(): Plugin {
 		name: 'ns-native-namespace-imports',
 		enforce: 'post',
 		transform(code, id) {
-			return runPhase.call(this, rewriteNativeNamespaceImports, code, id);
+			return runPhase.call(this, (source, fileName) => rewriteNativeNamespaceImports(source, fileName, parseModule), code, id);
 		},
 	};
 }
@@ -88,21 +90,21 @@ export function nativescriptLegacyInterop(options: NativeScriptLegacyInteropOpti
 			name: 'ns-legacy-interop-classes',
 			enforce: 'pre',
 			transform(code, id) {
-				return runPhase.call(this, (ts, source, fileName) => lowerNativeClasses(ts, source, fileName, platform), code, id);
+				return runPhase.call(this, (source, fileName) => lowerNativeClasses(source, fileName, platform, parseModule), code, id);
 			},
 		},
 		{
 			name: 'ns-legacy-interop-compiled-classes',
 			enforce: 'post',
 			transform(code, id) {
-				return runPhase.call(this, (ts, source, fileName) => lowerCompiledNativeClasses(ts, source, fileName, platform), code, id);
+				return runPhase.call(this, (source, fileName) => lowerCompiledNativeClasses(source, fileName, platform, parseModule), code, id);
 			},
 		},
 		{
 			name: 'ns-legacy-interop-modules',
 			enforce: 'post',
 			transform(code, id) {
-				return runPhase.call(this, (ts, source, fileName) => rewriteNativeModules(ts, source, fileName, platform), code, id);
+				return runPhase.call(this, (source, fileName) => rewriteNativeModules(source, fileName, platform, parseModule), code, id);
 			},
 		},
 	];

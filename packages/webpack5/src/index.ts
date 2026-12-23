@@ -59,6 +59,9 @@ export interface IWebpackEnv {
 
 	// compile ns:interop and ns:native for runtimes that don't provide them
 	legacyInterop?: boolean;
+
+	// leave @NativeClass to runtimes with native ES class support (not Android)
+	nativeESClasses?: boolean;
 }
 
 /**

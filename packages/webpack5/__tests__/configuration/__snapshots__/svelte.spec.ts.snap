@@ -125,17 +125,23 @@ exports[`svelte 5 configuration for android 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -532,17 +538,23 @@ exports[`svelte 5 configuration for ios 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -936,17 +948,23 @@ exports[`svelte configuration for android 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'android',
+              legacyInterop: false
+            }
           }
         ]
       },
@@ -1333,17 +1351,23 @@ exports[`svelte configuration for ios 1`] = `
               compilerOptions: {
                 sourceMap: true,
                 declaration: false
-              },
-              getCustomTransformers: function () { /* omitted long function */ }
+              }
             }
-          },
-          /* config.module.rule('ts').use('native-class-downlevel-loader') */
+          }
+        ]
+      },
+      /* config.module.rule('native-class') */
+      {
+        enforce: 'pre',
+        test: /\\.(m?[jt]sx?|[cm]ts)$/,
+        use: [
+          /* config.module.rule('native-class').use('native-class-loader') */
           {
-            loader: 'native-class-downlevel-loader'
-          },
-          /* config.module.rule('ts').use('native-class-strip-loader') */
-          {
-            loader: 'native-class-strip-loader'
+            loader: 'native-class-loader',
+            options: {
+              platform: 'ios',
+              legacyInterop: false
+            }
           }
         ]
       },
