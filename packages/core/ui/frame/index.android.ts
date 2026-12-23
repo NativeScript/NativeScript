@@ -5,6 +5,7 @@ import { TransitionState } from './frame-common';
 import { Observable } from '../../data/observable';
 import { Trace } from '../../trace';
 import { View } from '../core/view';
+import { getAncestor } from '../core/view-base';
 import type { ViewBase } from '../core/view-base';
 import { _stack, FrameBase, NavigationType } from './frame-common';
 import { _clearEntry, _clearFragment, _getAnimatedEntries, _getTransitionState, _restoreTransitionState, _reverseTransitions, _setAndroidFragmentTransitions, _updateTransitions } from './fragment.transitions';
@@ -21,6 +22,8 @@ import { AndroidNativeWindow } from '../../native-window/native-window.android';
 import { isEmbedded, setEmbeddedView } from '../embedding';
 import { CALLBACKS, FRAMEID, framesCache, setFragmentCallbacks } from './frame-helper-for-android';
 import { SDK_VERSION } from '../../utils';
+import { getNativeScriptGlobals } from '../../globals/global-utils';
+import { _observeBackPressedListeners, _setBackPressedListenersChangedHandler } from '../../application/back-pressed-listeners';
 
 export * from './frame-common';
 export { setFragmentClass } from './fragment';
@@ -155,6 +158,8 @@ export class Frame extends FrameBase {
 	}
 
 	protected _processNextNavigationEntry(): void {
+		requestBackPressedCallbacksUpdate();
+
 		// In case activity was destroyed because of back button pressed (e.g. app exit)
 		// and application is restored from recent apps, current fragment isn't recreated.
 		// In this case call _navigateCore in order to recreate the current fragment.
@@ -339,6 +344,7 @@ export class Frame extends FrameBase {
 			}
 
 			super.setCurrent(entry, navigationType);
+			requestBackPressedCallbacksUpdate();
 
 			// If we had real navigation process queue.
 			this._processNavigationQueue(entry.resolvedPage);
@@ -542,6 +548,22 @@ export class Frame extends FrameBase {
 		super._removeEntry(removed);
 
 		removed.viewSavedState = null;
+		requestBackPressedCallbacksUpdate();
+	}
+
+	public _pushInFrameStack(): void {
+		super._pushInFrameStack();
+		requestBackPressedCallbacksUpdate();
+	}
+
+	public _popFromFrameStack(): void {
+		super._popFromFrameStack();
+		requestBackPressedCallbacksUpdate();
+	}
+
+	public _removeFromFrameStack(): void {
+		super._removeFromFrameStack();
+		requestBackPressedCallbacksUpdate();
 	}
 
 	protected _disposeBackstackEntry(entry: BackstackEntry): void {
@@ -838,9 +860,148 @@ function startActivity(activity: androidx.appcompat.app.AppCompatActivity, frame
 	activity.startActivity(intent);
 }
 
+const BACK_PRESSED_EVENT = NativeWindowEvents.activityBackPressed;
+
+/**
+ * Runs an activity back press through the NativeScript handlers.
+ * Returns false when none of them handled it.
+ * @internal
+ */
+export function _dispatchActivityBackPressed(activity: androidx.appcompat.app.AppCompatActivity, view: View): boolean {
+	const nativeWindow = Application.android._getWindowForActivity(activity);
+	const args = <AndroidActivityBackPressedEventData>{
+		eventName: BACK_PRESSED_EVENT,
+		object: Application,
+		android: Application.android,
+		window: nativeWindow,
+		activity: activity,
+		cancel: false,
+	};
+
+	// Emit on NativeWindow first
+	if (nativeWindow) {
+		nativeWindow.notify({
+			...args,
+			object: nativeWindow,
+		} as AndroidActivityBackPressedEventData);
+	}
+
+	Application.android.notify(args);
+	if (args.cancel || !view) {
+		return true;
+	}
+
+	const viewArgs = <AndroidActivityBackPressedEventData>{
+		eventName: BACK_PRESSED_EVENT,
+		object: view,
+		activity: activity,
+		cancel: false,
+	};
+	view.notify(viewArgs);
+	if (viewArgs.cancel) {
+		return true;
+	}
+
+	// In the case of Frame, use this callback only if it was overridden, since the original will cause navigation issues
+	if (view.onBackPressed !== Frame.prototype.onBackPressed && view.onBackPressed()) {
+		return true;
+	}
+
+	return view instanceof Frame && Frame.goBack(Frame.topmost(nativeWindow));
+}
+
+/**
+ * Whether _dispatchActivityBackPressed would handle a back press right now.
+ * @internal
+ */
+export function _activityHandlesBackPressed(activity: androidx.appcompat.app.AppCompatActivity, view: View): boolean {
+	const nativeWindow = Application.android._getWindowForActivity(activity);
+	if (!view || Application.android.hasListeners(BACK_PRESSED_EVENT) || nativeWindow?.hasListeners(BACK_PRESSED_EVENT) || view.hasListeners(BACK_PRESSED_EVENT)) {
+		return true;
+	}
+
+	const onBackPressed = view.onBackPressed;
+	if (onBackPressed === Frame.prototype.onBackPressed) {
+		return canGoBackFrom(Frame.topmost(nativeWindow));
+	}
+
+	if (onBackPressed !== View.prototype.onBackPressed) {
+		return true;
+	}
+
+	// Mirrors View.onBackPressed, which delegates to the topmost descendant frame.
+	const frame = Frame.topmost(view.getNativeWindow()) as Frame;
+	if (!frame || !frame._hasAncestorView(view)) {
+		return false;
+	}
+
+	return frame.onBackPressed !== Frame.prototype.onBackPressed || frame.canGoBack() || !frame.navigationQueueIsEmpty();
+}
+
+function canGoBackFrom(frame: FrameBase): boolean {
+	while (frame) {
+		if (frame.canGoBack()) {
+			return true;
+		}
+
+		frame = getAncestor(frame, 'Frame') as FrameBase;
+	}
+
+	return false;
+}
+
+const backPressedCallbacks = new Set<androidx.activity.OnBackPressedCallback>();
+let backPressedCallbacksUpdateScheduled = false;
+
+_setBackPressedListenersChangedHandler(requestBackPressedCallbacksUpdate);
+
+/**
+ * @internal
+ */
+export function _trackBackPressedCallback(callback: androidx.activity.OnBackPressedCallback): void {
+	backPressedCallbacks.add(callback);
+	requestBackPressedCallbacksUpdate();
+}
+
+function requestBackPressedCallbacksUpdate(): void {
+	if (backPressedCallbacksUpdateScheduled || !backPressedCallbacks.size) {
+		return;
+	}
+
+	backPressedCallbacksUpdateScheduled = true;
+	Promise.resolve().then(() => {
+		backPressedCallbacksUpdateScheduled = false;
+		for (const callback of backPressedCallbacks) {
+			if (!updateBackPressedCallback(callback)) {
+				backPressedCallbacks.delete(callback);
+			}
+		}
+	});
+}
+
+/**
+ * The callback is enabled only while NativeScript would handle back, so the
+ * system can run its predictive back-to-home animation otherwise.
+ */
+function updateBackPressedCallback(callback: androidx.activity.OnBackPressedCallback): boolean {
+	const activity = callback['_activity']?.get() as androidx.appcompat.app.AppCompatActivity;
+	if (!activity || activity.isDestroyed()) {
+		callback.setEnabled(false);
+
+		return false;
+	}
+
+	const callbacks: AndroidActivityCallbacks = activity[CALLBACKS];
+	callback.setEnabled(_activityHandlesBackPressed(activity, callbacks?.getRootView()));
+
+	return true;
+}
+
 let OnBackPressedCallback;
 
 if (SDK_VERSION >= 33) {
+	_observeBackPressedListeners(getNativeScriptGlobals().events);
+
 	OnBackPressedCallback = (<any>androidx.activity.OnBackPressedCallback).extend('com.tns.OnBackPressedCallback', {
 		handleOnBackPressed() {
 			if (Trace.isEnabled()) {
@@ -857,58 +1018,13 @@ if (SDK_VERSION >= 33) {
 				return;
 			}
 
-			const nativeWindow = Application.android._getWindowForActivity(activity);
-			const args = <AndroidActivityBackPressedEventData>{
-				eventName: NativeWindowEvents.activityBackPressed,
-				object: Application,
-				android: Application.android,
-				window: nativeWindow,
-				activity: activity,
-				cancel: false,
-			};
-
-			// Emit on NativeWindow first
-			if (nativeWindow) {
-				nativeWindow.notify({
-					...args,
-					object: nativeWindow,
-				} as AndroidActivityBackPressedEventData);
-			}
-
-			Application.android.notify(args);
-
-			if (args.cancel) {
-				return;
-			}
-
 			const callbacks: AndroidActivityCallbacks = activity[CALLBACKS];
-			let callSuper: boolean = false;
-
-			if (callbacks) {
-				const view = callbacks.getRootView();
-
-				if (view) {
-					const viewArgs = <AndroidActivityBackPressedEventData>{
-						eventName: NativeWindowEvents.activityBackPressed,
-						object: view,
-						activity: activity,
-						cancel: false,
-					};
-
-					view.notify(viewArgs);
-
-					// In the case of Frame, use this callback only if it was overridden, since the original will cause navigation issues
-					if (!viewArgs.cancel && (view.onBackPressed === Frame.prototype.onBackPressed || !view.onBackPressed())) {
-						callSuper = view instanceof Frame ? !Frame.goBack(Frame.topmost(nativeWindow)) : true;
-					}
-				}
-			}
-
-			if (callSuper) {
+			if (!_dispatchActivityBackPressed(activity, callbacks?.getRootView())) {
 				this.setEnabled(false);
 				activity.getOnBackPressedDispatcher().onBackPressed();
-				this.setEnabled(true);
 			}
+
+			updateBackPressedCallback(this);
 		},
 	});
 }
@@ -1119,46 +1235,7 @@ export class ActivityCallbacksImplementation implements AndroidActivityCallbacks
 			Trace.write('NativeScriptActivity.onBackPressed;', Trace.categories.NativeLifecycle);
 		}
 
-		const nativeWindow = Application.android._getWindowForActivity(activity);
-		const args = <AndroidActivityBackPressedEventData>{
-			eventName: NativeWindowEvents.activityBackPressed,
-			object: Application,
-			android: Application.android,
-			window: nativeWindow,
-			activity: activity,
-			cancel: false,
-		};
-
-		// Emit on NativeWindow first
-		if (nativeWindow) {
-			nativeWindow.notify({
-				...args,
-				object: nativeWindow,
-			} as AndroidActivityBackPressedEventData);
-		}
-
-		Application.android.notify(args);
-		if (args.cancel) {
-			return;
-		}
-
-		const view = this._rootView;
-		let callSuper = false;
-
-		const viewArgs = <AndroidActivityBackPressedEventData>{
-			eventName: NativeWindowEvents.activityBackPressed,
-			object: view,
-			activity: activity,
-			cancel: false,
-		};
-		view.notify(viewArgs);
-
-		// In the case of Frame, use this callback only if it was overridden, since the original will cause navigation issues
-		if (!viewArgs.cancel && (view.onBackPressed === Frame.prototype.onBackPressed || !view.onBackPressed())) {
-			callSuper = view instanceof Frame ? !Frame.goBack(Frame.topmost(nativeWindow)) : true;
-		}
-
-		if (callSuper) {
+		if (!_dispatchActivityBackPressed(activity, this._rootView)) {
 			superFunc.call(activity);
 		}
 	}
@@ -1315,6 +1392,7 @@ export class ActivityCallbacksImplementation implements AndroidActivityCallbacks
 
 		// sets root classes once rootView is ready...
 		Application.initRootView(rootView, nativeWindow);
+		requestBackPressedCallbacksUpdate();
 
 		nativeWindow?._adoptRootView(rootView);
 	}
@@ -1327,8 +1405,9 @@ export function setActivityCallbacks(activity: androidx.appcompat.app.AppCompatA
 
 		callback['_activity'] = new WeakRef(activity);
 
-		activity['_onBackPressed'] = true;
+		activity['_onBackPressed'] = callback;
 
 		(activity as androidx.activity.ComponentActivity).getOnBackPressedDispatcher().addCallback(activity, callback);
+		_trackBackPressedCallback(callback);
 	}
 }
