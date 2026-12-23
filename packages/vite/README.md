@@ -382,6 +382,14 @@ const require = createRequire('app:///');
 
 Bundled CommonJS dependencies can call `require()` with a specifier the bundler can't resolve at build time. In a build, every chunk with such a call gets its own `require` from `createRequire('app:///')`, so these calls also resolve from the app root. In an HMR dev session they reach the runtime's global `require`, which resolves from the app root too. Set `NS_VITE_STRICT_REQUIRE=1` to make them throw instead: the session then replaces the runtime's global `require` with one that throws for anything but the runtime's `ns:` and `node:` builtins, which it passes to the runtime's own `require` with a warning, once per specifier. Builtins resolve the same from any base, so tools that evaluate `require("ns:runtime")` in the app, such as DevTools, keep working.
 
+### Unicode properties in regular expressions
+
+The runtimes' V8 has no Unicode data, so a regular expression literal like `/\p{L}/u` is a syntax error that keeps the whole bundle from loading. The config writes such properties out as character ranges, in your code and in dependencies. Each use adds to the bundle: `\p{L}` about 9.5 kB, or 3 kB compressed.
+
+Two forms stay unsupported: patterns built at runtime, like `new RegExp('\\p{L}', 'u')`, and properties that match several characters, like `\p{RGI_Emoji}`.
+
+For a runtime that has Unicode data, turn it off with `typescriptConfig({ mode }, { baseConfig: { expandUnicodeProperties: false } })`, or the same option of your flavor's config.
+
 ### Build output
 
 A build (release, or a `--no-hmr` run) writes these files at the app root:

@@ -7,12 +7,14 @@ import { normalizeModuleId } from './normalize-id.js';
 import { sbgClassNamesPlugin } from './sbg-class-names.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
 import { nonWebpackRequirePlugin } from './non-webpack-require.js';
+import { unicodePropertiesPlugin } from './unicode-properties.js';
 import { bundledRequirePlugin } from './bundled-require.js';
 import { NS_BEFORE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 
 export interface WorkerPluginsOptions {
 	platform: string;
 	verbose?: boolean;
+	expandUnicodeProperties?: boolean;
 }
 
 // Stub out webpack-style `nativescript-worker-loader!./worker.js` imports.
@@ -53,7 +55,7 @@ export function nativescriptWorkerLoaderStubPlugin(): Plugin {
 // does apply to worker bundles.
 export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) {
 	const opts: WorkerPluginsOptions = typeof platformOrOpts === 'string' ? { platform: platformOrOpts } : platformOrOpts;
-	const { platform, verbose } = opts;
+	const { platform, verbose, expandUnicodeProperties = true } = opts;
 
 	const tsConfig = getTsConfigData({ platform, verbose });
 
@@ -108,6 +110,9 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 	plugins.push(packagePlatformResolverPlugin({ tsConfig, platform, verbose }));
 	plugins.push(nativescriptWorkerLoaderStubPlugin());
 	plugins.push(nonWebpackRequirePlugin());
+	if (expandUnicodeProperties) {
+		plugins.push(unicodePropertiesPlugin());
+	}
 	plugins.push(bundledRequirePlugin());
 	if (platform === 'android') {
 		plugins.push(sbgClassNamesPlugin());

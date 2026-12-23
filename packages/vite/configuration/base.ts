@@ -43,6 +43,7 @@ import { getHmrWatchIgnoreGlobs, getNodeModulesWatchGlobs } from '../helpers/hmr
 import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-optimize-deps.js';
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
+import { unicodePropertiesPlugin } from '../helpers/unicode-properties.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
 import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
@@ -90,9 +91,16 @@ function resolvePackageRoots() {
  * gets, or `'last'` when its caller applies them itself, with
  * `applyDependencyConfigs`, after adding its own config.
  */
-export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {}
+export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {
+	/**
+	 * Whether to write out Unicode properties like `\p{L}` in regular expression
+	 * literals, which the runtimes can't parse. On by default; turn it off for a
+	 * runtime whose V8 has Unicode data.
+	 */
+	expandUnicodeProperties?: boolean;
+}
 
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, expandUnicodeProperties = true }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -244,7 +252,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			transform: {
 				define: getOptimizeDepsDefine(targetMode),
 			},
-			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...optimizeDepsNativeImports, nativescriptBuiltinModules(), nonWebpackRequirePlugin(), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
+			plugins: [...(devOptimizeDeps ? [optimizeDepsEsmRequirePlugin(devOptimizeDeps.exclude)] : []), ...optimizeDepsNativeImports, nativescriptBuiltinModules(), nonWebpackRequirePlugin(), ...(expandUnicodeProperties ? [unicodePropertiesPlugin() as any] : []), optimizeDepsPlatformResolver({ platform, verbose }), { name: 'ns-nativeclass-optimize-deps', transform: nativeClassTransform.transform as any }],
 		},
 	};
 
@@ -302,6 +310,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
 			nonWebpackRequirePlugin(),
+			...(expandUnicodeProperties ? [unicodePropertiesPlugin()] : []),
 			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
@@ -393,7 +402,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			format: 'es',
 			// `worker.plugins` is a factory that's called fresh per worker bundle, so
 			// each Rolldown worker build gets its own resolver instances.
-			plugins: () => getWorkerPlugins({ platform, verbose }),
+			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties }),
 			rolldownOptions: {
 				// Don't externalize anything - bundle everything into the worker
 				external: [],
