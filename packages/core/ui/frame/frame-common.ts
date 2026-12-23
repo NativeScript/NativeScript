@@ -51,6 +51,21 @@ function buildEntryFromArgs(arg: any): NavigationEntry {
 	return entry;
 }
 
+function createSeededEntry(entry: NavigationEntry): BackstackEntry {
+	const page = Builder.createViewFromEntry(entry) as Page;
+	// Pages only take the entry's bindingContext on forward navigation, which a seed never gets.
+	if (entry.bindingContext !== undefined && entry.bindingContext !== null) {
+		page.bindingContext = entry.bindingContext;
+	}
+
+	return {
+		entry,
+		resolvedPage: page,
+		navDepth: undefined,
+		fragmentTag: undefined,
+	};
+}
+
 @CSSType('Frame')
 export class FrameBase extends CustomLayoutView implements FrameDefinition {
 	public static navigatingToEvent = 'navigatingTo';
@@ -153,7 +168,8 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 
 	public canGoBack(): boolean {
 		let backstack = this._backStack.length;
-		let previousForwardNotInBackstack = false;
+		let hasCurrent = !!this._currentEntry;
+		let previousForwardNotInBackstack = hasCurrent && !FrameBase._isEntryBackstackVisible(this._currentEntry);
 		this._navigationQueue.forEach((item) => {
 			const entry = item.entry;
 			const isBackNavigation = item.navigationType === NavigationType.back;
@@ -174,23 +190,22 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 						backstack--;
 					}
 				}
-			} else if (entry.entry.clearHistory) {
+			} else if (item.navigationType === NavigationType.replace) {
+				previousForwardNotInBackstack = !FrameBase._isEntryBackstackVisible(entry);
+			} else if (FrameBase._clearsHistory(entry, item.navigationType)) {
 				previousForwardNotInBackstack = false;
-				backstack = 0;
+				backstack = entry.seededBackstack?.length ?? 0;
 			} else {
-				backstack++;
-				if (previousForwardNotInBackstack) {
-					backstack--;
+				if (hasCurrent && !previousForwardNotInBackstack) {
+					backstack++;
 				}
 
+				backstack += entry.seededBackstack?.length ?? 0;
 				previousForwardNotInBackstack = entry.entry.backstackVisible === false;
 			}
-		});
 
-		// this is our first navigation which is not completed yet.
-		if (this._navigationQueue.length > 0 && !this._currentEntry) {
-			backstack--;
-		}
+			hasCurrent = true;
+		});
 
 		return backstack > 0;
 	}
@@ -258,6 +273,10 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 		this._pushInFrameStack();
 
 		const entry = buildEntryFromArgs(param);
+		const seededBackstack = entry.backstack
+			?.map(buildEntryFromArgs)
+			.filter((seed) => seed.backstackVisible !== false)
+			.map(createSeededEntry);
 		const page = Builder.createViewFromEntry(entry) as Page;
 
 		const backstackEntry: BackstackEntry = {
@@ -265,6 +284,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 			resolvedPage: page,
 			navDepth: undefined,
 			fragmentTag: undefined,
+			seededBackstack,
 		};
 
 		const navigationContext: NavigationContext = {
@@ -327,7 +347,7 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 			this._backStack.splice(index + 1).forEach((e) => this._removeEntry(e));
 			this._backStack.pop();
 		} else if (!isReplace) {
-			if (entry.entry.clearHistory) {
+			if (FrameBase._clearsHistory(entry, navigationType)) {
 				this._backStack.forEach((e) => {
 					if (e !== entry) {
 						this._removeEntry(e);
@@ -339,6 +359,11 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 				this._backStack.length = 0;
 			} else if (FrameBase._isEntryBackstackVisible(current)) {
 				this._backStack.push(current);
+			}
+
+			if (entry.seededBackstack) {
+				this._backStack.push(...entry.seededBackstack);
+				entry.seededBackstack = undefined;
 			}
 		}
 
@@ -418,6 +443,17 @@ export class FrameBase extends CustomLayoutView implements FrameDefinition {
 
 	public navigationQueueIsEmpty(): boolean {
 		return this._navigationQueue.length === 0;
+	}
+
+	/**
+	 * Whether completing a navigation to the entry replaces the frame's history.
+	 */
+	public static _clearsHistory(entry: BackstackEntry, navigationType: NavigationType): boolean {
+		if (navigationType === NavigationType.replace) {
+			return false;
+		}
+
+		return !!entry.entry.clearHistory;
 	}
 
 	public static _isEntryBackstackVisible(entry: BackstackEntry): boolean {
