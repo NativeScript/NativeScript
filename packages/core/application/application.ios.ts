@@ -229,18 +229,31 @@ function warnAboutDelegate(message: string): void {
 }
 
 /**
- * Reports the two custom-delegate mistakes NativeScript cannot correct on the app's behalf:
- * a delegate class that never declared `UIApplicationDelegate` conformance, and a delegate
- * assigned once `UIApplicationMain` has already been given a class.
+ * Warns when a custom delegate class does not adopt `UIApplicationDelegate`.
+ *
+ * Messaging the class registers it with Objective-C, and prototype members added afterwards
+ * are invisible to UIKit. Call this only where the class is about to be registered anyway,
+ * once the scene defaults and every `addDelegateHandler` method are in place.
+ *
+ * `conformsToProtocol` rather than `class_conformsToProtocol`: the function ignores
+ * superclasses, and does not run the `+initialize` in which the runtime adds the protocols
+ * of an ES5 class.
  */
-function warnAboutDelegateClass(delegateClass: unknown, alreadyStarted: boolean): void {
-	const protocols = (delegateClass as { ObjCProtocols?: unknown[] })?.ObjCProtocols;
-
-	if (!warnedAboutDelegateProtocols && !(Array.isArray(protocols) && protocols.indexOf(UIApplicationDelegate) !== -1)) {
-		warnedAboutDelegateProtocols = true;
-		warnAboutDelegate('Application.ios.delegate was set to a class that does not list UIApplicationDelegate in its static ObjCProtocols. Add `static ObjCProtocols = [UIApplicationDelegate];` to the class body: the Objective-C class is built from ObjCProtocols and cached, so conformance cannot be declared from here and UIKit may never dispatch the delegate methods.');
+function warnIfDelegateDoesNotConform(delegateClass: typeof NSObject): void {
+	if (warnedAboutDelegateProtocols) {
+		return;
 	}
 
+	// Metadata filtering can strip the method; a diagnostic must not stop the app from launching.
+	if (delegateClass.conformsToProtocol?.(UIApplicationDelegate) ?? true) {
+		return;
+	}
+
+	warnedAboutDelegateProtocols = true;
+	warnAboutDelegate('Application.ios.delegate was set to a class that does not conform to UIApplicationDelegate, so UIKit may never dispatch its delegate methods. Declare the protocol on the class: `@NativeClass({ ios: { protocols: [UIApplicationDelegate] } })` with NativeClass imported from ns:interop, or `static ObjCProtocols = [UIApplicationDelegate];` in the class body.');
+}
+
+function warnIfDelegateSetAfterStart(alreadyStarted: boolean): void {
 	if (alreadyStarted && !warnedAboutDelegateAfterStart) {
 		warnedAboutDelegateAfterStart = true;
 		warnAboutDelegate('Application.ios.delegate was set after the application started. UIApplicationMain has already been given a delegate class, so this assignment has no effect — set Application.ios.delegate before calling Application.run().');
@@ -729,7 +742,9 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 	}
 
 	private runAsMainApp() {
-		UIApplicationMain(0, null, null, this.delegate ? NSStringFromClass(this.delegate as any) : NSStringFromClass(Responder));
+		const delegateClass = (this.delegate ?? Responder) as unknown as typeof NSObject;
+		warnIfDelegateDoesNotConform(delegateClass);
+		UIApplicationMain(0, null, null, NSStringFromClass(delegateClass));
 	}
 
 	private runAsEmbeddedApp() {
@@ -860,6 +875,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 		// does not retain (unlike the UIApplicationMain launch path), so keep a
 		// strong reference ourselves.
 		this.delegate ??= Responder as any;
+		warnIfDelegateDoesNotConform(this.delegate as unknown as typeof NSObject);
 		const freshDelegate = (<any>this.delegate).new() as UIApplicationDelegate;
 		this._softRebootAppDelegate = freshDelegate;
 		app.delegate = freshDelegate;
@@ -987,7 +1003,7 @@ export class iOSApplication extends ApplicationCommon implements IiOSApplication
 			this._delegate = value as UIApplicationDelegate;
 
 			if (value) {
-				warnAboutDelegateClass(value, this.started);
+				warnIfDelegateSetAfterStart(this.started);
 				installSceneDelegateDefaults(value);
 			}
 		}
