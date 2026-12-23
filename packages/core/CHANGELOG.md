@@ -1,3 +1,18 @@
+## 9.2.2 (2026-12-23)
+
+### 🚀 Features
+
+- **core:** pass host view to Builder.createViewFromEntry ([#11769](https://github.com/NativeScript/NativeScript/pull/11769))
+
+### 🩹 Fixes
+
+- **ios:** recognize app delegates that declare ios.protocols ([#11829](https://github.com/NativeScript/NativeScript/pull/11829))
+
+### ❤️ Thank You
+
+- Nathan Walker
+- Rasheed @ws-rush
+
 ## 9.2.1 (2026-12-22)
 
 ### 🩹 Fixes
