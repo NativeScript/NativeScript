@@ -10,6 +10,7 @@ import * as fetchPolyfill from '../fetch';
 import * as wgc from '../wgc';
 import * as cryptoImpl from '../wgc/crypto';
 import * as subtleCryptoImpl from '../wgc/crypto/SubtleCrypto';
+import * as streams from 'web-streams-polyfill';
 
 // console.log('here in globals/index!');
 // console.log(`typeof __dirname:`, typeof __dirname);
@@ -344,6 +345,23 @@ if (!global.NativeScriptHasPolyfilled) {
 
 	global.registerModule('subtle', () => subtleCryptoImpl);
 	installPolyfills('subtle', ['SubtleCrypto']);
+
+	global.registerModule('streams', () => streams);
+	installPolyfills('streams', [
+		'ReadableStream',
+		'ReadableStreamDefaultReader',
+		'ReadableStreamBYOBReader',
+		'ReadableStreamDefaultController',
+		'ReadableByteStreamController',
+		'ReadableStreamBYOBRequest',
+		'WritableStream',
+		'WritableStreamDefaultWriter',
+		'WritableStreamDefaultController',
+		'TransformStream',
+		'TransformStreamDefaultController',
+		'ByteLengthQueuingStrategy',
+		'CountQueuingStrategy',
+	]);
 
 	if (!('crypto' in (global as object))) {
 		global.crypto = new cryptoImpl.Crypto() as any;

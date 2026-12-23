@@ -72,7 +72,8 @@
 		"semver": "^7.0.0",
 		"source-map": "0.7.6",
 		"source-map-js": "^1.2.1",
-		"tslib": "^2.0.0"
+		"tslib": "^2.0.0",
+		"web-streams-polyfill": "^4.5.1"
 	},
 	"nativescript": {
 		"platforms": {
