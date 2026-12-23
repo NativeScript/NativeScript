@@ -227,3 +227,48 @@ export const test_fetch_post_typed_array = function (done) {
 		})
 		.catch((e) => done(e));
 };
+
+// The runtime has no ReadableStream, and fetch accepts any implementation.
+function streamOf(...chunks: Uint8Array[]): any {
+	return {
+		locked: false,
+		getReader: () => ({
+			read: () => Promise.resolve(chunks.length ? { done: false, value: chunks.shift() } : { done: true, value: undefined }),
+			cancel: () => Promise.resolve(),
+		}),
+		cancel: () => Promise.resolve(),
+	};
+}
+
+export const test_fetch_post_stream = function (done) {
+	const bytes = paddedJsonBytes();
+
+	fetch('https://http-echo.nativescript.org/post', {
+		method: 'POST',
+		headers: new Headers({ 'Content-Type': 'application/json', 'Content-Length': String(bytes.length) }),
+		body: streamOf(bytes.subarray(0, 10), bytes.subarray(10)),
+		duplex: 'half',
+	} as RequestInit)
+		.then((r) => r.json())
+		.then(function (r) {
+			TKUnit.assertEqual(r.json?.['MyVariableOne'], 'ValueOne', 'Content not sent properly!');
+			TKUnit.assertEqual(r.json?.['MyVariableTwo'], 'ValueTwo', 'Content not sent properly!');
+			done(null);
+		})
+		.catch(failOnError(done));
+};
+
+export const test_fetch_abort_stream = function (done) {
+	const controller = new AbortController();
+	const pendingRead = new Promise(() => {});
+	const body: any = { locked: false, getReader: () => ({ read: () => pendingRead, cancel: () => Promise.resolve() }), cancel: () => Promise.resolve() };
+
+	fetch('https://http-echo.nativescript.org/post', { method: 'POST', body, duplex: 'half', signal: controller.signal } as RequestInit)
+		.then(() => done(new Error('An aborted request should not resolve!')))
+		.catch(function (e) {
+			TKUnit.assertEqual(e.name, 'AbortError', 'Unexpected error: ' + e);
+			done(null);
+		})
+		.catch(failOnError(done));
+	setTimeout(() => controller.abort(), 100);
+};

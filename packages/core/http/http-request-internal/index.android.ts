@@ -1,11 +1,12 @@
 // imported for definition purposes only
 import type { Headers, HttpResponse, HttpRequestOptions } from '../../http';
+import type { HttpStreamResponse } from '.';
 import { Screen } from '../../platform/screen';
 import * as domainDebugger from '../../debugger';
 import { isObject } from '../../utils';
 import { runtimeCopiesTypedArraysToByteArrays } from '../../utils/android-runtime-version';
 import { HttpResponseEncoding } from '../http-interfaces';
-import { addHeader, getDebugRequestMethodAndBody, getRequestBodyBytes } from './http-request-internal-common';
+import { addHeader, getDebugRequestMethodAndBody, getDebugResponse, getRequestBodyBytes } from './http-request-internal-common';
 export { addHeader } from './http-request-internal-common';
 
 export interface BaseHttpContent {
@@ -46,16 +47,7 @@ function ensureCompleteCallback() {
 	});
 }
 
-function onRequestComplete(requestId: number, result: org.nativescript.widgets.Async.Http.RequestResult) {
-	const callbacks = pendingRequests.get(requestId);
-	pendingRequests.delete(requestId);
-
-	if (result.error) {
-		callbacks.rejectCallback(new Error(result.error.toString()));
-		return;
-	}
-
-	// read the headers
+function readHeaders(result: org.nativescript.widgets.Async.Http.RequestResult): Headers {
 	const headers: Headers = {};
 	if (result.headers) {
 		const jHeaders = result.headers;
@@ -67,44 +59,36 @@ function onRequestComplete(requestId: number, result: org.nativescript.widgets.A
 		}
 	}
 
+	return headers;
+}
+
+function getMimeType(headers: Headers): string {
+	const contentType = (headers['Content-Type'] ?? 'text/plain') as string;
+
+	return typeof contentType === 'string' ? contentType.split(';')[0] : contentType;
+}
+
+function onRequestComplete(requestId: number, result: org.nativescript.widgets.Async.Http.RequestResult) {
+	const callbacks = pendingRequests.get(requestId);
+	pendingRequests.delete(requestId);
+
+	if (result.error) {
+		callbacks.rejectCallback(new Error(result.error.toString()));
+		return;
+	}
+
+	const headers = readHeaders(result);
+
 	if (__DEV__) {
 		const debugRequestInfo = debugRequests.get(requestId);
 
 		if (debugRequestInfo) {
 			const debugRequest = debugRequestInfo.debugRequest;
-			let mime = (headers['Content-Type'] ?? 'text/plain') as string;
-			if (typeof mime === 'string') {
-				mime = mime.split(';')[0] ?? 'text/plain';
-			}
+			const mime = getMimeType(headers);
 
 			debugRequest.mimeType = mime;
 			debugRequest.data = result.raw;
-			const debugResponse = {
-				url: result.url,
-				status: result.statusCode,
-				statusText: result.statusText,
-				headers: headers,
-				mimeType: mime,
-				fromDiskCache: false,
-				timing: {
-					requestTime: debugRequestInfo.timestamp,
-					proxyStart: -1,
-					proxyEnd: -1,
-					dnsStart: -1,
-					dnsEnd: -1,
-					connectStart: -1,
-					connectEnd: -1,
-					sslStart: -1,
-					sslEnd: -1,
-					serviceWorkerFetchStart: -1,
-					serviceWorkerFetchReady: -1,
-					serviceWorkerFetchEnd: -1,
-					sendStart: -1,
-					sendEnd: -1,
-					receiveHeadersEnd: -1,
-				},
-			};
-			debugRequest.responseReceived(debugResponse);
+			debugRequest.responseReceived(getDebugResponse(result.url, result.statusCode, result.statusText, headers, mime, debugRequestInfo.timestamp));
 			debugRequest.loadingFinished();
 			debugRequests.delete(requestId);
 		}
@@ -247,4 +231,110 @@ export function requestInternal<T extends object>(options: HttpRequestOptions, c
 			reject(ex);
 		}
 	});
+}
+
+interface PendingStep {
+	resolve: (result: any) => void;
+	reject: (error: Error) => void;
+	// Keeps the memory alive while the native side reads it.
+	chunk?: Uint8Array;
+}
+
+let streamIdCounter = 0;
+const pendingSteps = new Map<number, PendingStep>();
+
+function takePendingStep(streamId: number): PendingStep | undefined {
+	const step = pendingSteps.get(streamId);
+	pendingSteps.delete(streamId);
+
+	return step;
+}
+
+let streamCallback: org.nativescript.widgets.Async.CompleteCallback;
+function getStreamCallback() {
+	streamCallback ??= new org.nativescript.widgets.Async.CompleteCallback({
+		onComplete: (result: any, streamId: any) => takePendingStep(streamId)?.resolve(result),
+		onError: (error: string, streamId: any) => takePendingStep(streamId)?.reject(new Error(error)),
+	});
+
+	return streamCallback;
+}
+
+export class HttpStream {
+	private id = streamIdCounter++;
+	private native: org.nativescript.widgets.Async.Http.HttpStream;
+	private responseBytes: Uint8Array<ArrayBuffer>;
+	private debugRequest: domainDebugger.domains.network.NetworkRequest;
+	private requestTime: number;
+
+	constructor(
+		private options: HttpRequestOptions,
+		streamsRequest: boolean,
+	) {
+		this.native = new org.nativescript.widgets.Async.Http.HttpStream(buildJavaOptions(options), streamsRequest, getStreamCallback(), new java.lang.Integer(this.id));
+	}
+
+	async open(): Promise<void> {
+		if (__DEV__) {
+			this.debugRequest = domainDebugger.getNetwork()?.create();
+			if (this.debugRequest) {
+				this.requestTime = Date.now() / 1000;
+				this.native.capture = new org.nativescript.widgets.Async.Http.RequestResult.ByteArrayOutputStream2();
+				this.debugRequest.requestWillBeSent({
+					url: this.options.url,
+					...getDebugRequestMethodAndBody(this.options),
+					headers: this.options.headers,
+					timestamp: this.requestTime,
+				} as domainDebugger.domains.network.Request);
+			}
+		}
+
+		await this.run(() => this.native.open());
+	}
+
+	async write(chunk: Uint8Array): Promise<boolean> {
+		await this.run(() => this.native.write(chunk), chunk);
+
+		return true;
+	}
+
+	async getResponse(): Promise<HttpStreamResponse> {
+		const result = await this.run<org.nativescript.widgets.Async.Http.RequestResult>(() => this.native.getResponse());
+		const headers = readHeaders(result);
+		// HttpURLConnection lists the status line under a null name.
+		delete headers['null'];
+
+		if (this.debugRequest) {
+			const mimeType = getMimeType(headers);
+			this.debugRequest.mimeType = mimeType;
+			this.debugRequest.data = this.native.capture;
+			this.debugRequest.responseReceived(getDebugResponse(result.url, result.statusCode, result.statusText, headers, mimeType, this.requestTime));
+		}
+
+		return { statusCode: result.statusCode, headers };
+	}
+
+	async read(): Promise<Uint8Array<ArrayBuffer> | null> {
+		const count = await this.run<number>(() => this.native.read());
+		if (count < 0) {
+			this.debugRequest?.loadingFinished();
+			return null;
+		}
+
+		// The native buffer is reused by the next read.
+		this.responseBytes ??= new Uint8Array((ArrayBuffer as any).from(this.native.responseBuffer));
+
+		return this.responseBytes.slice(0, count);
+	}
+
+	abort(): void {
+		this.native.abort();
+	}
+
+	private run<T>(start: () => void, chunk?: Uint8Array): Promise<T> {
+		return new Promise<T>((resolve, reject) => {
+			pendingSteps.set(this.id, { resolve, reject, chunk });
+			start();
+		});
+	}
 }
