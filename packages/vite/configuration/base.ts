@@ -416,6 +416,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback }:
 			outDir: path.resolve(projectRoot, distOutputFolder),
 			target: 'esnext',
 			minify: !debug,
+			// Minifiers turn unitless (dip) sizes into `px`, which are physical pixels.
+			cssMinify: false,
 			// NativeScript apps commonly produce larger single-file bundles than web apps.
 			// Keep the default threshold high, while still allowing standard Vite per-project override
 			// through `build.chunkSizeWarningLimit` in the app's vite.config.ts.
