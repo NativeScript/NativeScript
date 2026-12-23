@@ -1,3 +1,17 @@
+## 8.4.1 (2026-12-23)
+
+### 🚀 Features
+
+- **vite:** expand unicode properties in regular expression literals ([#11831](https://github.com/NativeScript/NativeScript/pull/11831))
+
+### 🩹 Fixes
+
+- **vite:** keep unitless css sizes in release builds ([#11830](https://github.com/NativeScript/NativeScript/pull/11830))
+
+### ❤️ Thank You
+
+- James Prevett
+
 ## 8.4.0 (2026-12-22)
 
 ### 🚀 Features
