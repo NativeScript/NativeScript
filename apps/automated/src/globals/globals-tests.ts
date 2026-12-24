@@ -46,3 +46,20 @@ export function test_global_Deprecated() {
 export function test_global_Experimental() {
 	TKUnit.assert(typeof global.Experimental === 'function', 'global.Experimental not a function');
 }
+
+export function test_global_streams(done: (error: Error | null) => void) {
+	const chunks: number[] = [];
+	new ReadableStream<number>({
+		start(controller) {
+			controller.enqueue(1);
+			controller.close();
+		},
+	})
+		.pipeThrough(new TransformStream<number, number>({ transform: (chunk, controller) => controller.enqueue(chunk + 1) }))
+		.pipeTo(new WritableStream<number>({ write: (chunk) => void chunks.push(chunk) }))
+		.then(() => {
+			TKUnit.assertDeepEqual(chunks, [2]);
+			done(null);
+		})
+		.catch(done);
+}
