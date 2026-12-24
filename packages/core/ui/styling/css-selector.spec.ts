@@ -509,6 +509,43 @@ describe('css-selector', () => {
 		expect(rule.declarations).toEqual([{ property: 'color', value: 'red' }]);
 	});
 
+	describe('pseudo-elements', () => {
+		const parent: any = { cssType: 'button', cssClasses: new Set(['primary']) };
+		const before: any = { cssType: '::before', parent };
+
+		it('match a child of the originating element with their css type', () => {
+			for (const css of ['button::before', '.primary::before', 'button.primary:before', '::before', '*::before']) {
+				const selector = createSelector(css);
+				expect(selector.match(before), css).toBe(true);
+				expect(selector.match(parent), css).toBe(false);
+				expect(selector.match(<any>{ cssType: '::after', parent }), css).toBe(false);
+			}
+			expect(createSelector('label::before').match(before)).toBe(false);
+			expect(createSelector('page > ::before').match(before)).toBe(false);
+			expect(createSelector('page > ::before').match(<any>{ cssType: '::before', parent: { cssType: 'button', parent: { cssType: 'page' } } })).toBe(true);
+		});
+
+		it('add the specificity of a type selector', () => {
+			expect(createSelector('.primary::before').specificity).toBe(createSelector('.primary').specificity + createSelector('button').specificity);
+		});
+
+		it('follow the state of the originating element', () => {
+			const selector = createSelector('button:hover::before');
+			expect(selector.dynamic).toBe(true);
+			expect(selector.match(before)).toBe(false);
+			expect(selector.match(<any>{ cssType: '::before', parent: { ...parent, cssPseudoClasses: new Set(['hover']) } })).toBe(true);
+		});
+
+		it('are only valid at the end', () => {
+			expect(createSelector('button::before label').match(<any>{ cssType: 'label', parent: before })).toBe(false);
+		});
+
+		it('are found by css type, in any media query', () => {
+			const { selectorScope } = create('button { color: red; } .a::before { color: red; } @media (min-width: 99999px) { .b::before { color: red; } } .a::after { color: red; }');
+			expect(selectorScope.collectTypeSelectors('::before').map(String)).toEqual(['.a > ::before', '.b > ::before']);
+		});
+	});
+
 	describe('candidate resolution across scopes', () => {
 		it('breaks a specificity tie on the scope tier before the position', () => {
 			const application = create(`label { color: red; }`).selectorScope;
