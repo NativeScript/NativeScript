@@ -3,6 +3,8 @@ import * as inspectorCommands from './InspectorBackendCommands';
 import * as debuggerDomains from '.';
 
 import { attachCSSInspectorCommandCallbacks } from './devtools-elements';
+import { getNodeById } from './dom-types';
+import { getMatchedCSSRules } from './css-matched-styles';
 
 @inspectorCommands.DomainDispatcher('CSS')
 export class CSSDomainDebugger implements inspectorCommands.CSSDomain.CSSDomainDispatcher {
@@ -45,7 +47,12 @@ export class CSSDomainDebugger implements inspectorCommands.CSSDomain.CSSDomainD
 		inherited?: inspectorCommands.CSSDomain.InheritedStyleEntry[];
 		cssKeyframesRules?: inspectorCommands.CSSDomain.CSSKeyframesRule[];
 	} {
-		return {};
+		const view = getNodeById(params.nodeId)?.viewRef.get();
+		if (!view) {
+			return {};
+		}
+
+		return { matchedCSSRules: getMatchedCSSRules(view) };
 	}
 	// Returns the styles defined inline (explicitly in the "style" attribute and implicitly, using DOM attributes) for a DOM node identified by <code>nodeId</code>.
 	getInlineStylesForNode(params: inspectorCommands.CSSDomain.GetInlineStylesForNodeMethodArguments): {
