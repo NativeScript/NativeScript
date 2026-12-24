@@ -296,7 +296,11 @@ export class View extends ViewCommon {
 	public _getCurrentLayoutBounds(): Position {
 		const frame = this._linuxFrame;
 		if (!frame) {
-			return { left: 0, top: 0, right: 0, bottom: 0 };
+			// Placed by its GTK parent, not by a NativeScript layout pass.
+			const widget = this.nativeViewProtected;
+			const at = widget && this._pointIn(gtk_widget_get_parent(widget));
+			if (!at) return { left: 0, top: 0, right: 0, bottom: 0 };
+			return { left: at.x, top: at.y, right: at.x + gtk_widget_get_width(widget), bottom: at.y + gtk_widget_get_height(widget) };
 		}
 		return { left: frame[0], top: frame[1], right: frame[0] + frame[2], bottom: frame[1] + frame[3] };
 	}
