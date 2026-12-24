@@ -78,25 +78,58 @@ export const setAttributeAsText = mainThreadify(function setAttributeAsText(node
 		const hasOriginalAttribute = !!name.trim();
 
 		if (text) {
-			const textParts = text.split('=');
+			const attributes = parseAttributes(text);
 
-			if (textParts.length === 2) {
-				const attrName = textParts[0];
-				const attrValue = textParts[1].replace(/['"]+/g, '');
-
+			if (attributes.length) {
 				// if attr name is being replaced with another
-				if (name !== attrName && hasOriginalAttribute) {
-					unsetViewValue(view, name);
-					view[attrName] = attrValue;
-				} else {
-					view[hasOriginalAttribute ? name : attrName] = attrValue;
+				if (hasOriginalAttribute && !attributes.some(([attrName]) => attrName === name)) {
+					setViewAttribute(view, name, undefined);
+				}
+				for (const [attrName, attrValue] of attributes) {
+					setViewAttribute(view, attrName, attrValue);
 				}
 			}
 		} else {
 			// delete attribute
-			unsetViewValue(view, name);
+			setViewAttribute(view, name, undefined);
 		}
 
 		view.domNode.loadAttributes();
 	}
 });
+
+export const setAttribute = mainThreadify(function setAttribute(nodeId: number, name: string, value?: string) {
+	const view = getViewById(nodeId);
+	if (view) {
+		setViewAttribute(view, name, value);
+		view.domNode.loadAttributes();
+	}
+});
+
+function setViewAttribute(view: ViewBase, name: string, value: string | undefined) {
+	// Registered property setters notify the inspector themselves; plain fields don't.
+	if (value === undefined) {
+		if (Object.prototype.hasOwnProperty.call(view, name)) {
+			delete view[name];
+			view.domNode.attributeRemoved(name);
+		} else {
+			unsetViewValue(view, name);
+		}
+	} else {
+		view[name] = value;
+		if (Object.prototype.hasOwnProperty.call(view, name)) {
+			view.domNode.attributeModified(name, view[name]);
+		}
+	}
+}
+
+// DevTools writes name="value" pairs and escapes inner double quotes as &quot;.
+function parseAttributes(text: string): [string, string][] {
+	const result: [string, string][] = [];
+	for (const match of text.matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g)) {
+		const value = match[2] ?? match[3] ?? match[4];
+		result.push([match[1], value.replace(/&quot;/g, '"')]);
+	}
+
+	return result;
+}

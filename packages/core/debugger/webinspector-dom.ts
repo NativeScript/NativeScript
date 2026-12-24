@@ -67,7 +67,7 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 	}
 
 	setAttributeValue(params: inspectorCommands.DOMDomain.SetAttributeValueMethodArguments): void {
-		throw new Error('Method not implemented.');
+		this.commands.setAttribute(params.nodeId, params.name, params.value);
 	}
 
 	setAttributesAsText(params: inspectorCommands.DOMDomain.SetAttributesAsTextMethodArguments): void {
@@ -75,7 +75,7 @@ export class DOMDomainDebugger implements inspectorCommands.DOMDomain.DOMDomainD
 	}
 
 	removeAttribute(params: inspectorCommands.DOMDomain.RemoveAttributeMethodArguments): void {
-		throw new Error('Method not implemented.');
+		this.commands.setAttribute(params.nodeId, params.name, undefined);
 	}
 
 	performSearch(params: inspectorCommands.DOMDomain.PerformSearchMethodArguments): { searchId: string; resultCount: number } {

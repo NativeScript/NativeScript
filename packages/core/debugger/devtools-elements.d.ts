@@ -6,6 +6,10 @@ export interface InspectorCommands {
 	removeNode(nodeId: number): void;
 	getComputedStylesForNode(nodeId: number): string | Array<{ name: string; value: string }>;
 	setAttributeAsText(nodeId: number, text: string, name: string): void;
+	/**
+	 * Sets a view attribute, or resets it when value is undefined.
+	 */
+	setAttribute(nodeId: number, name: string, value?: string): void;
 }
 
 export interface InspectorEvents {
