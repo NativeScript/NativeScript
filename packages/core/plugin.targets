@@ -15,7 +15,7 @@
   resolves the arch subfolders.
 -->
 <Project>
-  <Target Name="CopyNativeScriptWidgets" AfterTargets="Build">
+  <Target Name="ResolveNativeScriptWidgetsFiles">
     <PropertyGroup>
       <_NSWidgetsArchDir Condition="'$(Platform)'=='ARM64' or '$(Platform)'=='arm64'">$(MSBuildThisFileDirectory)arm64\</_NSWidgetsArchDir>
       <_NSWidgetsArchDir Condition="'$(Platform)'=='x64' or '$(Platform)'=='x86_64'">$(MSBuildThisFileDirectory)x64\</_NSWidgetsArchDir>
@@ -26,6 +26,17 @@
       <_NSWidgetsFiles Include="$(_NSWidgetsArchDir)NativeScript.Widgets.dll" Condition="Exists('$(_NSWidgetsArchDir)NativeScript.Widgets.dll')" />
       <_NSWidgetsFiles Include="$(_NSWidgetsArchDir)NativeScript.Widgets.winmd" Condition="Exists('$(_NSWidgetsArchDir)NativeScript.Widgets.winmd')" />
     </ItemGroup>
+  </Target>
+
+  <!-- A Release build makes its .msix during Build, before the copy below, so the component has to be
+       a project item to be packaged. -->
+  <Target Name="AddNativeScriptWidgetsToPackage" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveNativeScriptWidgetsFiles">
+    <ItemGroup>
+      <None Include="@(_NSWidgetsFiles)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyNativeScriptWidgets" AfterTargets="Build" DependsOnTargets="ResolveNativeScriptWidgetsFiles">
     <Message Text="[@nativescript/core] Copying NativeScript.Widgets ($(Platform)) to $(OutDir)" Importance="normal" Condition="'@(_NSWidgetsFiles)' != ''" />
     <Copy SourceFiles="@(_NSWidgetsFiles)"
           DestinationFolder="$(OutDir)"
@@ -42,8 +53,8 @@
     so it is safe even if an app's manifest still lists some entries.
 
     Runs after the app's manifest overrides/merge (ApplyManifestOverrides / MergeAppResourcesManifest
-    in the Windows project template's Directory.Build.targets), while the manifest is still being
-    assembled in the BeforeBuild phase, before the appx packaging consumes it.
+    in the Windows project template's Directory.Build.targets), before the appx packaging
+    consumes it.
   -->
   <ItemGroup>
     <!-- Keep in sync with the runtimeclasses exported by NativeScript.Widgets.dll. -->
@@ -62,9 +73,10 @@
   <!-- Idempotent XML injection via PowerShell (guaranteed present on Windows, full .NET XML, no
        RoslynCodeTaskFactory assembly-reference issues). Adds only the ActivatableClass entries that
        aren't already in the manifest, so it's safe regardless of what the app manifest already lists. -->
+  <!-- BeforeTargets="Build" would queue this behind the packaging of a Release build, whatever
+       AfterTargets says. -->
   <Target Name="NSRegisterWidgetsActivatableClasses"
-          AfterTargets="ApplyManifestOverrides;MergeAppResourcesManifest"
-          BeforeTargets="Build"
+          BeforeTargets="PrepareForBuild"
           Condition="Exists('$(MSBuildProjectDirectory)\Package.appxmanifest')">
     <Message Text="[@nativescript/core] Registering NativeScript.Widgets activatable classes in Package.appxmanifest" Importance="normal" />
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference='Stop'; $p='$(MSBuildProjectDirectory)\Package.appxmanifest'; if(-not (Test-Path $p)){exit 0}; $dll='NativeScript.Widgets.dll'; $ids='@(NSWidgetsActivatableClass)'.Split(';'); [xml]$d=Get-Content -LiteralPath $p; $ns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'; $m=New-Object System.Xml.XmlNamespaceManager($d.NameTable); $m.AddNamespace('a',$ns); $pkg=$d.DocumentElement; $ext=$pkg.SelectSingleNode('a:Extensions',$m); if(-not $ext){$ext=$d.CreateElement('Extensions',$ns);[void]$pkg.AppendChild($ext)}; $srv=$ext.SelectSingleNode('a:Extension[@Category=''windows.activatableClass.inProcessServer'']/a:InProcessServer[a:Path=''' + $dll + ''']',$m); if(-not $srv){$e=$d.CreateElement('Extension',$ns);$e.SetAttribute('Category','windows.activatableClass.inProcessServer');$srv=$d.CreateElement('InProcessServer',$ns);$pa=$d.CreateElement('Path',$ns);$pa.InnerText=$dll;[void]$srv.AppendChild($pa);[void]$e.AppendChild($srv);[void]$ext.AppendChild($e)}; $have=@($srv.SelectNodes('a:ActivatableClass',$m)|ForEach-Object{$_.GetAttribute('ActivatableClassId')}); $chg=$false; foreach($id in $ids){if($id -and ($have -notcontains $id)){$c=$d.CreateElement('ActivatableClass',$ns);$c.SetAttribute('ActivatableClassId',$id);$c.SetAttribute('ThreadingModel','both');[void]$srv.AppendChild($c);$chg=$true}}; if($chg){$d.Save($p)}&quot;" />
