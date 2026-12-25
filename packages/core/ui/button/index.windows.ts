@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './button-common';
 
 import { ButtonBase } from './button-common';
@@ -29,17 +30,17 @@ function onButtonStateChange(args: any) {
 
 
 export class Button extends ButtonBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Button;
+	nativeViewProtected: Xaml.Controls.Button;
 	private _delegate: any = null;
-	private _windows: Microsoft.UI.Xaml.Controls.Button;
+	private _windows: Xaml.Controls.Button;
 	_defaultOpacity?: number;
 
 	public createNativeView() {
-		this._windows = new Microsoft.UI.Xaml.Controls.Button();
+		this._windows = new Xaml.Controls.Button();
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.Button {
+	get windows(): Xaml.Controls.Button {
 		return this._windows;
 	}
 
@@ -47,7 +48,7 @@ export class Button extends ButtonBase {
 		super.initNativeView();
 		const nativeView = this.nativeViewProtected;
 		const that = new WeakRef(this);
-		this._delegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => {
+		this._delegate = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => {
 			const owner = that.deref();
 			if (owner) owner.notify({ eventName: ButtonBase.tapEvent, object: owner });
 		});

@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './editable-text-base-common';
 
 import { EditableTextBase as EditableTextBaseCommon, autofillTypeProperty, keyboardTypeProperty, returnKeyTypeProperty, editableProperty, autocapitalizationTypeProperty, autocorrectProperty, hintProperty, placeholderColorProperty, maxLengthProperty } from './editable-text-base-common';
@@ -7,7 +8,7 @@ import { Color } from '../../color';
 export * from './editable-text-base-common';
 
 export abstract class EditableTextBase extends EditableTextBaseCommon {
-	public nativeViewProtected: Microsoft.UI.Xaml.Controls.TextBox | Microsoft.UI.Xaml.Controls.PasswordBox;
+	public nativeViewProtected: Xaml.Controls.TextBox | Xaml.Controls.PasswordBox;
 
 	// Guards against the native TextChanged firing while we write text from JS (avoids loops).
 	private _changeFromCode = false;
@@ -26,18 +27,18 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 			return;
 		}
 		const ref = new WeakRef(this);
-		const asTextBox = nv as Microsoft.UI.Xaml.Controls.TextBox;
-		const asPassword = nv as Microsoft.UI.Xaml.Controls.PasswordBox;
+		const asTextBox = nv as Xaml.Controls.TextBox;
+		const asPassword = nv as Xaml.Controls.PasswordBox;
 		if (typeof asTextBox.Text !== 'undefined') {
-			this._textChangeDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.TextChangedEventHandler', (sender: any) => {
+			this._textChangeDelegate = NSWinRT.asDelegate(`${XAML_NS}.Controls.TextChangedEventHandler`, (sender: any) => {
 				const owner = ref.deref();
-				if (owner) owner._onNativeTextChanged((sender as Microsoft.UI.Xaml.Controls.TextBox).Text ?? '');
+				if (owner) owner._onNativeTextChanged((sender as Xaml.Controls.TextBox).Text ?? '');
 			});
 			asTextBox.TextChanged = this._textChangeDelegate;
 		} else if (typeof asPassword.Password !== 'undefined') {
-			this._textChangeDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', (sender: any) => {
+			this._textChangeDelegate = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, (sender: any) => {
 				const owner = ref.deref();
-				if (owner) owner._onNativeTextChanged((sender as Microsoft.UI.Xaml.Controls.PasswordBox).Password ?? '');
+				if (owner) owner._onNativeTextChanged((sender as Xaml.Controls.PasswordBox).Password ?? '');
 			});
 			asPassword.PasswordChanged = this._textChangeDelegate;
 		}
@@ -57,8 +58,8 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 				formatted = formatter(rawText);
 			} catch (_e) {}
 			if (formatted !== rawText) {
-				const asTextBox = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
-				const asPassword = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.PasswordBox;
+				const asTextBox = this.nativeViewProtected as Xaml.Controls.TextBox;
+				const asPassword = this.nativeViewProtected as Xaml.Controls.PasswordBox;
 				this._changeFromCode = true;
 				try {
 					if (typeof asTextBox.Text !== 'undefined') {
@@ -99,7 +100,7 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 	public focus(): boolean {
 		const result = super.focus();
 		if (result && this.nativeViewProtected) {
-			this.nativeViewProtected.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+			this.nativeViewProtected.Focus(Xaml.FocusState.Programmatic);
 		}
 
 		return result;
@@ -122,7 +123,7 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[editableProperty.setNative](value: boolean) {
 		// IsReadOnly only exists on TextBox; on a (secure) PasswordBox this is a no-op.
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.IsReadOnly !== 'undefined') {
 			nativeView.IsReadOnly = !value;
 		}
@@ -133,7 +134,7 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 	[autocorrectProperty.setNative](_value: any) {}
 
 	[hintProperty.setNative](value: string) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.PlaceholderText !== 'undefined') {
 			nativeView.PlaceholderText = value ?? '';
 		}
@@ -147,7 +148,7 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 		if (!nativeView) {
 			return;
 		}
-		const brush = value instanceof Color ? new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows) : null;
+		const brush = value instanceof Color ? new Xaml.Media.SolidColorBrush(value.windows) : null;
 		if (typeof nativeView.PlaceholderForeground !== 'undefined') {
 			nativeView.PlaceholderForeground = brush;
 		}
@@ -167,7 +168,7 @@ export abstract class EditableTextBase extends EditableTextBaseCommon {
 
 	// @ts-ignore: setNative is a symbol index whose value type is widened across properties.
 	[maxLengthProperty.setNative](value: number) {
-		const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.TextBox;
+		const nativeView = this.nativeViewProtected as Xaml.Controls.TextBox;
 		if (typeof nativeView.MaxLength !== 'undefined') {
 			nativeView.MaxLength = value ?? 0;
 		}

@@ -1,3 +1,4 @@
+#include "XamlNamespace.h"
 namespace NativeScript.Widgets
 {
     // CSS Flexible Box Layout (flexbox) as a WinUI3 (Microsoft.UI.Xaml) Panel. Direct C++ measure/
@@ -12,7 +13,7 @@ namespace NativeScript.Widgets
     //   AlignSelf      -1=auto + the AlignItems values
     // ColumnGap/RowGap are CSS gap values in DIPs (column-gap = between items, row-gap = between lines).
     [default_interface]
-    runtimeclass FlexboxLayout : Microsoft.UI.Xaml.Controls.Panel
+    runtimeclass FlexboxLayout : XAML_NAMESPACE.Controls.Panel
     {
         FlexboxLayout();
 
@@ -25,17 +26,17 @@ namespace NativeScript.Widgets
         Double RowGap;
 
         // Per-child attached properties (set by JS via these static accessors).
-        static Int32 GetOrder(Microsoft.UI.Xaml.UIElement element);
-        static void SetOrder(Microsoft.UI.Xaml.UIElement element, Int32 value);
-        static Double GetFlexGrow(Microsoft.UI.Xaml.UIElement element);
-        static void SetFlexGrow(Microsoft.UI.Xaml.UIElement element, Double value);
-        static Double GetFlexShrink(Microsoft.UI.Xaml.UIElement element);
-        static void SetFlexShrink(Microsoft.UI.Xaml.UIElement element, Double value);
-        static Int32 GetAlignSelf(Microsoft.UI.Xaml.UIElement element);
-        static void SetAlignSelf(Microsoft.UI.Xaml.UIElement element, Int32 value);
-        static Double GetFlexBasisPercent(Microsoft.UI.Xaml.UIElement element);
-        static void SetFlexBasisPercent(Microsoft.UI.Xaml.UIElement element, Double value);
-        static Boolean GetWrapBefore(Microsoft.UI.Xaml.UIElement element);
-        static void SetWrapBefore(Microsoft.UI.Xaml.UIElement element, Boolean value);
+        static Int32 GetOrder(XAML_NAMESPACE.UIElement element);
+        static void SetOrder(XAML_NAMESPACE.UIElement element, Int32 value);
+        static Double GetFlexGrow(XAML_NAMESPACE.UIElement element);
+        static void SetFlexGrow(XAML_NAMESPACE.UIElement element, Double value);
+        static Double GetFlexShrink(XAML_NAMESPACE.UIElement element);
+        static void SetFlexShrink(XAML_NAMESPACE.UIElement element, Double value);
+        static Int32 GetAlignSelf(XAML_NAMESPACE.UIElement element);
+        static void SetAlignSelf(XAML_NAMESPACE.UIElement element, Int32 value);
+        static Double GetFlexBasisPercent(XAML_NAMESPACE.UIElement element);
+        static void SetFlexBasisPercent(XAML_NAMESPACE.UIElement element, Double value);
+        static Boolean GetWrapBefore(XAML_NAMESPACE.UIElement element);
+        static void SetWrapBefore(XAML_NAMESPACE.UIElement element, Boolean value);
     }
 }

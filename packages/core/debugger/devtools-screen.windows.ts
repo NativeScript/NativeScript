@@ -4,6 +4,7 @@ import type { InspectTouchHandler, Margins } from './devtools-screen';
 import { getAppRootView } from './devtools-elements.common';
 import { getCurrentWindowContent } from '../application/window-helper.windows';
 import { layout } from '../utils/layout-helper';
+import { Xaml, XAML_NS } from '../ui/winui';
 
 const STRETCH = 3;
 const COLLAPSED = 1;
@@ -15,7 +16,7 @@ function getXamlRoot(): any {
 // Popups opened later (modals, flyouts) draw above earlier ones.
 function isTopPopup(popup: any, xamlRoot: any): boolean {
 	try {
-		const open = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot) as any;
+		const open = Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot) as any;
 		const count = open?.Size ?? open?.length ?? 0;
 		return count > 0 && (open.GetAt ? open.GetAt(count - 1) : open[count - 1]) === popup;
 	} catch (_e) {
@@ -48,7 +49,7 @@ export function isNativelyShown(view: View): boolean {
 			return false;
 		}
 		try {
-			v = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(v);
+			v = Xaml.Media.VisualTreeHelper.GetParent(v);
 		} catch (_e) {
 			v = null;
 		}
@@ -66,9 +67,9 @@ export function showHighlight(bands: HighlightBand[]): void {
 		return;
 	}
 	if (!highlightPopup) {
-		highlightCanvas = new Microsoft.UI.Xaml.Controls.Canvas();
+		highlightCanvas = new Xaml.Controls.Canvas();
 		highlightCanvas.IsHitTestVisible = false;
-		highlightPopup = new Microsoft.UI.Xaml.Controls.Primitives.Popup();
+		highlightPopup = new Xaml.Controls.Primitives.Popup();
 		highlightPopup.IsHitTestVisible = false;
 		highlightPopup.Child = highlightCanvas;
 	}
@@ -76,12 +77,12 @@ export function showHighlight(bands: HighlightBand[]): void {
 	const children = highlightCanvas.Children;
 	children.Clear();
 	for (const band of bands) {
-		const rect = new Microsoft.UI.Xaml.Shapes.Rectangle();
+		const rect = new Xaml.Shapes.Rectangle();
 		rect.Width = Math.max(0, band.width);
 		rect.Height = Math.max(0, band.height);
-		rect.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush({ A: Math.round((band.color.a ?? 1) * 255), R: band.color.r, G: band.color.g, B: band.color.b } as any);
-		Microsoft.UI.Xaml.Controls.Canvas.SetLeft(rect, band.x);
-		Microsoft.UI.Xaml.Controls.Canvas.SetTop(rect, band.y);
+		rect.Fill = new Xaml.Media.SolidColorBrush({ A: Math.round((band.color.a ?? 1) * 255), R: band.color.r, G: band.color.g, B: band.color.b } as any);
+		Xaml.Controls.Canvas.SetLeft(rect, band.x);
+		Xaml.Controls.Canvas.SetTop(rect, band.y);
 		children.Append(rect);
 	}
 
@@ -113,16 +114,16 @@ export function startInspectTouches(handler: InspectTouchHandler): void {
 	stopInspectTouches();
 
 	// A transparent brush, not none: elements without a background aren't hit-test targets.
-	const surface = new Microsoft.UI.Xaml.Controls.Grid();
+	const surface = new Xaml.Controls.Grid();
 	surface.HorizontalAlignment = STRETCH;
 	surface.VerticalAlignment = STRETCH;
-	surface.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Transparent);
+	surface.Background = new Xaml.Media.SolidColorBrush(Windows.UI.Colors.Transparent);
 	const size = xamlRoot.Size;
 	surface.Width = size?.Width ?? 0;
 	surface.Height = size?.Height ?? 0;
 
 	const point = (e: any) => e?.GetCurrentPoint?.(null)?.Position;
-	const on = (fn: (s: any, e: any) => void) => NSWinRT.asDelegate('Microsoft.UI.Xaml.Input.PointerEventHandler', fn);
+	const on = (fn: (s: any, e: any) => void) => NSWinRT.asDelegate(`${XAML_NS}.Input.PointerEventHandler`, fn);
 	// A mouse reports moves while hovering too, so the view under it highlights before the click.
 	surface.PointerPressed = on((_s, e) => {
 		surface.CapturePointer(e.Pointer);
@@ -140,7 +141,7 @@ export function startInspectTouches(handler: InspectTouchHandler): void {
 	}) as never;
 	surface.PointerCanceled = on(() => handler.onCancel()) as never;
 
-	touchPopup = new Microsoft.UI.Xaml.Controls.Primitives.Popup();
+	touchPopup = new Xaml.Controls.Primitives.Popup();
 	touchPopup.Child = surface;
 	touchPopup.XamlRoot = xamlRoot;
 	touchPopup.IsOpen = true;

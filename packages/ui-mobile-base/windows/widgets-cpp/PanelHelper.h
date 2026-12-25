@@ -8,12 +8,12 @@ namespace winrt::NativeScript::Widgets::implementation
         PanelHelper() = default;
 
         static int32_t IndexOf(
-            winrt::Microsoft::UI::Xaml::Controls::UIElementCollection const& children,
-            winrt::Microsoft::UI::Xaml::UIElement const& child);
+            winrt::xaml::Controls::UIElementCollection const& children,
+            winrt::xaml::UIElement const& child);
 
         static bool Remove(
-            winrt::Microsoft::UI::Xaml::Controls::UIElementCollection const& children,
-            winrt::Microsoft::UI::Xaml::UIElement const& child);
+            winrt::xaml::Controls::UIElementCollection const& children,
+            winrt::xaml::UIElement const& child);
     };
 }
 

@@ -11,6 +11,7 @@ import visionOSPlatform from '../platforms/visionos';
 import tvOSPlatform from '../platforms/tvos';
 import WindowsPlatform from '../platforms/windows';
 import LinuxPlatform from '../platforms/linux';
+import XboxPlatform from '../platforms/xbox';
 
 export interface INativeScriptPlatform {
 	getEntryPath?(): string;
@@ -29,6 +30,7 @@ const platforms: {
 	tvos: tvOSPlatform,
 	windows: WindowsPlatform,
 	linux: LinuxPlatform,
+	xbox: XboxPlatform,
 };
 
 /**
@@ -74,6 +76,10 @@ export function getPlatformName(): Platform {
 
 	if (env?.tvos) {
 		return 'tvos';
+	}
+
+	if (env?.xbox) {
+		return 'xbox';
 	}
 
 	if (env?.windows) {
@@ -142,6 +148,20 @@ export function getEntryPath() {
  */
 export function getEntryDirPath() {
 	return dirname(getEntryPath());
+}
+
+/** Platform file suffixes to try, most specific first: Xbox falls back to Windows files. */
+export function getPlatformFallbacks(
+	platform: string = getPlatformName(),
+): string[] {
+	return platform === 'xbox' ? ['xbox', 'windows'] : [platform];
+}
+
+/** Xbox runs the Windows runtime, so `__WINDOWS__` / `global.isWindows` are true there too. */
+export function isWindowsPlatform(
+	platform: string = getPlatformName(),
+): boolean {
+	return platform === 'windows' || platform === 'xbox';
 }
 
 /**

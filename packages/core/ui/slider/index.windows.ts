@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './slider-common';
 
 import { Background } from '../styling/background';
@@ -7,13 +8,13 @@ import { Color } from '../../color';
 import { LinearGradient } from '../styling/linear-gradient';
 
 // Build a LinearGradientBrush from a NativeScript gradient, applying an optional alpha scale per stop.
-function buildGradientBrush(gradient: LinearGradient, startPt: any, endPt: any, alphaFactor: number): Microsoft.UI.Xaml.Media.LinearGradientBrush {
-	const brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush();
+function buildGradientBrush(gradient: LinearGradient, startPt: any, endPt: any, alphaFactor: number): Xaml.Media.LinearGradientBrush {
+	const brush = new Xaml.Media.LinearGradientBrush();
 	brush.StartPoint = startPt;
 	brush.EndPoint = endPt;
 	for (let i = 0; i < gradient.colorStops.length; i++) {
 		const stop = gradient.colorStops[i];
-		const gs = new Microsoft.UI.Xaml.Media.GradientStop();
+		const gs = new Xaml.Media.GradientStop();
 
 		let winColor: Windows.UI.Color;
 		const src = stop.color as Color & { windows?: Windows.UI.Color };
@@ -39,13 +40,13 @@ function buildGradientBrush(gradient: LinearGradient, startPt: any, endPt: any, 
 }
 
 export class Slider extends SliderBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Slider;
-	private _windows: Microsoft.UI.Xaml.Controls.Slider;
+	nativeViewProtected: Xaml.Controls.Slider;
+	private _windows: Xaml.Controls.Slider;
 	private _pendingGradient: LinearGradient | null = null;
 	private _valueChangedDelegate: any = null;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.Slider {
-		this._windows = new Microsoft.UI.Xaml.Controls.Slider();
+	public createNativeView(): Xaml.Controls.Slider {
+		this._windows = new Xaml.Controls.Slider();
 		if (this._pendingGradient) {
 			this._applyGradientToTrack(this._pendingGradient);
 			this._pendingGradient = null;
@@ -56,7 +57,7 @@ export class Slider extends SliderBase {
 	public initNativeView(): void {
 		super.initNativeView();
 		const ref = new WeakRef(this);
-		this._valueChangedDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventHandler', (_sender: any, e: any) => {
+		this._valueChangedDelegate = NSWinRT.asDelegate(`${XAML_NS}.Controls.Primitives.RangeBaseValueChangedEventHandler`, (_sender: any, e: any) => {
 			const owner = ref.deref();
 			if (owner) valueProperty.nativeValueChange(owner, e.NewValue);
 		});
@@ -90,7 +91,7 @@ export class Slider extends SliderBase {
 		if (!this.nativeViewProtected) return;
 		const resources = this.nativeViewProtected.Resources;
 		if (value instanceof Color) {
-			resources.Insert('SliderThumbBackground', new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows));
+			resources.Insert('SliderThumbBackground', new Xaml.Media.SolidColorBrush(value.windows));
 		} else {
 			resources.Remove('SliderThumbBackground');
 		}
@@ -103,7 +104,7 @@ export class Slider extends SliderBase {
 		if (!this.nativeViewProtected) return;
 		const resources = this.nativeViewProtected.Resources;
 		if (value instanceof Color) {
-			resources.Insert('SliderTrackValueFill', new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows));
+			resources.Insert('SliderTrackValueFill', new Xaml.Media.SolidColorBrush(value.windows));
 		} else {
 			resources.Remove('SliderTrackValueFill');
 		}
@@ -134,8 +135,8 @@ export class Slider extends SliderBase {
 		const rad = (angle * Math.PI) / 180;
 		const dx = Math.cos(rad);
 		const dy = Math.sin(rad);
-		const startPt = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0.5 - dx / 2, 0.5 - dy / 2);
-		const endPt = Microsoft.UI.Xaml.PointHelper.FromCoordinates(0.5 + dx / 2, 0.5 + dy / 2);
+		const startPt = Xaml.PointHelper.FromCoordinates(0.5 - dx / 2, 0.5 - dy / 2);
+		const endPt = Xaml.PointHelper.FromCoordinates(0.5 + dx / 2, 0.5 + dy / 2);
 
 		const resources = nativeView.Resources;
 		resources.Insert('SliderTrackValueFill', buildGradientBrush(gradient, startPt, endPt, 1) as never);

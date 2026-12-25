@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 import { TextBase, maxLinesProperty, textOverflowProperty } from '../text-base';
 import { CSSType } from '../core/view';
 import { booleanConverter } from '../core/view-base';
@@ -5,9 +6,9 @@ import { booleanConverter } from '../core/view-base';
 @CSSType('Label')
 export class Label extends TextBase {
 	// nativeViewProtected is the Border wrapper. Carries Background, CornerRadius, and border via CompositionBorderHandler.
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Border;
-	private _border: Microsoft.UI.Xaml.Controls.Border;
-	private _textBlock: Microsoft.UI.Xaml.Controls.TextBlock;
+	nativeViewProtected: Xaml.Controls.Border;
+	private _border: Xaml.Controls.Border;
+	private _textBlock: Xaml.Controls.TextBlock;
 
 	constructor() {
 		super();
@@ -16,15 +17,15 @@ export class Label extends TextBase {
 		// on every cache-hit navigation (the orphaned page is GC'd without ever calling createNativeView).
 	}
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.Border {
-		this._textBlock = new Microsoft.UI.Xaml.Controls.TextBlock();
-		this._border = new Microsoft.UI.Xaml.Controls.Border();
+	public createNativeView(): Xaml.Controls.Border {
+		this._textBlock = new Xaml.Controls.TextBlock();
+		this._border = new Xaml.Controls.Border();
 		(this._border as any).Child = this._textBlock;
 		return this._border;
 	}
 
 	//@ts-ignore
-	get nativeTextViewProtected(): Microsoft.UI.Xaml.Controls.TextBlock {
+	get nativeTextViewProtected(): Xaml.Controls.TextBlock {
 		return this._textBlock;
 	}
 
@@ -33,7 +34,7 @@ export class Label extends TextBase {
 		this._textBlock.VerticalAlignment = 1 as never;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.TextBlock {
+	get windows(): Xaml.Controls.TextBlock {
 		return this._textBlock;
 	}
 

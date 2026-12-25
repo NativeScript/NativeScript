@@ -1,3 +1,4 @@
+#include "XamlNamespace.h"
 namespace NativeScript.Widgets
 {
     // Applies a Composition clip to a WinUI3 UIElement's handout visual.
@@ -8,7 +9,7 @@ namespace NativeScript.Widgets
         // circle(r): offsetX = cx-r, offsetY = cy-r, width = height = 2r, cornerRadius = r.
         // ellipse(rx,ry): offsetX = cx-rx, offsetY = cy-ry, width = 2rx, height = 2ry, cornerRadius = (rx,ry).
         static void ApplyRoundedRectClip(
-            Microsoft.UI.Xaml.UIElement element,
+            XAML_NAMESPACE.UIElement element,
             Double offsetX, Double offsetY,
             Double width, Double height,
             Double cornerRadiusX, Double cornerRadiusY);
@@ -16,10 +17,10 @@ namespace NativeScript.Widgets
         // Polygon clip from a CSS polygon() rule string, e.g. "50% 0%, 100% 100%, 0% 100%".
         // Uses Direct2D IGeometrySource2D: no Win2D NuGet needed.
         static void ApplyPolygonClip(
-            Microsoft.UI.Xaml.UIElement element,
+            XAML_NAMESPACE.UIElement element,
             Double elementWidth, Double elementHeight,
             String rule, Double density);
 
-        static void ClearClip(Microsoft.UI.Xaml.UIElement element);
+        static void ClearClip(XAML_NAMESPACE.UIElement element);
     }
 }

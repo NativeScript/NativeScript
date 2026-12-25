@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './split-view-common';
 
 import { SplitViewBase, displayModeProperty, splitBehaviorProperty, preferredPrimaryColumnWidthFractionProperty, preferredSupplementaryColumnWidthFractionProperty, preferredInspectorColumnWidthFractionProperty, navigationBarTintColorProperty } from './split-view-common';
@@ -16,21 +17,21 @@ export class SplitView extends SplitViewBase {
 	inspectorButtonAttached = false;
 	inspectorShowing = false;
 	primaryShowing = true;
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Grid;
-	private _grid: Microsoft.UI.Xaml.Controls.Grid;
+	nativeViewProtected: Xaml.Controls.Grid;
+	private _grid: Xaml.Controls.Grid;
 	private _containers = new Map<SplitRole, any>();
 	private _children = new Map<SplitRole, View>();
 	private _primaryDelegate: any = null;
 	private _inspectorDelegate: any = null;
 
-	get windows(): Microsoft.UI.Xaml.Controls.Grid {
+	get windows(): Xaml.Controls.Grid {
 		return this._grid;
 	}
 
 	public createNativeView() {
-		this._grid = new Microsoft.UI.Xaml.Controls.Grid();
-		this._grid.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-		this._grid.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Stretch;
+		this._grid = new Xaml.Controls.Grid();
+		this._grid.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+		this._grid.VerticalAlignment = Xaml.VerticalAlignment.Stretch;
 		SplitView.instance = this;
 		this.nativeViewProtected = this._grid;
 		return this._grid;
@@ -65,12 +66,12 @@ export class SplitView extends SplitViewBase {
 			const role = this._resolveRoleForChild(child as SplitViewBase, atIndex);
 			this._children.set(role, child);
 
-			const nativeChild = (child as any).nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
-			let container = this._containers.get(role) as Microsoft.UI.Xaml.FrameworkElement;
+			const nativeChild = (child as any).nativeViewProtected as Xaml.FrameworkElement;
+			let container = this._containers.get(role) as Xaml.FrameworkElement;
 			if (!container && nativeChild) {
 				// nativeChild was appended to this._grid by super; keep it there and track it
-				nativeChild.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-				nativeChild.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Stretch;
+				nativeChild.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+				nativeChild.VerticalAlignment = Xaml.VerticalAlignment.Stretch;
 				this._containers.set(role, nativeChild);
 				container = nativeChild;
 			}
@@ -79,7 +80,7 @@ export class SplitView extends SplitViewBase {
 
 			// Ensure native layout pass occurs so children (ListView, Pages) can measure and render.
 			if (container) {
-				Microsoft.UI.Xaml.Controls.Grid.SetRow(container, 0);
+				Xaml.Controls.Grid.SetRow(container, 0);
 				container.InvalidateMeasure();
 				container.UpdateLayout();
 			}
@@ -172,7 +173,7 @@ export class SplitView extends SplitViewBase {
 		const refreshLayouts = () => {
 			for (const [role, child] of this._children.entries()) {
 				try { child.requestLayout && child.requestLayout(); } catch (_e) {}
-				const native = (child as any).nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+				const native = (child as any).nativeViewProtected as Xaml.FrameworkElement;
 				if (native) {
 					native.InvalidateMeasure();
 					native.UpdateLayout();
@@ -180,7 +181,7 @@ export class SplitView extends SplitViewBase {
 
 				if ((child as FrameBase)?.currentPage?.requestLayout) {
 					try { (child as FrameBase).currentPage.requestLayout(); } catch (_e) {}
-					const np = (child as FrameBase).currentPage.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+					const np = (child as FrameBase).currentPage.nativeViewProtected as Xaml.FrameworkElement;
 					if (np) {
 						np.InvalidateMeasure();
 						np.UpdateLayout();
@@ -249,11 +250,11 @@ export class SplitView extends SplitViewBase {
 				}
 			}
 
-			const colDefs: Microsoft.UI.Xaml.Controls.ColumnDefinition[] = [];
+			const colDefs: Xaml.Controls.ColumnDefinition[] = [];
 			for (let i = 0; i < fractions.length; i++) {
-				const cd = new Microsoft.UI.Xaml.Controls.ColumnDefinition();
+				const cd = new Xaml.Controls.ColumnDefinition();
 				const weight = fractions[i] > 0 ? fractions[i] : 1;
-				cd.Width = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(weight, Microsoft.UI.Xaml.GridUnitType.Star);
+				cd.Width = Xaml.GridLengthHelper.FromValueAndType(weight, Xaml.GridUnitType.Star);
 				colDefs.push(cd);
 			}
 
@@ -266,16 +267,16 @@ export class SplitView extends SplitViewBase {
 
 			for (let i = 0; i < activeRoles.length; i++) {
 				const role = activeRoles[i];
-				let container = this._containers.get(role) as Microsoft.UI.Xaml.FrameworkElement;
+				let container = this._containers.get(role) as Xaml.FrameworkElement;
 				if (!container) {
-					const grid = new Microsoft.UI.Xaml.Controls.Grid();
-					grid.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-					grid.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Stretch;
+					const grid = new Xaml.Controls.Grid();
+					grid.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+					grid.VerticalAlignment = Xaml.VerticalAlignment.Stretch;
 					this._containers.set(role, grid);
 					container = grid;
 					this._grid.Children.Append(grid);
 				}
-				Microsoft.UI.Xaml.Controls.Grid.SetColumn(container, i);
+				Xaml.Controls.Grid.SetColumn(container, i);
 			}
 
 			for (const [role, container] of Array.from(this._containers.entries())) {
@@ -320,61 +321,61 @@ export class SplitView extends SplitViewBase {
 	}
 
 	showPrimary(): void {
-		const container = this._containers.get('primary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('primary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+		container.Visibility = Xaml.Visibility.Visible;
 		this.primaryShowing = true;
 		this._invalidateAllChildLayouts();
 	}
 
 	hidePrimary(): void {
-		const container = this._containers.get('primary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('primary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+		container.Visibility = Xaml.Visibility.Collapsed;
 		this.primaryShowing = false;
 		this._invalidateAllChildLayouts();
 	}
 
 	showSecondary(): void {
-		const container = this._containers.get('secondary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('secondary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+		container.Visibility = Xaml.Visibility.Visible;
 		this._invalidateAllChildLayouts();
 	}
 
 	hideSecondary(): void {
-		const container = this._containers.get('secondary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('secondary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+		container.Visibility = Xaml.Visibility.Collapsed;
 		this._invalidateAllChildLayouts();
 	}
 
 	showSupplementary(): void {
-		const container = this._containers.get('supplementary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('supplementary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+		container.Visibility = Xaml.Visibility.Visible;
 		this._invalidateAllChildLayouts();
 	}
 
 	hideSupplementary(): void {
-		const container = this._containers.get('supplementary') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('supplementary') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+		container.Visibility = Xaml.Visibility.Collapsed;
 		this._invalidateAllChildLayouts();
 	}
 
 	showInspector(): void {
-		const container = this._containers.get('inspector') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('inspector') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+		container.Visibility = Xaml.Visibility.Visible;
 		this.notifyInspectorChange(true);
 		this._invalidateAllChildLayouts();
 	}
 
 	hideInspector(): void {
-		const container = this._containers.get('inspector') as Microsoft.UI.Xaml.UIElement;
+		const container = this._containers.get('inspector') as Xaml.UIElement;
 		if (!container) return;
-		container.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+		container.Visibility = Xaml.Visibility.Collapsed;
 		this.notifyInspectorChange(false);
 		this._invalidateAllChildLayouts();
 	}
@@ -436,13 +437,13 @@ export class SplitView extends SplitViewBase {
 
 		if (primaryChild._splitViewPrimaryButton) return;
 
-		const btn = new Microsoft.UI.Xaml.Controls.AppBarButton();
-		const fontIcon = new Microsoft.UI.Xaml.Controls.FontIcon();
+		const btn = new Xaml.Controls.AppBarButton();
+		const fontIcon = new Xaml.Controls.FontIcon();
 		fontIcon.Glyph = '\u2630';
 		btn.Icon = fontIcon;
 
 		const that = new WeakRef(this);
-		this._primaryDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => {
+		this._primaryDelegate = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => {
 			const owner = that.deref();
 			if (!owner) return;
 			if (owner.primaryShowing) { owner.hidePrimary(); } else { owner.showPrimary(); }
@@ -472,13 +473,13 @@ export class SplitView extends SplitViewBase {
 
 		if (inspectorChild._splitViewInspectorButton) return;
 
-		const btn = new Microsoft.UI.Xaml.Controls.AppBarButton();
-		const fontIcon = new Microsoft.UI.Xaml.Controls.FontIcon();
+		const btn = new Xaml.Controls.AppBarButton();
+		const fontIcon = new Xaml.Controls.FontIcon();
 		fontIcon.Glyph = '\u25A3';
 		btn.Icon = fontIcon;
 
 		const that = new WeakRef(this);
-		this._inspectorDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => {
+		this._inspectorDelegate = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => {
 			const owner = that.deref();
 			if (!owner) return;
 			if (owner.inspectorShowing) { owner.hideInspector(); } else { owner.showInspector(); }
