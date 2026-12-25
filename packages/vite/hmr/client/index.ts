@@ -10,8 +10,8 @@
  * (`createNsDevClientModuleCode`) calls `start()` once the app has booted.
  */
 import type { ConnectedPayload, CustomPayload, ErrorPayload, FullReloadPayload, PrunePayload, Update, UpdatePayload } from 'vite';
-import { Queue, type HMRClient, type ModuleNamespace } from './hmr-client.js';
-import { clearEntryBoundary, getEntryBoundarySettled, hmrClient } from './hot-state.js';
+import { Queue, type HMRClient, type HMRLogger, type ModuleNamespace } from './hmr-client.js';
+import { clearEntryBoundary, collectDynamicImports, getEntryBoundarySettled, hmrClient } from './hot-state.js';
 import { createViteSocketTransport, waitForSuccessfulPing, type ViteSocketTransport, type WebSocketFactory } from './vite-transport.js';
 import { overlayDriver, type HmrOverlayDriver } from './overlay-driver.js';
 import type { HmrOverlayStageInfo } from '../shared/runtime/dev-overlay-snapshots.js';
@@ -21,6 +21,8 @@ import { createUpdateModules, viteUrlCandidates, type UpdateModules } from '../s
 import type { NsRuntimeDevHostApi } from '../shared/runtime/browser-runtime-contract.js';
 import { nsRuntimeDevHostApi } from '../shared/runtime/runtime-host.js';
 import { ENV_VERBOSE } from './utils.js';
+import type { HmrUpdateInfo, HmrUpdateObserver } from './update-observer.js';
+import { registeredHmrRuntimeExtensions, type HmrRuntimeExtension, type HmrRuntimeExtensionFactory, type HmrRuntimeHost } from './extension.js';
 
 type DeviceFullReloadPayload = FullReloadPayload & { ifFallback?: boolean };
 export type DeviceHotPayload = ConnectedPayload | { type: 'ping' } | UpdatePayload | DeviceFullReloadPayload | CustomPayload | ErrorPayload | PrunePayload;
@@ -54,7 +56,9 @@ export interface NsHmrRuntimeDeps {
 	/** How long `nativescript:beforeRestart` listeners may hold up a restart. */
 	beforeRestartTimeoutMs?: number;
 	/** The runtime's `ns:module` API; the builtin when absent. */
-	devHost?: Pick<NsRuntimeDevHostApi, 'invalidateModules'>;
+	devHost?: Pick<NsRuntimeDevHostApi, 'invalidateModules'> & Partial<Pick<NsRuntimeDevHostApi, 'getLoadedModuleUrls'>>;
+	/** The runtime's extensions, in order; the registered ones when absent. */
+	extensions?: readonly HmrRuntimeExtensionFactory[];
 }
 
 export interface NsHmrRuntime {
@@ -92,10 +96,72 @@ function updateModulesOf(announced: UpdateRerunEventData | undefined, root: stri
 	return createUpdateModules({ changed: stringList(announced?.changed), rerun: stringList(announced?.rerun), root });
 }
 
+function updateInfo(payload: UpdatePayload, kind: HmrUpdateInfo['kind'], announced: UpdateRerunEventData | undefined): HmrUpdateInfo {
+	// Observers pair an update with its `ns:rerun` announcement, which carries the first `js-update`'s timestamp.
+	const first = payload.updates.find((u) => u.type === 'js-update') ?? payload.updates[0];
+	const rerun = new Set([...stringList(announced?.rerun), ...stringList(announced?.changed)]);
+	for (const update of payload.updates) {
+		rerun.add(update.path);
+		if (update.type === 'js-update' && update.acceptedPath) rerun.add(update.acceptedPath);
+	}
+	return { timestamp: first?.timestamp ?? 0, kind, paths: payload.updates.map((u) => u.path), rerun: [...rerun] };
+}
+
 function fullReloadReason(payload: DeviceFullReloadPayload): string {
 	if (payload.triggeredBy) return `full reload: ${payload.triggeredBy}`;
 	if (payload.path && payload.path !== '*') return `full reload: ${payload.path}`;
 	return 'full reload requested by the dev server';
+}
+
+const OBSERVER_METHODS: Record<keyof HmrUpdateObserver, true> = { received: true, importFailed: true, reimported: true, settled: true, failed: true, restarting: true, finished: true, inPlace: true };
+
+function logExtensionFailure(logger: HMRLogger, call: string, err: unknown): void {
+	logger.error(`[vite] HMR runtime extension failed in ${call}: ${(err as Error)?.stack ?? err}`);
+}
+
+function isolatedObserver(observer: HmrUpdateObserver, logger: HMRLogger): HmrUpdateObserver {
+	const isolated = {} as Record<string, (...args: unknown[]) => void>;
+	for (const method of Object.keys(OBSERVER_METHODS) as (keyof HmrUpdateObserver)[]) {
+		isolated[method] = (...args) => {
+			const call = observer[method] as ((...args: unknown[]) => void) | undefined;
+			if (typeof call !== 'function') return;
+			try {
+				call.apply(observer, args);
+			} catch (err) {
+				logExtensionFailure(logger, method, err);
+			}
+		};
+	}
+	return isolated as unknown as HmrUpdateObserver;
+}
+
+function fanOutObserver(observers: readonly HmrUpdateObserver[]): HmrUpdateObserver {
+	const all = {} as Record<string, (...args: unknown[]) => void>;
+	for (const method of Object.keys(OBSERVER_METHODS) as (keyof HmrUpdateObserver)[]) {
+		all[method] = (...args) => {
+			for (const observer of observers) (observer[method] as (...args: unknown[]) => void)(...args);
+		};
+	}
+	return all as unknown as HmrUpdateObserver;
+}
+
+function isolatedExtension(factory: HmrRuntimeExtensionFactory, host: HmrRuntimeHost, logger: HMRLogger): HmrRuntimeExtension | undefined {
+	let extension: HmrRuntimeExtension;
+	try {
+		extension = factory(host);
+	} catch (err) {
+		logExtensionFailure(logger, 'factory', err);
+		return undefined;
+	}
+	return {
+		handle(event, data) {
+			try {
+				extension.handle(event, data);
+			} catch (err) {
+				logExtensionFailure(logger, `handle(${event})`, err);
+			}
+		},
+	};
 }
 
 const TIMED_OUT = Symbol('timed out');
@@ -150,12 +216,73 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	const queue = new Queue();
 	let connectionOverlayShown = false;
 
+	// Set only while an extension asks for updates; every call site is a no-op otherwise.
+	let updateObserver: HmrUpdateObserver | undefined;
+	const factories = deps.extensions ?? registeredHmrRuntimeExtensions();
+	const observerSlots: (HmrUpdateObserver | undefined)[] = factories.map(() => undefined);
+	const inPlaceSlots = factories.map(() => false);
+	// Whether an installed observer takes `inPlace`; only then are in-place loads awaited.
+	let inPlaceObserved = false;
+	const setObserverSlot = (slot: number, observer: HmrUpdateObserver | undefined) => {
+		observerSlots[slot] = observer && isolatedObserver(observer, client.logger);
+		inPlaceSlots[slot] = typeof observer?.inPlace === 'function';
+		inPlaceObserved = inPlaceSlots.some(Boolean);
+		const installed = observerSlots.filter((entry): entry is HmrUpdateObserver => !!entry);
+		updateObserver = installed.length > 1 ? fanOutObserver(installed) : installed[0];
+	};
+	const extensions = factories
+		.map((factory, slot) => {
+			let dropped = false;
+			const extension = isolatedExtension(
+				factory,
+				{
+					origin,
+					wsUrl: options.wsUrl,
+					send: (event, data) => client.send({ type: 'custom', event, data }),
+					setObserver: (observer) => {
+						if (!dropped) setObserverSlot(slot, observer);
+					},
+				},
+				client.logger,
+			);
+			// A factory that threw is not installed, even if it set an observer first.
+			if (!extension) {
+				dropped = true;
+				if (observerSlots[slot]) setObserverSlot(slot, undefined);
+			}
+			return extension;
+		})
+		.filter((extension): extension is HmrRuntimeExtension => !!extension);
+
 	const restartAction = { label: RESTART_ACTION_LABEL, onTap: () => void requestRestart('requested from the error overlay') };
 
 	function showFailed(text: ErrorOverlayText): void {
 		const info: HmrOverlayStageInfo = { detail: text.detail, action: restartAction };
 		if (text.code) info.code = text.code;
 		overlay.setUpdateStage('failed', info);
+	}
+
+	/** The loaded instances of the modules `payload` re-evaluates, and the others; undefined when the runtime cannot list its modules. */
+	function loadedInstances(payload: UpdatePayload, announced: UpdateRerunEventData | undefined): Pick<HmrUpdateInfo, 'replaced' | 'retained'> | undefined {
+		const devHost = deps.devHost ?? nsRuntimeDevHostApi();
+		if (typeof devHost.getLoadedModuleUrls !== 'function') return undefined;
+		// An update's `path` that only accepts its dep keeps its instance.
+		const evaluated = new Set(stringList(announced?.rerun));
+		for (const update of payload.updates) {
+			if (update.type === 'js-update' && update.acceptedPath) evaluated.add(update.acceptedPath);
+		}
+		try {
+			const replaced: string[] = [];
+			const retained: string[] = [];
+			for (const url of devHost.getLoadedModuleUrls()) (evaluated.has(viteUrlCandidates(url, undefined)[0]) ? replaced : retained).push(url);
+			return { replaced, retained };
+		} catch {
+			return undefined;
+		}
+	}
+
+	function observedUpdate(payload: UpdatePayload, kind: HmrUpdateInfo['kind'], announced: UpdateRerunEventData | undefined): HmrUpdateInfo {
+		return { ...updateInfo(payload, kind, announced), ...loadedInstances(payload, announced) };
 	}
 
 	function invalidateModules(urls: string[]): void {
@@ -191,6 +318,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 		} catch (err) {
 			// `fetchUpdate` only logs a failed import; the reboot needs it for `afterReboot`.
 			if (acceptedPath === entryPath) entryImportError = err;
+			updateObserver?.importFailed(err);
 			throw err;
 		}
 	});
@@ -232,6 +360,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	async function requestRestart(reason: string): Promise<void> {
 		if (restartReason !== undefined) return;
 		restartReason = reason;
+		updateObserver?.restarting(reason);
 		await notifyBeforeRestart(reason);
 		// The server may have required the restart while the listeners ran.
 		if (serverRequiresRestart) return;
@@ -247,6 +376,29 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 		restartReason ??= reason;
 		await notifyBeforeRestart(reason);
 		if (reason !== shownRestartReason) showRestartRequired(reason);
+	}
+
+	/** The URL an app module's `import()` of `url` loads, when that does not depend on the importing module. */
+	function deviceUrlOf(url: string): string | undefined {
+		if (/^https?:\/\//.test(url)) return url;
+		if (url[0] === '/' && url[1] !== '/') return `${origin}${url}`;
+		return undefined;
+	}
+
+	function reportInPlace(event: string, started: readonly string[]): void {
+		if (!updateObserver?.inPlace || !inPlaceObserved) return;
+		const urls = Array.from(new Set(started.map(deviceUrlOf).filter((url): url is string => !!url)));
+		if (!urls.length) return;
+		// A module is evaluated once per URL, so these resolve once the listeners' own loads have.
+		const applied = Promise.allSettled(urls.map((url) => importModule(url))).then(() => undefined);
+		updateObserver.inPlace({ event, urls, applied });
+	}
+
+	async function notifyListenersAndExtensions(event: string, data: unknown): Promise<void> {
+		const { result: notified, urls } = collectDynamicImports(() => client.notifyListeners(event, data));
+		if (urls.length) reportInPlace(event, urls);
+		await notified;
+		for (const extension of extensions) extension.handle(event, data);
 	}
 
 	function ignoreWhileRestartRequired(what: string): void {
@@ -279,18 +431,23 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 
 	async function handleUpdate(payload: UpdatePayload, rerun: UpdateRerunEventData | undefined): Promise<void> {
 		const paths = describePaths(payload.updates.map((u) => u.path));
+		updateObserver?.received(observedUpdate(payload, 'hot', rerun));
 		overlay.setUpdateStage('received', { detail: paths });
 		try {
 			await client.notifyListeners('vite:beforeUpdate', payload);
 			await notifyBeforeRerun(rerun);
 			overlay.setUpdateStage('reimporting', { detail: paths });
 			await applyJsUpdates(payload);
+			updateObserver?.reimported();
 			await client.notifyListeners('vite:afterUpdate', payload);
+			updateObserver?.settled();
 			overlay.setUpdateStage('complete', { detail: `Updated ${paths}` });
 		} catch (err) {
 			client.logger.error(err);
+			updateObserver?.failed(err);
 			showFailed(describeRuntimeError(err, origin));
 		}
+		updateObserver?.finished();
 	}
 
 	/**
@@ -325,6 +482,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	async function handleReboot(payload: UpdatePayload, announced: UpdateRerunEventData | undefined): Promise<void> {
 		const event: RebootEventData = { ...updateModulesOf(announced, options.root), entry: entryPath };
 		const detail = describePaths(event.changed.length ? event.changed : payload.updates.map((u) => u.path));
+		updateObserver?.received(observedUpdate(payload, 'reboot', announced));
 		overlay.setUpdateStage('received', { detail });
 
 		let beforeRebootSent = false;
@@ -355,7 +513,9 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				throw err;
 			});
 			importError = entryImportError;
+			updateObserver?.reimported();
 			error = importError ?? (await waitForEntrySettled());
+			updateObserver?.settled();
 		} catch (err) {
 			client.logger.error(err);
 			thrown = { err };
@@ -377,8 +537,12 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				error ??= err;
 			}
 		}
-		if (error === undefined) overlay.setUpdateStage('complete', { detail: `Rebooted for ${detail}` });
-		else showFailed(describeRuntimeError(error, origin));
+		if (error === undefined) {
+			overlay.setUpdateStage('complete', { detail: `Rebooted for ${detail}` });
+		} else {
+			updateObserver?.failed(error);
+			showFailed(describeRuntimeError(error, origin));
+		}
 		// A teardown that threw before the new entry was imported leaves the app
 		// half torn down; only a failed import is retried by the next edit.
 		if (teardownFailure !== undefined) {
@@ -387,6 +551,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 			if (importError === undefined) failedRebootMessage = undefined;
 			else await onRebootImportFailed(importError, event);
 		}
+		updateObserver?.finished();
 	}
 
 	async function onRebootImportFailed(err: unknown, event: RebootEventData): Promise<void> {
@@ -464,7 +629,9 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				// picked may be a module that refuses hot updates.
 				const declined = payload.updates.flatMap((u) => (u.type === 'js-update' ? [u.path, u.acceptedPath] : [])).find((path) => client.isDeclined(path));
 				if (declined) {
+					updateObserver?.received(observedUpdate(payload, payload.updates.some((u) => u.type === 'js-update' && u.path === entryPath) ? 'reboot' : 'hot', announced));
 					await requestRestart(`hot.decline() in ${declined}`);
+					updateObserver?.finished();
 					break;
 				}
 				if (payload.updates.some((u) => u.type === 'js-update' && u.path === entryPath)) {
@@ -475,7 +642,8 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				break;
 			}
 			case 'custom':
-				await client.notifyListeners(payload.event, payload.data);
+				if (extensions.length) await notifyListenersAndExtensions(payload.event, payload.data);
+				else await client.notifyListeners(payload.event, payload.data);
 				if (payload.event === NS_UPDATE_RERUN_EVENT) {
 					const data = payload.data as UpdateRerunEventData | undefined;
 					if (typeof data?.timestamp === 'number') {

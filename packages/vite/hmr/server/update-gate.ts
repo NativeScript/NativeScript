@@ -5,6 +5,7 @@ import { getFrameworkServerStrategy } from '../framework-flavors.js';
 import type { FrameworkServerStrategy } from './framework-strategy.js';
 import { NS_UPDATE_RERUN_EVENT, type UpdateRerunEventData } from '../shared/protocol.js';
 import { requestAppRestart } from './app-restart.js';
+import { devServerUpdateObserverFor } from './extension.js';
 import { getServedModules, type ServedModules } from './served-modules.js';
 import { deviceUrlForGraphUrl, transformIdForViteUrl, viteUrlForFile } from './vite-url.js';
 import { resolveProjectMainEntryPath } from './vite-plugin.js';
@@ -208,6 +209,16 @@ export function getModuleEdits(server: Pick<ViteDevServer, 'config'>): ModuleEdi
 type SendArgs = [payload: unknown, data?: unknown];
 const wrappedChannels = new WeakSet<object>();
 
+interface PendingSave {
+	file: string;
+	at: number;
+	// Its client hooks ended without reaching this plugin's: one threw.
+	threw?: boolean;
+}
+
+// How long after a save Vite's `error` payload may still be its hot-update hook's failure.
+const HOOK_FAILURE_WINDOW_MS = 10_000;
+
 /**
  * The gate every HMR payload passes on its way to the device:
  * - an `update` with a `js-update` is compiled first; on failure the device
@@ -220,19 +231,56 @@ const wrappedChannels = new WeakSet<object>();
  *   for that verdict, so a broken template never applies in place;
  * - a device that connects after missing updates gets one catch-up reboot.
  *
- * Payloads leave in the order they were sent.
+ * Payloads leave in the order they were sent. A registered
+ * `DevServerUpdateObserver` is told of each announced and each rejected
+ * update, including a save whose hot-update hook threw (Vite's `error`
+ * payload for an SFC that no longer parses); without one, none of that
+ * bookkeeping runs.
  */
 export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 	// Keyed by the save's timestamp, which Vite reuses for its `js-update`s;
 	// other payloads of the same save (Analog's `css-update`) don't consume it.
 	const changedBySave = new Map<number, Set<string>>();
+	// One entry per save whose client hooks have not reached this plugin's, oldest first.
+	const hooksPending: PendingSave[] = [];
+	// Saves, by timestamp, whose client hooks reached this plugin's while other environments' still run.
+	const clientHooksDone = new Set<number>();
+	const isRecent = (at: number, now = Date.now()) => now - at <= HOOK_FAILURE_WINDOW_MS;
+	const removePending = (saves: readonly PendingSave[]) => {
+		for (const save of saves) {
+			const at = hooksPending.indexOf(save);
+			if (at >= 0) hooksPending.splice(at, 1);
+		}
+	};
+	const pendingSaveOf = (file: string) => hooksPending.find((save) => save.file === file && !save.threw);
+	let devServer: ViteDevServer | undefined;
 	const strategy = opts.flavor ? getFrameworkServerStrategy(opts.flavor) : undefined;
 	const gatedEvents = new Set(strategy?.gatedEvents ?? []);
+
+	// Vite runs the client's hooks, then each other environment's (even after a
+	// client hook threw), then sends. A client-only server can't tell a client
+	// hook that threw from one still running.
+	const noteHooksReached = (environment: string, file: string, timestamp: number, environments: Record<string, unknown>) => {
+		const last = lastHookEnvironment(environments);
+		if (environment === last && last !== 'client' && !clientHooksDone.delete(timestamp)) {
+			const save = pendingSaveOf(file);
+			if (save) save.threw = true;
+		}
+		if (environment !== 'client') return;
+		const pending = pendingSaveOf(file);
+		if (pending) removePending([pending]);
+		if (last !== 'client') {
+			clientHooksDone.add(timestamp);
+			// Left behind when a hook of another environment throws before this plugin's.
+			for (const t of [...clientHooksDone].slice(0, -32)) clientHooksDone.delete(t);
+		}
+	};
 
 	return {
 		name: 'nativescript-rerun',
 		apply: 'serve',
 		configureServer(server) {
+			devServer = server;
 			const channel = server.ws as unknown as { send: (...args: SendArgs) => void; clients?: Set<unknown> };
 			const graph = () => server.environments.client.moduleGraph as unknown as GraphLike;
 			const served = getServedModules(server);
@@ -267,7 +315,19 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					for (const args of held.splice(0)) originalSend(...args);
 				};
 
-				const handle = async (args: SendArgs): Promise<void> => {
+				// A hook that threw skips ours, so its save sent no update.
+				const takeHookFailure = (payload: unknown): string[] | undefined => {
+					if (!hooksPending.length || typeof payload !== 'object' || (payload as { type?: string })?.type !== 'error') return undefined;
+					const err = (payload as ErrorPayload).err;
+					const named = [err?.id, err?.loc?.file].filter((file): file is string => !!file).map((file) => file.split('?', 1)[0]);
+					const now = Date.now();
+					const failed = hooksPending.filter((save) => save.threw && isRecent(save.at, now) && (!named.length || named.includes(save.file)));
+					removePending(failed);
+					const files = new Set(failed.map((save) => save.file));
+					return files.size ? [...files].map((file) => deviceUrlForGraphUrl(viteUrlForFile(file, server.config.root))) : undefined;
+				};
+
+				const handle = async (args: SendArgs, hookFailure?: string[]): Promise<void> => {
 					const payload = args[0] as { type?: string; event?: string; updates?: JsUpdateLike[] } | string;
 					// Analog batches its notifications and flushes them in object form.
 					const event = typeof payload === 'string' ? payload : payload?.type === 'custom' ? payload.event : undefined;
@@ -283,6 +343,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					if (typeof payload !== 'object' || payload?.type !== 'update') {
 						release();
 						originalSend(...args);
+						if (hookFailure) devServerUpdateObserverFor(server)?.updateRejected((args[0] as ErrorPayload).err, hookFailure);
 						return;
 					}
 					const jsUpdates = (payload.updates ?? []).filter((u) => u.type === 'js-update' && typeof u.timestamp === 'number');
@@ -324,7 +385,9 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					failedSaves.clear();
 					release();
 					const changed = takeChanged(saves);
-					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp: jsUpdates[0].timestamp!, changed: changed.map(deviceUrlForGraphUrl), rerun: rerun.map(deviceUrlForGraphUrl) } satisfies UpdateRerunEventData);
+					const announced: UpdateRerunEventData = { timestamp: jsUpdates[0].timestamp!, changed: changed.map(deviceUrlForGraphUrl), rerun: rerun.map(deviceUrlForGraphUrl) };
+					originalSend(NS_UPDATE_RERUN_EVENT, announced);
+					devServerUpdateObserverFor(server)?.updateAnnounced(announced);
 					originalSend(...args);
 				};
 
@@ -340,6 +403,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					// Vite would buffer it for the next connection, where it may be stale;
 					// the catch-up on connect checks again instead.
 					if (!channel.clients || channel.clients.size > 0) originalSend({ type: 'error', err: failure } satisfies ErrorPayload);
+					devServerUpdateObserverFor(server)?.updateRejected(failure, [...new Set([...timestamps].flatMap((t) => [...(changedBySave.get(t) ?? [])]))].map(deviceUrlForGraphUrl));
 				};
 
 				/**
@@ -370,13 +434,17 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 					dropHeld();
 					failedSaves.clear();
 					const changed = takeChanged(saves);
-					originalSend(NS_UPDATE_RERUN_EVENT, { timestamp, changed: changed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl) } satisfies UpdateRerunEventData);
+					const announced: UpdateRerunEventData = { timestamp, changed: changed.map(deviceUrlForGraphUrl), rerun: reboot.rerun.map(deviceUrlForGraphUrl) };
+					originalSend(NS_UPDATE_RERUN_EVENT, announced);
+					devServerUpdateObserverFor(server)?.updateAnnounced(announced);
 					originalSend({ type: 'update', updates: [reboot.update, ...(updates.filter((u) => u.type !== 'js-update') as Update[])] } satisfies UpdatePayload);
 				};
 
 				channel.send = (...args: SendArgs) => {
+					// Matched at send time: a later save may be pending by then.
+					const hookFailure = devServerUpdateObserverFor(server) ? takeHookFailure(args[0]) : undefined;
 					queue = queue
-						.then(() => handle(args))
+						.then(() => handle(args, hookFailure))
 						.catch((error) => {
 							server.config.logger.error(`[ns-hmr] update check failed: ${error?.message ?? error}`);
 							// An unchecked payload beats a lost one.
@@ -389,10 +457,17 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 				void sendCatchUp(server, client, { graph: graph(), served, delivered, edits, strategy }).catch((error) => server.config.logger.error(`[ns-hmr] catch-up failed: ${error?.message ?? error}`));
 			});
 		},
+		watchChange(id) {
+			if (!devServerUpdateObserverFor(devServer) || this.environment?.name !== 'client') return;
+			const now = Date.now();
+			removePending(hooksPending.filter((save) => !isRecent(save.at, now)));
+			hooksPending.push({ file: id, at: now });
+		},
 		hotUpdate: {
 			// After the framework hooks, which may swap the edited file's modules.
 			order: 'post',
 			handler(ctx) {
+				if (devServerUpdateObserverFor(ctx.server)) noteHooksReached(this.environment.name, ctx.file, ctx.timestamp, ctx.server.environments);
 				if (this.environment.name !== 'client' || ctx.type !== 'update') return;
 				let files = changedBySave.get(ctx.timestamp);
 				if (!files) {
@@ -407,6 +482,11 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 			},
 		},
 	};
+}
+
+function lastHookEnvironment(environments: Record<string, unknown>): string {
+	const others = Object.keys(environments).filter((name) => name !== 'client');
+	return others.length ? others[others.length - 1] : 'client';
 }
 
 // A script module is a device module of its own: one the device hasn't

@@ -33,6 +33,20 @@ describe('createAppRestartRequester', () => {
 		expect(notifyDevices).toHaveBeenCalledWith({ reason: 'the Vite dev server restarted' });
 	});
 
+	it('relaunches only with the CLI attached, and otherwise asks nothing of the devices', () => {
+		const send = vi.fn();
+		const notifyDevices = vi.fn();
+		const log = vi.fn();
+		expect(createAppRestartRequester({ send: undefined, notifyDevices, log, debounceMs: 10 }).relaunch('requested by a dev tool')).toBe(false);
+		vi.advanceTimersByTime(10);
+		expect(notifyDevices).not.toHaveBeenCalled();
+		expect(log).not.toHaveBeenCalled();
+		expect(createAppRestartRequester({ send, notifyDevices, log, debounceMs: 10 }).relaunch('requested by a dev tool')).toBe(true);
+		vi.advanceTimersByTime(10);
+		expect(send).toHaveBeenCalledWith({ type: 'nativescript:restart', reason: 'requested by a dev tool' });
+		expect(notifyDevices).toHaveBeenCalledWith({ reason: 'requested by a dev tool' });
+	});
+
 	it('a later request after a flush restarts again', () => {
 		const send = vi.fn();
 		const requester = createAppRestartRequester({ send, notifyDevices: vi.fn(), log: vi.fn(), debounceMs: 10 });

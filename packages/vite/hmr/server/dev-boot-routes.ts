@@ -55,11 +55,18 @@ function reasonOf(req: Connect.IncomingMessage, fallback: string): string {
 	return reason ? reason.slice(0, 500) : fallback;
 }
 
-function hasToken(req: Connect.IncomingMessage, config: { webSocketToken: string; legacy?: { skipWebSocketTokenCheck?: boolean } }): boolean {
+export type DevTokenConfig = { webSocketToken: string; legacy?: { skipWebSocketTokenCheck?: boolean } };
+
+/** Timing-safe check of `token` against the dev server's WebSocket token. */
+export function isDevToken(token: string | null | undefined, config: DevTokenConfig): boolean {
 	if (config.legacy?.skipWebSocketTokenCheck) return true;
-	const given = Buffer.from(queryOf(req).get('token') ?? '');
+	const given = Buffer.from(token ?? '');
 	const expected = Buffer.from(config.webSocketToken);
 	return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+function hasToken(req: Connect.IncomingMessage, config: DevTokenConfig): boolean {
+	return isDevToken(queryOf(req).get('token'), config);
 }
 
 function sendJson(res: import('node:http').ServerResponse, body: unknown, status = 200): void {

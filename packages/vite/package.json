@@ -58,6 +58,23 @@
 			"import": "./framework.js",
 			"default": "./framework.js"
 		},
+		"./extension": {
+			"types": "./extension.d.ts",
+			"import": "./extension.js",
+			"default": "./extension.js"
+		},
+		"./hmr/client/extension.js": {
+			"types": "./hmr/client/extension.d.ts",
+			"default": "./hmr/client/extension.js"
+		},
+		"./hmr/client/extension-support.js": {
+			"types": "./hmr/client/extension-support.d.ts",
+			"default": "./hmr/client/extension-support.js"
+		},
+		"./hmr/client/extension-overlay.js": {
+			"types": "./hmr/client/extension-overlay.d.ts",
+			"default": "./hmr/client/extension-overlay.js"
+		},
 		"./hmr/client/index.js": "./hmr/client/index.js",
 		"./hmr/client/thin-vite-client.js": "./hmr/client/thin-vite-client.js",
 		"./hmr/frameworks/core/client/reboot.js": "./hmr/frameworks/core/client/reboot.js",

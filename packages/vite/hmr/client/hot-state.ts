@@ -19,6 +19,29 @@ export function createHotContext(ownerPath: string): HMRContext {
 	return new HMRContext(hmrClient, ownerPath);
 }
 
+let importsStarted: string[] | undefined;
+
+/**
+ * Runs `run` and returns, with its result, the URLs of the non-literal
+ * `import()`s it started synchronously (Vite routes each through
+ * `injectQuery`).
+ */
+export function collectDynamicImports<T>(run: () => T): { result: T; urls: string[] } {
+	const outer = importsStarted;
+	const urls: string[] = [];
+	importsStarted = urls;
+	try {
+		return { result: run(), urls };
+	} finally {
+		importsStarted = outer;
+	}
+}
+
+/** Called by `injectQuery` with the URL an `import()` is about to load. */
+export function noteDynamicImport(url: string): void {
+	importsStarted?.push(url);
+}
+
 let entryBoundarySettled: (() => unknown) | null = null;
 
 /**

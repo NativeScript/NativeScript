@@ -12,6 +12,7 @@ import { startDevOutput, type DevOutputOptions } from './dev-output.js';
 import { startOfflineSnapshot } from './offline-snapshot.js';
 import { removeOfflineFallback, startOfflineFallbackBuild } from './offline-fallback-build.js';
 import { readDevServerOptions, resolveOfflineFallback } from '../../helpers/dev-server-options.js';
+import { devClientModulesFor } from './extension.js';
 import { fileURLToPath } from 'node:url';
 
 const runtimeFile = (relToHmrServer: string) => fileURLToPath(new URL(relToHmrServer, import.meta.url));
@@ -33,14 +34,15 @@ export async function resolveCoreEntryFile(server: Pick<ViteDevServer, 'config' 
 
 /**
  * Vite URL prefixes of the packages that evaluate once per process even when
- * they are served from outside `node_modules` (`/@fs/…`): `@nativescript/core`
- * and this package's dev client. An edit under them restarts the app
- * (`hmr/server/app-restart.ts`).
+ * they are served from outside `node_modules` (`/@fs/…`): `@nativescript/core`,
+ * this package's dev client and the packages of registered dev client modules.
+ * An edit under them restarts the app (`hmr/server/app-restart.ts`).
  */
 export async function resolveOncePerProcessViteUrlPrefixes(server: ViteDevServer): Promise<string[]> {
 	const root = server.config.root;
 	const coreFile = await resolveCoreEntryFile(server);
-	return [`${viteUrlForFile(corePackageDir(coreFile), root)}/`, `${viteUrlForFile(nsVitePackageDir(), root)}/`];
+	const dirs = [corePackageDir(coreFile), nsVitePackageDir(), ...devClientModulesFor(server).map((module) => module.packageDir)];
+	return dirs.map((dir) => `${viteUrlForFile(dir, root)}/`);
 }
 
 /** The `@nativescript/core` package directory of its resolved entry file. */
@@ -107,9 +109,16 @@ export function createNsDevSessionDescriptor(options: { projectRoot: string; ws:
  * so import analysis writes the URL of everything it imports. The session
  * bootstrap imports it before the app entry and calls its `startDevClient`
  * with what it knows of the dev server (`DevClientModule` in
- * `session-bootstrap.ts`); the HMR client starts once the app has launched.
+ * `session-bootstrap.ts`); the HMR client starts once the app has launched,
+ * after the `moduleSpecifiers` have loaded. One that fails to load is skipped.
  */
-export function createNsDevClientModuleCode(server: { root?: string }): string {
+export function createNsDevClientModuleCode(server: { root?: string }, moduleSpecifiers: readonly string[] = []): string {
+	const loadHmrClient = moduleSpecifiers.length
+		? `Promise.all([
+			${moduleSpecifiers.map((specifier) => `import(${JSON.stringify(specifier)}).catch((error) => console.error(${JSON.stringify(`[ns-dev-client] failed to load ${specifier}`)}, error)),`).join('\n\t\t\t')}
+		])
+			.then(() => import('@nativescript/vite/hmr/client/index.js'))`
+		: `import('@nativescript/vite/hmr/client/index.js')`;
 	return `import { nsDev } from '@nativescript/vite/hmr/shared/runtime/dev-globals.js';
 
 const serverOptions = ${JSON.stringify(server)};
@@ -123,7 +132,7 @@ export function startDevClient(deviceOptions) {
 			setTimeout(startHmrClientAfterBoot, 100);
 			return;
 		}
-		import('@nativescript/vite/hmr/client/index.js')
+		${loadHmrClient}
 			.then((mod) => mod.start(startOptions))
 			.catch((error) => console.error('[ns-dev-client] failed to start the HMR client', error));
 	}
@@ -256,7 +265,10 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		load(id) {
 			if (id !== NS_DEV_CLIENT_RESOLVED || !devServer) return null;
-			return createNsDevClientModuleCode({ root: devServer.config.root });
+			return createNsDevClientModuleCode(
+				{ root: devServer.config.root },
+				devClientModulesFor(devServer).map((module) => module.specifier),
+			);
 		},
 		configResolved(c) {
 			config = c;
