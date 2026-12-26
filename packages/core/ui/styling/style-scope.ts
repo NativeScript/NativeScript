@@ -1361,6 +1361,17 @@ export class StyleScope {
 		return match;
 	}
 
+	/** Every selector whose subject is the css type, e.g. `::before`, in any media query. */
+	public getTypeSelectors(cssType: string): SelectorCore[] {
+		this.ensureSelectors();
+
+		const selectors: SelectorCore[] = [];
+		applicationSelectorScope?.collectTypeSelectors(cssType, selectors);
+		this._localSelectorScope?.collectTypeSelectors(cssType, selectors);
+
+		return selectors;
+	}
+
 	public query(node: Node): SelectorCore[] {
 		this.ensureSelectors();
 

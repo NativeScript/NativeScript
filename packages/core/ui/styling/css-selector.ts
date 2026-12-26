@@ -1134,6 +1134,25 @@ function createSelectorFromAst(asts: Array<CSSWhatSelector>): SimpleSelector | S
 	return createSimpleSelectorSequenceFromAst(sequenceAsts);
 }
 
+/**
+ * `a::before` matches a child of `a` with the css type `::before`. Core makes no such views;
+ * a plugin that draws generated content does.
+ */
+function expandPseudoElement(asts: Array<CSSWhatSelector>): Array<CSSWhatSelector> {
+	const last = asts[asts.length - 1];
+	if (last?.type !== 'pseudo-element') {
+		return asts;
+	}
+
+	const originating = asts.slice(0, -1);
+	const previous = originating[originating.length - 1];
+	if (!previous || Combinator[previous.type] != null) {
+		originating.push({ type: 'universal', namespace: null } as CSSWhatSelector);
+	}
+
+	return [...originating, { type: 'child' } as CSSWhatSelector, { type: 'tag', name: `::${last.name}`, namespace: null } as CSSWhatSelector];
+}
+
 export function createSelector(sel: string): SimpleSelector | SimpleSelectorSequence | ComplexSelector {
 	try {
 		const result = convertToCSSWhatSelector(sel);
@@ -1141,7 +1160,7 @@ export function createSelector(sel: string): SimpleSelector | SimpleSelectorSequ
 			return new InvalidSelector(new Error('Empty selector'));
 		}
 
-		return createSelectorFromAst(result[0]);
+		return createSelectorFromAst(expandPseudoElement(result[0]));
 	} catch (e) {
 		return new InvalidSelector(e);
 	}
@@ -1240,6 +1259,13 @@ export abstract class SelectorScope<T extends Node> implements LookupSorter {
 		}
 
 		return candidates;
+	}
+
+	/** Append every selector in the scope whose subject is the css type. */
+	collectTypeSelectors(cssType: string, selectors: SelectorCore[] = []): SelectorCore[] {
+		appendSelectorCandidates(selectors, this.type[cssType]);
+
+		return selectors;
 	}
 
 	sortById(id: string, sel: SelectorCore): void {
@@ -1367,6 +1393,14 @@ export class StyleSheetSelectorScope<T extends Node> extends SelectorScope<T> {
 				}
 			}
 		}
+	}
+
+	/** Media query scopes are included, whether or not their query matches now. */
+	collectTypeSelectors(cssType: string, selectors: SelectorCore[] = []): SelectorCore[] {
+		super.collectTypeSelectors(cssType, selectors);
+		this.mediaQuerySelectorScopes?.forEach((scope) => scope.collectTypeSelectors(cssType, selectors));
+
+		return selectors;
 	}
 
 	/**
