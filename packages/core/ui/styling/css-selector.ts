@@ -1261,6 +1261,13 @@ export abstract class SelectorScope<T extends Node> implements LookupSorter {
 		return candidates;
 	}
 
+	/** Append every selector in the scope whose subject is the css type. */
+	collectTypeSelectors(cssType: string, selectors: SelectorCore[] = []): SelectorCore[] {
+		appendSelectorCandidates(selectors, this.type[cssType]);
+
+		return selectors;
+	}
+
 	sortById(id: string, sel: SelectorCore): void {
 		this.addToMap(this.id, id, sel);
 	}
@@ -1388,13 +1395,10 @@ export class StyleSheetSelectorScope<T extends Node> extends SelectorScope<T> {
 		}
 	}
 
-	/**
-	 * Append every selector whose subject is the css type, whether or not its media query
-	 * matches now.
-	 */
-	public collectTypeSelectors(cssType: string, selectors: SelectorCore[] = []): SelectorCore[] {
-		appendSelectorCandidates(selectors, this.type[cssType]);
-		this.mediaQuerySelectorScopes?.forEach((scope) => appendSelectorCandidates(selectors, scope.type[cssType]));
+	/** Media query scopes are included, whether or not their query matches now. */
+	collectTypeSelectors(cssType: string, selectors: SelectorCore[] = []): SelectorCore[] {
+		super.collectTypeSelectors(cssType, selectors);
+		this.mediaQuerySelectorScopes?.forEach((scope) => scope.collectTypeSelectors(cssType, selectors));
 
 		return selectors;
 	}
