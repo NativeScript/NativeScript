@@ -22,6 +22,7 @@ export abstract class ImageBase extends View implements ImageDefinition {
 	public loadMode: 'sync' | 'async';
 	public decodeWidth: CoreTypes.LengthType;
 	public decodeHeight: CoreTypes.LengthType;
+	public useCache: boolean;
 	public iosSymbolScale: iosSymbolScaleType;
 	public iosSymbolEffect: ImageSymbolEffect | ImageSymbolEffects;
 
@@ -194,6 +195,13 @@ export const decodeWidthProperty = new Property<ImageBase, CoreTypes.LengthType>
 	valueConverter: Length.parse,
 });
 decodeWidthProperty.register(ImageBase);
+
+export const useCacheProperty = new Property<ImageBase, boolean>({
+	name: 'useCache',
+	defaultValue: true,
+	valueConverter: booleanConverter,
+});
+useCacheProperty.register(ImageBase);
 
 /**
  * iOS only

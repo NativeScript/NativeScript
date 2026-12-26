@@ -16,7 +16,7 @@ import * as ViewModule from '@nativescript/core/ui/core/view';
 import * as helper from '../../ui-helper';
 import * as color from '@nativescript/core/color';
 import * as appHelpers from '@nativescript/core/application/helpers-common';
-import { Application } from '@nativescript/core';
+import { Application, Builder } from '@nativescript/core';
 const imagePath = '~/assets/logo.png';
 
 export function test_recycling() {
@@ -130,6 +130,17 @@ export const test_SettingImageSrcToFileWithinApp_async = function (done) {
 	(<any>image).useCache = false;
 	image.src = '~/assets/logo.png';
 	runImageTestAsync(image, image.src, done);
+};
+
+export const test_SettingUseCacheInTemplate = function () {
+	for (const useCache of [true, false]) {
+		const image = <Image>Builder.parse(`<Image src="${imagePath}" useCache="${useCache}" />`);
+
+		helper.buildUIAndRunTest(image, () => {
+			TKUnit.waitUntilReady(() => image.isLoaded && !image.isLoading);
+			TKUnit.assertEqual(image.useCache, useCache);
+		});
+	}
 };
 
 export const test_SettingImageSrcToDataURI_sync = function () {
