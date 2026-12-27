@@ -20,6 +20,13 @@ export interface FrameworkFlavorDefinition {
 	 * the packages its static imports name.
 	 */
 	bootImports?(context: FrameworkBootContext): string;
+	/**
+	 * Packages the dev server serves as they are instead of pre-bundling them:
+	 * one whose files the flavor's own Vite plugin must compile, or a flavor
+	 * package whose device modules must stay one instance across the app entry
+	 * and the modules its plugins resolve to by file.
+	 */
+	servedPackages?(context: FrameworkDependencyContext): string[];
 	/** Returns true for a warning the flavor's own tooling emits that the terminal should not show. */
 	suppressLog?(message: string): boolean;
 }
@@ -31,7 +38,14 @@ export interface FrameworkBootContext {
 	hmrActive: boolean;
 }
 
-const BUILT_IN_FLAVORS = new Set(['vue', 'react', 'solid', 'typescript', 'javascript']);
+export interface FrameworkDependencyContext {
+	projectRoot: string;
+	platform: string;
+	/** Every package the app's package.json declares, in any dependency section. */
+	dependencies: string[];
+}
+
+const BUILT_IN_FLAVORS = new Set(['typescript', 'javascript']);
 const flavors = new Map<string, FrameworkFlavorDefinition>();
 
 /**

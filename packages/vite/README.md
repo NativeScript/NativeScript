@@ -47,7 +47,7 @@ npx nativescript-vite init
 
 This will:
 
-- Generate a `vite.config.mts` using the detected project flavor (Vue, React, Solid, Svelte, TypeScript, or JavaScript — or a flavor a dependency declares, see below) and the corresponding helper subpath from `@nativescript/vite`. Angular apps install `@nativescript/vite-angular` first; `init` asks for it when it is missing.
+- Generate a `vite.config.mts` using the detected project flavor: the TypeScript or JavaScript helper of `@nativescript/vite`, or the one a framework's package declares. Install that package first (see [Usage](#usage)); `init` asks for it when it is missing.
 - Add the dependency `@valor/nativescript-websockets`.
 - Append `.ns-vite-build` to `.gitignore` if it is not already present.
 
@@ -165,33 +165,25 @@ export default defineConfig(({ mode }): UserConfig => {
 });
 ```
 
-Framework-specific configs should be imported from their matching subpaths to avoid loading unrelated framework tooling:
+Each framework's config ships in its own package, developed with that framework's NativeScript integration:
+
+| Framework | Package | Config |
+| --- | --- | --- |
+| Angular | [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular) | `angularConfig` |
+| Octane | [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane) | `octaneConfig` |
+| React | [`@nativescript-community/vite-react`](https://github.com/nativescript-community/react/tree/main/packages/vite-react) | `reactConfig` |
+| Solid | [`@nativescript-community/vite-solid`](https://github.com/nativescript-community/solid-js/tree/main/packages/vite-solid) | `solidConfig` |
+| Svelte | [`@nativescript-community/vite-svelte`](https://github.com/nativescript-community/svelte-native/tree/master/packages/vite-svelte) | `svelteConfig` |
+| Vue | [`@nativescript-community/vite-vue`](https://github.com/nativescript-vue/nativescript-vue/tree/main/packages/vite-vue) | `vueConfig` |
 
 ```ts
-import { reactConfig } from '@nativescript/vite/react';
-import { solidConfig } from '@nativescript/vite/solid';
-import { svelteConfig } from '@nativescript/vite/svelte';
-import { vueConfig } from '@nativescript/vite/vue';
+import { defineConfig } from 'vite';
+import { vueConfig } from '@nativescript-community/vite-vue';
+
+export default defineConfig(({ mode }) => vueConfig({ mode }));
 ```
 
-### Svelte
-
-`svelteConfig` builds Svelte 5 apps (Svelte 5.59+ for `@nativescript-community/svelte-native` 5, which uses Svelte's custom renderer API). Install the compiler plugin alongside it:
-
-```sh
-npm i -D @sveltejs/vite-plugin-svelte svelte
-```
-
-Compiler options and preprocessors are read from the project's `svelte.config.js` by `@sveltejs/vite-plugin-svelte`, so the `experimental.customRenderer` and `preprocess` entries svelte-native documents go there, not in the Vite config. The helper resolves `svelte` to its client runtime (`svelte-custom-renderer` condition) and adds `.svelte` / `.<platform>.svelte` to the resolved extensions.
-
-- **Svelte 4 is not supported.** The helper reads the `svelte` version installed in the project and stops with an error for anything below 5: the only `@sveltejs/vite-plugin-svelte` line that compiles Svelte 4 (3.x) requires Vite 5. Keep Svelte 4 projects on `@nativescript/webpack`.
-- **HMR is not supported yet.** Run with `--no-hmr` (`ns debug ios --no-hmr`); the helper stops with an error when an HMR session is requested. A package that registers a `svelte` flavor through `registerFrameworkFlavor` lifts this.
-
-Angular's flavor ships in its own package, [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular):
-
-```ts
-import { angularConfig } from '@nativescript/vite-angular';
-```
+The `@nativescript/vite/react`, `/solid`, `/svelte` and `/vue` subpaths are gone. To migrate, install the framework's package from the table and import the same config helper from it; its options are unchanged. The framework's Vite plugin (`@vitejs/plugin-vue`, `@solidjs/vite-plugin`, `@sveltejs/vite-plugin-svelte`) comes with the package.
 
 Plain JavaScript apps use the JavaScript helper and do not need `typescript` installed:
 
@@ -207,14 +199,7 @@ A framework can ship its own flavor as a package: a config helper that calls
 `registerFrameworkFlavor` and `baseConfig` from `@nativescript/vite/framework` and adds the
 framework's own Vite plugin, which provides HMR through Vite's standard protocol and
 `import.meta.hot`. `init` and flavor detection pick it up from a `nativescript.vite`
-declaration in that package's `package.json`. The Octane flavor,
-[`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane), is built this way:
-
-```ts
-import { octaneConfig } from '@nativescript-community/vite-octane';
-
-export default defineConfig(({ mode }) => octaneConfig({ mode }));
-```
+declaration in that package's `package.json`. Every package in the table above is built this way.
 
 See [docs/framework-flavors.md](./docs/framework-flavors.md) for the full walkthrough.
 

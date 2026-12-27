@@ -21,7 +21,7 @@ describe('createEntryBoundaryCode', () => {
 
 	it('is only built for a flavor that declares an entry boundary', () => {
 		expect(nsEntryBoundaryPlugin({ flavor: 'unknown' })).toBeUndefined();
-		expect(nsEntryBoundaryPlugin({ flavor: 'vue' })?.name).toBe('nativescript-entry-boundary');
+		expect(nsEntryBoundaryPlugin({ flavor: 'javascript' })?.name).toBe('nativescript-entry-boundary');
 	});
 });
 

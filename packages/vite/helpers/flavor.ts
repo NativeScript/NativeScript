@@ -32,7 +32,13 @@ export interface DeclaredBuildDependency {
  * Flavors detected by a framework dependency whose Vite support ships in a
  * separate package; `init` needs that package installed to scaffold the config.
  */
-export const EXTERNAL_FLAVOR_PACKAGES: Readonly<Record<string, string>> = { angular: '@nativescript/vite-angular' };
+export const EXTERNAL_FLAVOR_PACKAGES: Readonly<Record<string, string>> = {
+	angular: '@nativescript/vite-angular',
+	react: '@nativescript-community/vite-react',
+	solid: '@nativescript-community/vite-solid',
+	svelte: '@nativescript-community/vite-svelte',
+	vue: '@nativescript-community/vite-vue',
+};
 
 function readBuildDependencies(value: unknown): DeclaredBuildDependency[] | undefined {
 	if (!Array.isArray(value)) return undefined;
@@ -146,7 +152,7 @@ export function determineProjectFlavor(): string | false {
 
 	console.info(`
 		Could not determine project flavor.
-		Please use the matching <flavor>Config helper from '@nativescript/vite' in your vite config to explicitly set the base config.
+		Please use the matching <flavor>Config helper from '@nativescript/vite' or the framework's own Vite package in your vite config to explicitly set the base config.
 	`);
 
 	return false;

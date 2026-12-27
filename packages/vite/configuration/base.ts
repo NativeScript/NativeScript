@@ -156,9 +156,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 		// A few packages have react-native specifiers which work well for NS as well
 		mainFields: ['module', 'react-native', 'main'],
 		conditions: ['module', 'react-native', 'import', 'browser', 'default'],
-		// use this with merge config if need
-		// we list common dedupes here
-		dedupe: ['@nativescript/core', 'nativescript-vue', 'vue', '@tanstack/solid-router', '@tanstack/react-router', '@tanstack/router-core', '@tanstack/history'],
+		// A flavor adds its framework's packages through mergeConfig.
+		dedupe: ['@nativescript/core'],
 		// Alias "@" and "~" to your src directory for cleaner imports
 		alias: [
 			// Hard dedupe for @nativescript/core across monorepos / linked workspaces

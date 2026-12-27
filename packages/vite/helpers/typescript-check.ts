@@ -12,7 +12,15 @@ import { loadTypeScript, type TypeScript } from './typescript.js';
 const require = createRequire(import.meta.url);
 
 export type PlatformType = Platform;
-export type TypeCheckFlavor = 'typescript' | 'react' | 'solid' | 'vue' | 'javascript';
+export type TypeCheckFlavor = 'typescript' | 'javascript';
+
+/** A command line checker that takes `tsc`'s arguments and prints its diagnostics, such as `vue-tsc`. */
+export interface TscTypeChecker {
+	/** The package that provides it, as reported when it is not installed. */
+	name: string;
+	/** Absolute path of its Node script, or undefined when it is not installed. */
+	resolveBin(): string | undefined;
+}
 
 export type TypeCheckMode = 'off' | 'warn' | 'error';
 
@@ -73,15 +81,6 @@ function getFormatHost(ts: TypeScript): TS.FormatDiagnosticsHost {
 		getCurrentDirectory: () => process.cwd(),
 		getNewLine: () => ts.sys.newLine,
 	};
-}
-
-function getVueTscBinPath(): string | undefined {
-	try {
-		const pkgPath = require.resolve('vue-tsc/package.json');
-		return path.resolve(path.dirname(pkgPath), 'bin/vue-tsc.js');
-	} catch {
-		return undefined;
-	}
 }
 
 function getTsrxTscBinPath(): string | undefined {
@@ -572,9 +571,9 @@ export function typescriptCheckPlugin(opts: { platform?: PlatformType; verbose?:
 	};
 }
 
-export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
+function tscTypeCheckPlugin(checker: TscTypeChecker, opts: { platform?: PlatformType; verbose?: boolean; failOnError?: boolean; logDiagnostics?: boolean }): Plugin {
 	return {
-		name: 'ns-vue-tsc-check',
+		name: `ns-${checker.name}-check`,
 		apply: appliesToBuild,
 		buildStart() {
 			const tsConfigPath = getProjectTSConfigPath();
@@ -591,13 +590,13 @@ export function vueTypeCheckPlugin(opts: { platform?: PlatformType; verbose?: bo
 			const failure = resolveTypeCheckFailure(opts, parsedConfig);
 			watchCheckedFiles(this, tsConfigPath, parsedConfig.fileNames);
 
-			const vueTscBinPath = getVueTscBinPath();
-			if (!vueTscBinPath) {
-				warnTypeCheckSkipped('vue-tsc');
+			const binPath = checker.resolveBin();
+			if (!binPath) {
+				warnTypeCheckSkipped(checker.name);
 				return;
 			}
 			const moduleSuffixes = getModuleSuffixes(opts.platform, parsedConfig.options.moduleSuffixes).join(',');
-			runTscBinary('vue-tsc', [vueTscBinPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
+			runTscBinary(checker.name, [binPath, '--noEmit', '--pretty', '-p', tsConfigPath, '--moduleSuffixes', moduleSuffixes], opts, failure);
 		},
 	};
 }
@@ -610,13 +609,19 @@ export function getTypeCheckPlugins(flavor: TypeCheckFlavor, setting?: TypeCheck
 
 	switch (flavor) {
 		case 'typescript':
-		case 'react':
-		case 'solid':
 			return [typescriptCheckPlugin(options)];
-		case 'vue':
-			return [vueTypeCheckPlugin(options)];
 		case 'javascript':
 		default:
 			return [];
 	}
+}
+
+/**
+ * The build-time type check of a flavor whose sources only a `tsc` wrapper
+ * can check (Vue: `vue-tsc`), with the switches, module suffixes and failure
+ * rules of {@link getTypeCheckPlugins}.
+ */
+export function getTscTypeCheckPlugins(checker: TscTypeChecker, setting?: TypeCheckSetting): Plugin[] {
+	const options = getTypeCheckOptions(setting);
+	return options.enabled ? [tscTypeCheckPlugin(checker, options)] : [];
 }

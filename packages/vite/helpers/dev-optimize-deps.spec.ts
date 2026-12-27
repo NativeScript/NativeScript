@@ -128,29 +128,28 @@ describe('getDevOptimizeDeps', () => {
 		expect(deps.entries).toEqual(['src/main.ts', 'src/polyfills.ts', 'src/pages/home.ts', 'core-src/globals/index.ts', 'core-src/bundle-entry-points.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/session-bootstrap.js', 'core-src/inspector_modules.ts', 'node_modules/@nativescript/vite/hmr/shared/runtime/dev-globals.js', 'core-src/index.ts', 'node_modules/linked-lib/index.js']);
 	});
 
-	it('serves the Solid libraries that publish JSX', async () => {
+	it("serves the packages the flavor asks for, its own entry boundary module's included", async () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');
-		pkg(root, { name: 'app', main: 'src/main.ts', dependencies: { 'solid-nav': '*', 'solid-plain': '*', 'jsx-other': '*' } });
+		pkg(root, { name: 'app', main: 'src/main.ts', dependencies: { 'needs-compile': '*', plain: '*' }, devDependencies: { 'vite-fw': '*' } });
 		write(path.join(root, 'src/main.ts'));
-		pkg(path.join(nm, 'solid-nav'), { name: 'solid-nav', main: 'dist/index.js', peerDependencies: { '@nativescript-community/solid-js': '*' } });
-		write(path.join(nm, 'solid-nav/dist/index.js'), "export * from './src/router';\n");
-		write(path.join(nm, 'solid-nav/dist/src/router.jsx'));
-		pkg(path.join(nm, 'solid-plain'), { name: 'solid-plain', main: 'index.js', dependencies: { 'solid-js': '*' } });
-		write(path.join(nm, 'solid-plain/index.js'));
-		pkg(path.join(nm, 'jsx-other'), { name: 'jsx-other', main: 'index.js' });
-		write(path.join(nm, 'jsx-other/index.js'));
-		write(path.join(nm, 'jsx-other/view.jsx'));
-
+		for (const name of ['needs-compile', 'plain', 'vite-fw']) {
+			pkg(path.join(nm, name), { name, main: 'index.js' });
+			write(path.join(nm, name, 'index.js'));
+		}
+		const servedPackages = vi.fn(() => ['needs-compile', 'vite-fw']);
 		process.chdir(root);
 		vi.resetModules();
+		const { registerFrameworkFlavor } = await import('../hmr/framework-flavors.js');
+		registerFrameworkFlavor({ flavor: 'fw', servedPackages, server: { flavor: 'fw', entryBoundary: { module: 'vite-fw/runtime', dispose: 'dispose' } } });
 		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
-		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'solid', platform: 'ios', extensions: EXTENSIONS });
-		expect(deps.exclude).toContain('solid-nav');
-		expect(deps.exclude).not.toEqual(expect.arrayContaining(['solid-plain', 'jsx-other']));
-		expect(deps.include).toEqual(expect.arrayContaining(['solid-plain', 'jsx-other']));
-		expect(deps.include).not.toContain('solid-nav');
-		expect(deps.entries).toContain('node_modules/solid-nav/dist/index.js');
+		const deps = getDevOptimizeDeps({ projectRoot: root, flavor: 'fw', platform: 'ios', extensions: EXTENSIONS });
+		expect(servedPackages).toHaveBeenCalledWith({ projectRoot: root, platform: 'ios', dependencies: ['needs-compile', 'plain', 'vite-fw'] });
+		expect(deps.exclude).toEqual(expect.arrayContaining(['needs-compile', 'vite-fw']));
+		expect(deps.include).toContain('plain');
+		expect(deps.include).not.toContain('needs-compile');
+		expect(deps.include).not.toContain('vite-fw/runtime');
+		expect(deps.entries).toContain('node_modules/needs-compile/index.js');
 	});
 
 	it("pre-bundles a registered flavor's entry boundary module, which the scanner never sees", async () => {
