@@ -1,7 +1,6 @@
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { createRequire } from 'node:module';
 import { determineProjectFlavor, EXTERNAL_FLAVOR_PACKAGES, findDeclaredViteFlavor, type DeclaredViteFlavor } from './flavor.js';
 import { getProjectFilePath, getProjectRootPath } from './project.js';
 
@@ -17,19 +16,6 @@ interface PackageJson {
 const RUNTIME_DEPS = {
 	'@valor/nativescript-websockets': '^2.0.4',
 } as const;
-
-interface BuildDependency {
-	name: string;
-	/** App dependencies whose range the package versions with, ahead of the peer range. */
-	versionFrom?: readonly string[];
-}
-
-/** Packages a built-in flavor's Vite config loads. */
-const FLAVOR_BUILD_DEPS: Record<string, readonly BuildDependency[]> = {
-	vue: [{ name: '@vitejs/plugin-vue' }, { name: '@vitejs/plugin-vue-jsx' }, { name: 'vue-tsc' }],
-	solid: [{ name: '@solidjs/vite-plugin' }],
-	svelte: [{ name: '@sveltejs/vite-plugin-svelte' }],
-};
 
 function readPackageJson(): PackageJson {
 	const pkgPath = getProjectFilePath('package.json');
@@ -51,17 +37,16 @@ function ensureDependencies(pkg: PackageJson) {
 }
 
 /**
- * Adds the flavor's build plugins to devDependencies; returns the names it
- * added. A flavor a dependency declares brings its own list and peer ranges.
+ * Adds the build dependencies the flavor's package declares to
+ * devDependencies; returns the names it added.
  */
 export function ensureFlavorBuildDependencies(pkg: PackageJson, flavor: string, declaredFlavor?: DeclaredViteFlavor | null): string[] {
-	const external = declaredFlavor?.flavor === flavor ? declaredFlavor : undefined;
-	const peers: Record<string, string> = external ? (external.peerDependencies ?? {}) : (createRequire(import.meta.url)('../package.json').peerDependencies ?? {});
+	if (declaredFlavor?.flavor !== flavor) return [];
 	const added: string[] = [];
 	const declared = (name: string): string | undefined => pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
-	for (const { name, versionFrom = [] } of external ? (external.buildDependencies ?? []) : (FLAVOR_BUILD_DEPS[flavor] ?? [])) {
+	for (const { name, versionFrom = [] } of declaredFlavor.buildDependencies ?? []) {
 		if (declared(name)) continue;
-		const version = versionFrom.map(declared).find(Boolean) ?? peers[name];
+		const version = versionFrom.map(declared).find(Boolean) ?? declaredFlavor.peerDependencies?.[name];
 		if (!version) continue;
 		pkg.devDependencies = { ...pkg.devDependencies, [name]: version };
 		added.push(name);
@@ -95,26 +80,6 @@ function resolveFlavor(): string {
 
 function getFlavorImportAndConfig(flavor: string): { importLine: string; configExpr: string } {
 	switch (flavor) {
-		case 'react':
-			return {
-				importLine: "import { reactConfig } from '@nativescript/vite/react';",
-				configExpr: 'reactConfig({ mode })',
-			};
-		case 'solid':
-			return {
-				importLine: "import { solidConfig } from '@nativescript/vite/solid';",
-				configExpr: 'solidConfig({ mode })',
-			};
-		case 'svelte':
-			return {
-				importLine: "import { svelteConfig } from '@nativescript/vite/svelte';",
-				configExpr: 'svelteConfig({ mode })',
-			};
-		case 'vue':
-			return {
-				importLine: "import { vueConfig } from '@nativescript/vite/vue';",
-				configExpr: 'vueConfig({ mode })',
-			};
 		case 'typescript':
 			return {
 				importLine: "import { typescriptConfig } from '@nativescript/vite/typescript';",

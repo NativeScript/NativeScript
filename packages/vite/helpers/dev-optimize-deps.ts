@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { getFrameworkServerStrategy } from '../hmr/framework-flavors.js';
+import { getFrameworkFlavor, getFrameworkServerStrategy } from '../hmr/framework-flavors.js';
 import { collectImportMapSpecifiers } from '../hmr/server/import-map.js';
 import { createNsDevClientModuleCode } from '../hmr/server/vite-plugin.js';
 import { listBundlerContextCodeFiles, shouldExcludePlatformFile, walkAppFiles } from './bundler-context.js';
@@ -69,36 +69,6 @@ export function getPlatformMainPackageNames(names: Iterable<string>, projectRoot
 	return out;
 }
 
-const SOLID_RENDERERS = ['solid-js', '@nativescript-community/solid-js'];
-const JSX_FILE_RE = /\.[jt]sx$/;
-
-function containsJsxFile(dir: string, depth = 0): boolean {
-	if (depth > 4) return false;
-	let entries: Dirent[];
-	try {
-		entries = readdirSync(dir, { withFileTypes: true });
-	} catch {
-		return false;
-	}
-	return entries.some((entry) => (entry.isFile() ? JSX_FILE_RE.test(entry.name) : entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.') && containsJsxFile(path.join(dir, entry.name), depth + 1)));
-}
-
-/**
- * The Solid libraries among `names` that publish `.jsx`/`.tsx` files. The
- * optimizer compiles JSX as React's, so they must be served, where the Solid
- * plugin compiles them.
- */
-export function getSolidJsxPackageNames(names: Iterable<string>, projectRoot: string): string[] {
-	const out: string[] = [];
-	for (const name of names) {
-		const dir = findPackageInNodeModules(name, projectRoot);
-		const pkg = dir && readPackageJson(dir);
-		const deps = pkg ? { ...pkg.dependencies, ...pkg.peerDependencies } : {};
-		if (dir && SOLID_RENDERERS.some((renderer) => renderer in deps) && containsJsxFile(dir)) out.push(name);
-	}
-	return out;
-}
-
 const EXPORT_CONDITIONS = new Set(['import', 'module', 'browser', 'development', 'default']);
 
 function exportsRootTarget(exportsField: unknown): string | undefined {
@@ -154,8 +124,7 @@ export interface DevOptimizeDepsOptions {
  * The dev server's `optimizeDeps` lists.
  *
  * - `exclude`: {@link getNsOptimizeDepsExclude}, every linked dependency,
- *   every Solid library publishing JSX ({@link getSolidJsxPackageNames}) and
- *   every platform-main package ({@link getPlatformMainPackageNames}). With
+ *   the flavor's `servedPackages` and every platform-main package ({@link getPlatformMainPackageNames}). With
  *   `preserveSymlinks` a linked package's files sit under `node_modules`, so
  *   Vite would pre-bundle it, or inline it into another pre-bundle, instead
  *   of serving its watched source.
@@ -188,7 +157,8 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 	const bootBare = bootImports.filter(isBareSpecifier);
 
 	const declared = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].flatMap((section) => Object.keys(pkg[section] ?? {}));
-	const servedPackages = [...new Set([...getLinkedDependencyNames(projectRoot), ...getPlatformMainPackageNames(new Set([...declared, ...bootBare.map(packageNameOf)]), projectRoot, platform), ...(flavor === 'solid' ? getSolidJsxPackageNames(declared, projectRoot) : [])])];
+	const flavorPackages = getFrameworkFlavor(flavor)?.servedPackages?.({ projectRoot, platform, dependencies: [...new Set(declared)] }) ?? [];
+	const servedPackages = [...new Set([...getLinkedDependencyNames(projectRoot), ...getPlatformMainPackageNames(new Set([...declared, ...bootBare.map(packageNameOf)]), projectRoot, platform), ...flavorPackages])];
 	const coreDir = opts.packageDirs?.['@nativescript/core'] ?? findPackageInNodeModules('@nativescript/core', projectRoot);
 	// `resolve.alias` resolves core ahead of the package resolvers, so its extensionless `main` doesn't make it platform-main.
 	const exclude = [...new Set([...getNsOptimizeDepsExclude(coreDir), ...servedPackages.filter((name) => !isExcludedSpecifier(name, NS_OPTIMIZE_DEPS_EXCLUDE))])];

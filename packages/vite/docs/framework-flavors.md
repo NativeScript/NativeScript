@@ -5,7 +5,7 @@ description: How a JS framework ships NativeScript Vite support as its own packa
 
 # Framework flavors
 
-`@nativescript/vite` has built-in flavors for Vue, React, Solid, TypeScript and JavaScript. Svelte has a build-only config helper (`@nativescript/vite/svelte`) but no HMR strategy; a package can supply one by registering the `svelte` flavor. Any other framework can register a flavor from its own package, under its own npm scope, with no change to `@nativescript/vite`. This page is how. The worked examples are [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), the Angular flavor, and [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane), the Octane flavor.
+`@nativescript/vite` has built-in flavors for TypeScript and JavaScript only. A framework registers its flavor from its own package, under its own npm scope, with no change to `@nativescript/vite`. This page is how. Angular, Octane, React, Solid, Svelte and Vue all work this way; the [reference](#reference) links their packages.
 
 [[toc]]
 
@@ -24,6 +24,7 @@ So a flavor brings no HMR code of its own. Its framework's Vite plugin must emit
 | **Config helper** | Calls `registerFrameworkFlavor`, wraps `baseConfig({ ...options.baseConfig, mode, flavor })`, adds the framework's Vite plugin, and returns the result through `applyDependencyConfigs`. |
 | **`server`** (optional) | Dev server configuration: import-map specifiers, volatile URL patterns, the entry boundary, transform checks and gated events. |
 | **`bootImports`** (optional) | Code the app's boot module runs before the app loads (Angular: the JIT compiler facade in dev). |
+| **`servedPackages`** (optional) | Packages the dev server serves as they are instead of pre-bundling (Solid: libraries that publish JSX, which its compiler must see). |
 | **`suppressLog`** (optional) | Drops warnings the framework's own tooling emits that aren't actionable. |
 
 ## Package layout
@@ -57,7 +58,7 @@ Declare the flavor in `package.json` so `nativescript-vite init` and flavor dete
 "buildDependencies": [{ "name": "@angular/build", "versionFrom": ["@angular-devkit/build-angular", "@angular/core"] }]
 ```
 
-Detection reads `nativescript.vite` from each of the app's dependencies, in the app's `node_modules` (or the monorepo root's), and the first one that declares a flavor wins. It is consulted after the built-in framework dependencies (`@nativescript/angular`, `nativescript-vue`, …) and before the TypeScript/JavaScript fallback. `config` is optional; with it, `npx nativescript-vite init` generates a `vite.config.mts` that calls the helper:
+Detection reads `nativescript.vite` from each of the app's dependencies, in the app's `node_modules` (or the monorepo root's), and the first one that declares a flavor wins. It is consulted after the framework packages detection knows by name (`@nativescript/angular`, `nativescript-vue`, …) and before the TypeScript/JavaScript fallback. `config` is optional; with it, `npx nativescript-vite init` generates a `vite.config.mts` that calls the helper:
 
 ```ts
 import { defineConfig } from 'vite';
@@ -88,7 +89,7 @@ export const octaneConfig = ({ mode }: { mode: string }, options: OctaneConfigOp
 };
 ```
 
-Register at module scope, before `baseConfig` runs. The flavor name must not be a built-in one. Registering the same name again replaces the definition.
+Register at module scope, before `baseConfig` runs. The flavor name must not be `typescript` or `javascript`. Registering the same name again replaces the definition.
 
 Take the app's `BaseConfigOptions`, such as `offlineFallback` and `dependencyConfigs`, as a `baseConfig` option, the same in every flavor, and pass them on to `baseConfig`. A base option added in a later `@nativescript/vite` then works in your flavor without a change to it, and your own options never share names with them. Override one after the spread where the flavor needs to, as `dependencyConfigs` is here so that the app's choice goes to `applyDependencyConfigs` instead.
 
@@ -103,7 +104,9 @@ return applyDependencyConfigs(config, { mode, flavor: 'octane', dependencyConfig
 
 `applyDependencyConfigs` leaves a config they were already applied to as it is, with a warning, since applying them again duplicates what they add. Each call to a flavor config builds a new config, but nested objects a dependency creates once are shared between them, so change those by merging or replacing, not in place.
 
-`getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project, `'vue'` for `vue-tsc`.
+`getTypeCheckPlugins` takes the *kind* of type-check, not the flavor name: `'typescript'` for a `.ts`/`.tsx` project.
+
+A framework whose files need a `tsc` wrapper, such as `vue-tsc`, passes it to `getTscTypeCheckPlugins({ name, resolveBin }, options.typeCheck)`. The wrapper runs with `--noEmit --pretty -p <tsconfig> --moduleSuffixes <the platform's>`, follows the same switches, and is skipped with a warning when `resolveBin` returns `undefined`.
 
 A flavor that runs its own checker (e.g. Angular's compiler) reads the switch with `resolveTypeCheckMode(options.typeCheck)` and the app's tsconfig with `getProjectTSConfigPath()`, so `--env.typecheck`, `NS_VITE_TYPECHECK` and the `typeCheck` option take the same values and precedence as in the built-in flavors. It returns `'error'` (fail the build on a type error), `'warn'` (report without failing) or `'off'` (no check); with nothing set it returns `'error'`, where the built-in TypeScript check instead follows the tsconfig's `noEmitOnError`.
 
@@ -123,6 +126,20 @@ registerFrameworkFlavor({
 
 `suppressLog` sees every warning the Vite logger prints, as text that may carry ANSI colors; return `true` to drop it.
 
+## Served packages
+
+Dev pre-bundles the app's dependencies, and user plugins don't run on a pre-bundle. `servedPackages` names the packages to leave out, so the dev server serves their files through the plugin pipeline. It receives `{ projectRoot, platform, dependencies }`, where `dependencies` is every package the app's `package.json` declares.
+
+```ts
+registerFrameworkFlavor({
+  flavor: 'solid',
+  // The optimizer would compile JSX as React's.
+  servedPackages: ({ projectRoot, dependencies }) => dependencies.filter((name) => publishesSolidJsx(name, projectRoot)),
+});
+```
+
+A flavor package names itself when one of its plugins resolves an import to a device module of its own by file. That file is served, so a pre-bundled entry boundary module sharing state with it would be a second instance.
+
 ## Device loader configuration (`server`)
 
 Most flavors need none. Vite rewrites every bare import in the code it serves, so the device import map only matters for bare specifiers the device resolves itself at runtime, such as `import(name)` with a computed package name. It holds `@nativescript/core`, the package name of each of the app's `dependencies`, and `node:` builtins. When the framework needs more, pass a `FrameworkServerStrategy` whose `flavor` matches:
@@ -139,7 +156,7 @@ registerFrameworkFlavor({
 
 | Member | Purpose | Example |
 | --- | --- | --- |
-| `importMapSpecifiers()` | Bare specifiers the device import map must carry beyond the app's `dependencies`. | Vue: `['nativescript-vue', 'vue']`; Solid: `['solid-js']` |
+| `importMapSpecifiers()` | Bare specifiers the device import map must carry beyond the app's `dependencies`. | `@nativescript-community/vite-vue`: `['nativescript-vue', 'vue']` |
 | `volatilePatterns()` | URL substrings the runtime drops from its registry before every dynamic import of a matching URL, so each import re-fetches. | `@nativescript/vite-angular`: `['/@ng/component']` |
 | `entryBoundary` | A `FrameworkEntryBoundary` (`{ module, dispose, settled? }`): the module and exports that turn an edit reaching the app entry into a soft reboot. Without one, such an edit gets Vite's `full-reload`. | TypeScript and JavaScript: `@nativescript/vite/hmr/frameworks/core/client/reboot.js` |
 | `verifyTransform(module)` | Rejects a module whose transform succeeded but whose output can't run, before an update carrying it goes out. | `@nativescript/vite-angular`: a component its compiler gave up on |
@@ -156,8 +173,8 @@ registerFrameworkFlavor({
 
 ## Reference
 
-- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `applyDependencyConfigs`, `getTypeCheckPlugins`, `resolveTypeCheckMode`; types `DependencyConfigContext`, `DependencyConfigsOptions`, `DependencyConfigsSetting`, `DependencyViteConfig`, `BaseConfigOptions`, `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`, `TypeCheckMode`.
-- Project layout helpers, so a flavor's plugins agree with the NativeScript build: `getCliFlags`, `resolveVerboseFlag`, `getMonorepoWorkspaceRoot`, `getPackageJson`, `getProjectTSConfigPath`, `getProjectAppPath`, `getProjectAppRelativePath`, `resolveProjectMainEntryPath`, `viteUrlForFile`.
-- `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy; bootImports?(context); suppressLog?(message) }`, documented in `hmr/framework-flavors.ts`.
+- `@nativescript/vite/framework` — `registerFrameworkFlavor`, `getFrameworkFlavor`, `isBuiltInFlavor`, `baseConfig`, `applyDependencyConfigs`, `getTypeCheckPlugins`, `getTscTypeCheckPlugins`, `resolveTypeCheckMode`; types `DependencyConfigContext`, `DependencyConfigsOptions`, `DependencyConfigsSetting`, `DependencyViteConfig`, `BaseConfigOptions`, `FrameworkFlavorDefinition`, `FrameworkBootContext`, `FrameworkDependencyContext`, `FrameworkServerStrategy`, `FrameworkEntryBoundary`, `TypeCheckControlOptions`, `TypeCheckSetting`, `TypeCheckFlavor`, `TypeCheckMode`, `TscTypeChecker`.
+- Project layout helpers, so a flavor's plugins agree with the NativeScript build: `getCliFlags`, `resolvePlatform`, `resolveVerboseFlag`, `getMonorepoWorkspaceRoot`, `getPackageJson`, `getProjectRootPath`, `findPackageInNodeModules`, `getProjectTSConfigPath`, `getProjectAppPath`, `getProjectAppRelativePath`, `resolveProjectMainEntryPath`, `viteUrlForFile`.
+- `FrameworkFlavorDefinition` = `{ flavor; server?: FrameworkServerStrategy; bootImports?(context); servedPackages?(context); suppressLog?(message) }`, documented in `hmr/framework-flavors.ts`.
 - `FrameworkServerStrategy` = `{ flavor; importMapSpecifiers?(); volatilePatterns?(); entryBoundary?; verifyTransform?(); gatedEvents? }`, documented in `hmr/server/framework-strategy.ts`.
-- Worked examples: [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), [`@nativescript-community/vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane).
+- Worked examples: [`@nativescript/vite-angular`](https://github.com/NativeScript/angular/tree/main/packages/vite-angular), and in `@nativescript-community`, [`vite-octane`](https://github.com/nativescript-community/octane/tree/main/packages/vite-octane), [`vite-react`](https://github.com/nativescript-community/react/tree/main/packages/vite-react), [`vite-solid`](https://github.com/nativescript-community/solid-js/tree/main/packages/vite-solid), [`vite-svelte`](https://github.com/nativescript-community/svelte-native/tree/master/packages/vite-svelte), [`vite-vue`](https://github.com/nativescript-vue/nativescript-vue/tree/main/packages/vite-vue).

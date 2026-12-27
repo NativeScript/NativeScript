@@ -79,23 +79,30 @@ describe('init helper', () => {
 		}
 	});
 
-	it('scaffolds svelteConfig for a svelte project', async () => {
+	it.each([
+		['@nativescript-community/react', '@nativescript-community/vite-react'],
+		['@nativescript-community/solid-js', '@nativescript-community/vite-solid'],
+		['@nativescript-community/svelte-native', '@nativescript-community/vite-svelte'],
+		['nativescript-vue', '@nativescript-community/vite-vue'],
+	])('asks a %s app for %s', async (framework, flavorPackage) => {
 		const root = createTempProject();
 		tempRoot = root;
 		const pkgPath = path.join(root, 'package.json');
 		const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-		pkg.dependencies['@nativescript-community/svelte-native'] = '^5.0.0';
+		pkg.dependencies[framework] = '*';
 		fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 		process.chdir(root);
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			vi.resetModules();
 			await (await import('./init.js')).runInit();
 
-			const viteConfig = fs.readFileSync(path.join(root, 'vite.config.mts'), 'utf8');
-			expect(viteConfig).toContain("import { svelteConfig } from '@nativescript/vite/svelte';");
-			expect(viteConfig).toContain('svelteConfig({ mode })');
-			expect(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).devDependencies['@sveltejs/vite-plugin-svelte']).toBe('^7.0.0');
+			expect(error).toHaveBeenCalledWith(expect.stringContaining(`npm i -D ${flavorPackage}`));
+			expect(process.exitCode).toBe(1);
+			expect(fs.existsSync(path.join(root, 'vite.config.mts'))).toBe(false);
 		} finally {
+			process.exitCode = undefined;
+			error.mockRestore();
 			process.chdir(cwd);
 			fs.rmSync(root, { recursive: true, force: true });
 		}
@@ -212,14 +219,6 @@ describe('init helper', () => {
 });
 
 describe('ensureFlavorBuildDependencies', () => {
-	const peers = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).peerDependencies;
-
-	it("adds the flavor's Vite plugins at this package's peer ranges", () => {
-		const pkg = { devDependencies: { typescript: '~6.0.0' } };
-		expect(ensureFlavorBuildDependencies(pkg, 'vue')).toEqual(['@vitejs/plugin-vue', '@vitejs/plugin-vue-jsx', 'vue-tsc']);
-		expect(pkg.devDependencies).toEqual({ typescript: '~6.0.0', '@vitejs/plugin-vue': peers['@vitejs/plugin-vue'], '@vitejs/plugin-vue-jsx': peers['@vitejs/plugin-vue-jsx'], 'vue-tsc': peers['vue-tsc'] });
-	});
-
 	const declared = {
 		flavor: 'angular',
 		package: '@nativescript/vite-angular',
@@ -245,7 +244,7 @@ describe('ensureFlavorBuildDependencies', () => {
 		expect(pkg).toEqual({ dependencies: { '@angular/build': '22.0.1' } });
 	});
 
-	it('adds nothing for flavors without a Vite plugin', () => {
+	it('adds nothing for a flavor no dependency declares', () => {
 		const pkg = {};
 		expect(ensureFlavorBuildDependencies(pkg, 'typescript')).toEqual([]);
 		expect(pkg).toEqual({});

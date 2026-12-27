@@ -411,7 +411,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 
 // A script module is a device module of its own: one the device hasn't
 // fetched yet (an unvisited lazy route) will be served fresh.
-const SCRIPT_FILE_RE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/i;
+const SCRIPT_FILE_RE = /\.(?:[cm]?[jt]sx?|tsrx|vue|svelte)$/i;
 
 /**
  * The modules compiled into served module `node`: itself and the non-script
