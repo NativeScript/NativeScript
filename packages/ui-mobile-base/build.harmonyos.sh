@@ -12,14 +12,17 @@ if [ ! -x "$CLANG" ]; then
 fi
 
 OUT="${1:-../../../core/platforms/harmonyos}"
-mkdir -p "$OUT/include" "$OUT/lib/arm64"
+mkdir -p "$OUT/include"
 cp include/nativescript_widgets.h "$OUT/include/"
 
-"$CLANG" --target=aarch64-linux-ohos --sysroot="$NDK/sysroot" \
-	-std=c++17 -Os -flto -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti \
-	-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-	-Iinclude src/*.cpp \
-	-shared -static-libstdc++ -Wl,-soname,libnativescript_widgets.so -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=65536 -s \
-	-lace_ndk.z -o "$OUT/lib/arm64/libnativescript_widgets.so"
-
-ls -l "$OUT/lib/arm64/libnativescript_widgets.so"
+for ARCH in arm64 x64; do
+	case $ARCH in arm64) TRIPLE=aarch64-linux-ohos ;; x64) TRIPLE=x86_64-linux-ohos ;; esac
+	mkdir -p "$OUT/lib/$ARCH"
+	"$CLANG" --target=$TRIPLE --sysroot="$NDK/sysroot" \
+		-std=c++17 -Os -flto -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti \
+		-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+		-Iinclude src/*.cpp \
+		-shared -static-libstdc++ -Wl,-soname,libnativescript_widgets.so -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=65536 -s \
+		-lace_ndk.z -o "$OUT/lib/$ARCH/libnativescript_widgets.so"
+	ls -l "$OUT/lib/$ARCH/libnativescript_widgets.so"
+done
