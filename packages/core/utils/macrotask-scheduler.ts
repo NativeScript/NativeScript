@@ -1,5 +1,5 @@
 import { Trace } from '../trace';
-import { dispatchToMainThread } from './mainthread-helper';
+import { dispatchToMainThread, isMainThread } from './mainthread-helper';
 
 let scheduled = false;
 let macroTaskQueue: Array<() => void> = [];
@@ -22,6 +22,10 @@ export function queueMacrotask(task: () => void): void {
 	macroTaskQueue.push(task);
 	if (!scheduled) {
 		scheduled = true;
-		dispatchToMainThread(drainMacrotaskQueue);
+		if ((__LINUX__ || __HARMONYOS__) && !isMainThread()) {
+			setTimeout(drainMacrotaskQueue, 0);
+		} else {
+			dispatchToMainThread(drainMacrotaskQueue);
+		}
 	}
 }
