@@ -35,6 +35,10 @@ import {
 	getEntryPath,
 } from '../helpers/platform';
 
+const HARMONYOS_RUNTIMES = ['', '-hermes', '-quickjs', '-jsvm'].map(
+	(engine) => `@nativescript/harmonyos${engine}`,
+);
+
 export default function (config: Config, env: IWebpackEnv = _env): Config {
 	const entryPath = getEntryPath();
 	const platform = getPlatformName();
@@ -68,7 +72,8 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		hasDependency('@nativescript/android') ||
 		hasDependency('@nativescript/windows') ||
 		hasDependency('@nativescript/linux') ||
-		hasDependency('@nativescript/linux-quickjs')
+		hasDependency('@nativescript/linux-quickjs') ||
+		HARMONYOS_RUNTIMES.some((name) => hasDependency(name))
 	) {
 		const iosVersion = getDependencyVersion('@nativescript/ios');
 		const visionosVersion = getDependencyVersion('@nativescript/visionos');
@@ -122,8 +127,8 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 			} else {
 				env.commonjs = true;
 			}
-		} else if (platform === 'linux') {
-			// both Linux engines load CommonJS bundles
+		} else if (platform === 'linux' || platform === 'harmonyos') {
+			// all engines of these load CommonJS bundles
 			env.commonjs = true;
 		} else if (platform === 'xbox') {
 			// the Xbox host runs the same runtime as @nativescript/windows 9+
@@ -164,6 +169,15 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	config
 		.plugin('NativeScriptBuiltinModulesPlugin')
 		.use(NativeScriptBuiltinModulesPlugin);
+
+	config.when(platform === 'harmonyos', (config) => {
+		// the ArkTS modules of the system
+		config
+			.plugin('HarmonyOSModulesPlugin')
+			.use(NativeScriptBuiltinModulesPlugin, [
+				{ include: [/^@(ohos|hms|system|arkts)\./, /^@kit\./] },
+			]);
+	});
 
 	// disable marking built-in node modules as external
 	// since they are not available at runtime and
@@ -740,6 +754,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				__WINDOWS__: isWindowsPlatform(platform),
 				__XBOX__: platform === 'xbox',
 				__LINUX__: platform === 'linux',
+				__HARMONYOS__: platform === 'harmonyos',
 				/* for compat only */ 'global.isAndroid': platform === 'android',
 				/* for compat only */ 'global.isIOS':
 					platform === 'ios' || platform === 'visionos' || platform === 'tvos',
@@ -747,6 +762,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				/* for compat only */ 'global.isTvOS': platform === 'tvos',
 				/* for compat only */ 'global.isWindows': isWindowsPlatform(platform),
 				/* for compat only */ 'global.isLinux': platform === 'linux',
+				/* for compat only */ 'global.isHarmonyOS': platform === 'harmonyos',
 				process: 'global.process',
 			},
 		] as any,
@@ -798,7 +814,8 @@ function shouldIncludeInspectorModules(): boolean {
 			platform === 'ios' ||
 			platform === 'android' ||
 			isWindowsPlatform(platform) ||
-			platform === 'linux'
+			platform === 'linux' ||
+			platform === 'harmonyos'
 		);
 	}
 

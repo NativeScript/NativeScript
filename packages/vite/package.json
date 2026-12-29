@@ -81,6 +81,7 @@
 			"android",
 			"windows",
 			"linux",
+			"harmonyos",
 			"xbox"
 		],
 		"devServerFile": [
@@ -90,6 +91,7 @@
 			"android",
 			"windows",
 			"linux",
+			"harmonyos",
 			"xbox"
 		]
 	},

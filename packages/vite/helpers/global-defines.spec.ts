@@ -113,6 +113,17 @@ describe('linux platform defines', () => {
 	});
 });
 
+describe('harmonyos platform defines', () => {
+	it('sets __HARMONYOS__ and global.isHarmonyOS, and no other platform', () => {
+		const defines = getGlobalDefines({ platform: 'harmonyos', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+		expect(defines.__HARMONYOS__).toBe('true');
+		expect(defines['global.isHarmonyOS']).toBe('true');
+		for (const other of ['__LINUX__', '__WINDOWS__', '__ANDROID__', '__APPLE__']) {
+			expect(defines[other]).toBe('false');
+		}
+	});
+});
+
 describe('xbox platform defines', () => {
 	it('sets __XBOX__ and counts Xbox as Windows', () => {
 		const defines = getGlobalDefines({ platform: 'xbox', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;

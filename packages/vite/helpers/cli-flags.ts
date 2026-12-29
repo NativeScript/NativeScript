@@ -28,6 +28,7 @@ function pickPlatform(src: Record<string, unknown> | null | undefined): Platform
 	if (src.xbox) return 'xbox';
 	if (src.windows) return 'windows';
 	if (src.linux) return 'linux';
+	if (src.harmonyos) return 'harmonyos';
 	if (src.visionos) return 'visionos';
 	if (src.tvos) return 'tvos';
 	if (src.ios) return 'ios';

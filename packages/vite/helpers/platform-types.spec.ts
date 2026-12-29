@@ -9,7 +9,7 @@ import { PLATFORMS, PLATFORM_SUFFIX_ALT, findPlatformCss, isApplePlatform, isOth
 
 describe('platform-types', () => {
 	it('lists every platform, and the suffix alternation covers each one', () => {
-		expect([...PLATFORMS].sort()).toEqual(['android', 'ios', 'linux', 'tvos', 'visionos', 'windows', 'xbox']);
+		expect([...PLATFORMS].sort()).toEqual(['android', 'harmonyos', 'ios', 'linux', 'tvos', 'visionos', 'windows', 'xbox']);
 		expect(PLATFORM_SUFFIX_ALT.split('|').sort()).toEqual([...PLATFORMS].sort());
 	});
 
@@ -36,6 +36,7 @@ describe('platform-types', () => {
 		expect(platformSuffixes('tvos')).toEqual(['tvos', 'ios']);
 		expect(platformSuffixes('windows')).toEqual(['windows']);
 		expect(platformSuffixes('linux')).toEqual(['linux']);
+		expect(platformSuffixes('harmonyos')).toEqual(['harmonyos']);
 		expect(platformSuffixes('xbox')).toEqual(['xbox', 'windows']);
 	});
 
@@ -77,6 +78,8 @@ describe('platform-types', () => {
 		expect(isOtherPlatformTagged('app/foo.linux.ts', 'windows')).toBe(true);
 		expect(isOtherPlatformTagged('app/foo.ios.ts', 'linux')).toBe(true);
 		expect(isOtherPlatformTagged('app/foo.linux.ts', 'linux')).toBe(false);
+		expect(isOtherPlatformTagged('app/foo.harmonyos.ts', 'linux')).toBe(true);
+		expect(isOtherPlatformTagged('app/foo.harmonyos.ts', 'harmonyos')).toBe(false);
 
 		expect(isOtherPlatformTagged('app/foo.windows.ts', 'xbox')).toBe(false);
 		expect(isOtherPlatformTagged('app/foo.xbox.ts', 'xbox')).toBe(false);
@@ -104,6 +107,7 @@ describe('platform-types', () => {
 		expect(platformCssExt('visionos')).toBe('.ios.css');
 		expect(platformCssExt('windows')).toBe('.windows.css');
 		expect(platformCssExt('linux')).toBe('.linux.css');
+		expect(platformCssExt('harmonyos')).toBe('.harmonyos.css');
 		expect(platformCssExt('xbox')).toBe('.xbox.css');
 		expect(platformCssExt(undefined)).toBe('.ios.css');
 	});

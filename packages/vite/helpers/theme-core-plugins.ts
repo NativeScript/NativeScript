@@ -24,10 +24,10 @@ export function getThemeCoreGenericAliases(themeCoreRoot: string | undefined, pl
 	for (const base of bases) {
 		let replacement = path.join(cssDir, base + platformSuffix);
 		if (!existsSync(replacement)) {
-			// theme-core ships only android/ios variants. Elsewhere (Windows, Linux) the generic
+			// theme-core ships only android/ios variants. Elsewhere (Windows, Linux, HarmonyOS) the generic
 			// import would fail the build; resolve it to an empty stylesheet instead of
 			// another platform's theme, whose rules don't fit.
-			if (!isWindowsPlatform(platform) && platform !== 'linux') continue;
+			if (!isWindowsPlatform(platform) && platform !== 'linux' && platform !== 'harmonyos') continue;
 			replacement = emptyStylesheet(themeCoreRoot);
 			missing.push(base + '.css');
 		}

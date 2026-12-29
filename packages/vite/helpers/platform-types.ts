@@ -1,7 +1,7 @@
 /** The platforms NativeScript builds for. Single source of truth for the build pipeline. */
-export type Platform = 'android' | 'ios' | 'visionos' | 'tvos' | 'windows' | 'xbox' | 'linux';
+export type Platform = 'android' | 'ios' | 'visionos' | 'tvos' | 'windows' | 'xbox' | 'linux' | 'harmonyos';
 
-export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tvos', 'windows', 'xbox', 'linux'];
+export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tvos', 'windows', 'xbox', 'linux', 'harmonyos'];
 
 /**
  * Regex alternation of every platform file suffix (`foo.<platform>.ts`). Use
@@ -9,7 +9,7 @@ export const PLATFORMS: readonly Platform[] = ['android', 'ios', 'visionos', 'tv
  * `foo.<platform>` and `foo` canonicalise differently, which splits one module
  * into two module records on device.
  */
-export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|tvos|windows|xbox|linux';
+export const PLATFORM_SUFFIX_ALT = 'ios|android|visionos|tvos|windows|xbox|linux|harmonyos';
 
 const PLATFORM_TAG_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})(?=\\.)`, 'g');
 const PLATFORM_TRAILING_SUFFIX_RE = new RegExp(`\\.(${PLATFORM_SUFFIX_ALT})$`);
@@ -36,7 +36,7 @@ export function platformFallbacks(platform: string): string[] {
 /**
  * File suffixes loadable on `platform`, most specific first. iOS keeps
  * `.visionos.` variants, visionOS and tvOS fall back to `.ios.`, Xbox falls
- * back to `.windows.`; Android, Windows and Linux only accept their own.
+ * back to `.windows.`; Android, Windows, Linux and HarmonyOS only accept their own.
  */
 export function platformSuffixes(platform: Platform): Platform[] {
 	switch (platform) {
@@ -54,6 +54,8 @@ export function platformSuffixes(platform: Platform): Platform[] {
 			return ['xbox', 'windows'];
 		case 'linux':
 			return ['linux'];
+		case 'harmonyos':
+			return ['harmonyos'];
 		default:
 			return [];
 	}
@@ -104,5 +106,6 @@ export function platformCssExt(platform: string | undefined | null): string {
 	if (platform === 'xbox') return '.xbox.css';
 	if (platform === 'windows') return '.windows.css';
 	if (platform === 'linux') return '.linux.css';
+	if (platform === 'harmonyos') return '.harmonyos.css';
 	return '.ios.css';
 }
