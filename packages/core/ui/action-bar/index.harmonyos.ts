@@ -11,7 +11,7 @@ import { Font } from '../styling/font';
 import type { Font as HarmonyOSFont } from '../styling/font.harmonyos';
 import { setFont } from '../text-base/index.harmonyos';
 import { isSystemURI, layout } from '../../utils';
-import { appearanceObservers, textColor } from '../../application/window-helper.harmonyos';
+import { appearanceObservers, isScreenRound, textColor } from '../../application/window-helper.harmonyos';
 import { toBase64 } from '../../utils/base64.harmonyos';
 import { createIcon } from '../../utils/icon.harmonyos';
 import { createNode, createWidget, destroyWidget, onNodeEvent, setColor, type Widget } from '../../utils/arkui.harmonyos';
@@ -188,13 +188,22 @@ export class ActionBar extends ActionBarBase {
 		return this._buttons.map((button) => (button instanceof View ? button._widget : button.widget)).filter((widget) => widget);
 	}
 
+	private _margin(width: number, height: number): number {
+		const margin = layout.toDevicePixels(MARGIN);
+		if (!isScreenRound()) {
+			return margin;
+		}
+		const radius = width / 2;
+		return Math.max(margin, radius - Math.sqrt(Math.max(0, radius * radius - (radius - height / 2) ** 2)));
+	}
+
 	public onMeasure(widthMeasureSpec: number, heightMeasureSpec: number): void {
 		const width = layout.getMeasureSpecSize(widthMeasureSpec);
 		const exact = layout.getMeasureSpecMode(heightMeasureSpec) === layout.EXACTLY;
 		const height = exact ? layout.getMeasureSpecSize(heightMeasureSpec) : Math.max(layout.toDevicePixels(HEIGHT), this.effectiveMinHeight);
 		const iconSpec = layout.makeMeasureSpec(layout.toDevicePixels(BUTTON_SIZE), layout.EXACTLY);
 		const heightSpec = layout.makeMeasureSpec(height, layout.AT_MOST);
-		let remaining = width - 2 * layout.toDevicePixels(MARGIN);
+		let remaining = width - 2 * this._margin(width, height);
 		const measure = (widget: Widget, isIcon: boolean) => {
 			ns_widget_measure_child(this._widget, widget, isIcon ? iconSpec : layout.makeMeasureSpec(Math.max(0, remaining), layout.AT_MOST), isIcon ? iconSpec : heightSpec);
 			remaining -= ns_widget_measured_width(widget);
@@ -217,7 +226,7 @@ export class ActionBar extends ActionBarBase {
 		const title = this._titleWidget();
 		const width = right - left;
 		const height = bottom - top;
-		const margin = layout.toDevicePixels(MARGIN);
+		const margin = this._margin(width, height);
 		const placeAt = (widget: Widget, x: number) => {
 			const w = ns_widget_measured_width(widget);
 			const y = (height - ns_widget_measured_height(widget)) / 2;
@@ -236,7 +245,8 @@ export class ActionBar extends ActionBarBase {
 		if (this.titleView && title) {
 			ns_widget_layout_child(title, start, 0, end, height);
 		} else if (title) {
-			placeAt(title, back ? start + margin / 2 : start);
+			const gap = layout.toDevicePixels(MARGIN / 2);
+			placeAt(title, isScreenRound() ? (start + end - ns_widget_measured_width(title)) / 2 : back ? start + gap : start);
 		}
 	}
 

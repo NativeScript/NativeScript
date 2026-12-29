@@ -7,6 +7,7 @@ import { layout } from '../utils/layout-helper';
 import { SharedTransition } from '../ui/transition/shared-transition';
 import { SharedTransitionHelper } from '../ui/transition/shared-transition-helper';
 import { syncSystemBars } from '../ui/styling/system-bars.harmonyos';
+import { systemModule } from '../utils/arkts.harmonyos';
 import { animateTo, createNode, createWidget, destroyWidget, onNodeEvent, type ArkUINode, type Widget, setTranslation } from '../utils/arkui.harmonyos';
 
 export interface Size {
@@ -314,6 +315,17 @@ function readDisplay(read: (value: interop.Reference<number>) => number): number
 
 export function getDisplaySize(): Size {
 	return { width: readDisplay(OH_NativeDisplayManager_GetDefaultDisplayWidth as any), height: readDisplay(OH_NativeDisplayManager_GetDefaultDisplayHeight as any) };
+}
+
+let screenRound: boolean;
+
+export function isScreenRound(): boolean {
+	if (screenRound === undefined) {
+		// not in API levels below 18
+		const shape = systemModule('@ohos.display').getDefaultDisplaySync().screenShape;
+		screenRound = shape === undefined ? systemModule('@ohos.deviceInfo').deviceType === 'wearable' : shape === 1;
+	}
+	return screenRound;
 }
 
 export function getWindowSize(windowHost: WindowHost | null = primaryHost): Size {
