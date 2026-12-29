@@ -324,8 +324,19 @@ void ns_widget_layout_root(NSWidget* root, int32_t width, int32_t height) {
   if (--inPass == 0) reportChanged();
 }
 
-void ns_widget_measure(NSWidget* widget, int32_t width, int32_t height) { widget->measure(width, height); }
-void ns_widget_layout(NSWidget* widget, double left, double top, double right, double bottom) { widget->layout(left, top, right, bottom); }
+void ns_widget_measure(NSWidget* widget, int32_t width, int32_t height) {
+  inPass++;
+  widget->layoutPending = false;
+  widget->measure(width, height);
+  inPass--;
+}
+
+void ns_widget_layout(NSWidget* widget, double left, double top, double right, double bottom) {
+  inPass++;
+  widget->layout(left, top, right, bottom);
+  if (--inPass == 0) reportChanged();
+}
+
 void ns_widget_on_measure(NSWidget* widget, int32_t width, int32_t height) { widget->onMeasure(width, height); }
 void ns_widget_on_layout(NSWidget* widget, int32_t left, int32_t top, int32_t right, int32_t bottom) { widget->onLayout(right - left, bottom - top); }
 

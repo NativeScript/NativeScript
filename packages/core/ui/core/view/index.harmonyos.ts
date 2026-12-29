@@ -109,6 +109,8 @@ export class View extends ViewCommon implements WidgetHost {
 
 	_widget: Widget = null;
 	_layoutKind: NSLayoutKind;
+	/** Whether the native node is disposed with the view; false for one that a plugin keeps. */
+	_ownsNode: boolean;
 	_layoutPass: (() => void) | null = null;
 	private _backgroundApplied = 0;
 	private _backgroundDependsOnSize = false;
@@ -148,7 +150,7 @@ export class View extends ViewCommon implements WidgetHost {
 		if (value !== this.nativeViewProtected) {
 			this._releaseWidget();
 			if (value) {
-				const widget = (this._widget = createWidget(value, this._layoutKind, this));
+				const widget = (this._widget = createWidget(value, this._layoutKind, this, this._ownsNode));
 				const measures = !nativeMeasure.has(this.onMeasure);
 				const layouts = !nativeLayout.has(this.onLayout);
 				if (measures || layouts) {
@@ -645,6 +647,7 @@ export class View extends ViewCommon implements WidgetHost {
 }
 
 View.prototype._layoutKind = NSLayoutKind.NONE;
+View.prototype._ownsNode = true;
 useNativeLayout(View);
 
 export class ContainerView extends View {}
