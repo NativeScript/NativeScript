@@ -42,6 +42,11 @@ export class ImageSource {
 	linux: any;
 
 	/**
+	 * The HarmonyOS `OH_PixelmapNative*`. Undefined on other platforms.
+	 */
+	harmonyos: any;
+
+	/**
 	 * Loads this instance from the specified asset asynchronously.
 	 * @param asset The ImageAsset instance used to create ImageSource.
 	 */

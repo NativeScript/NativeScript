@@ -103,6 +103,10 @@ export abstract class WindowBase extends Observable {
 		return undefined;
 	}
 
+	get harmonyos(): { readonly window: any } | undefined {
+		return undefined;
+	}
+
 	/**
 	 * Close this window.
 	 */

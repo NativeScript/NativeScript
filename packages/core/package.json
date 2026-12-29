@@ -25,6 +25,7 @@
 		"!platforms/android/core.aar",
 		"platforms/windows/**",
 		"platforms/linux/**",
+		"platforms/harmonyos/**",
 		"platforms/xbox/**",
 		"plugin.props",
 		"plugin.targets",
@@ -85,6 +86,7 @@
 			"android": "6.0.0",
 			"windows": "9.1.0",
 			"linux": "0.1.0",
+			"harmonyos": "0.1.0",
 			"xbox": "0.1.0"
 		},
 		"hooks": [

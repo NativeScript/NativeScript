@@ -337,6 +337,7 @@ export abstract class ViewBase extends Observable {
 	private _androidView: Object;
 	private _windowsView: Object;
 	private _linuxView: Object;
+	private _harmonyosView: Object;
 	private _style: Style;
 	private _isLoaded: boolean;
 
@@ -1247,6 +1248,8 @@ export abstract class ViewBase extends Observable {
 			this._windowsView = nativeView;
 		} else if (__LINUX__) {
 			this._linuxView = nativeView;
+		} else if (__HARMONYOS__) {
+			this._harmonyosView = nativeView;
 		} else {
 			this._iosView = nativeView;
 		}

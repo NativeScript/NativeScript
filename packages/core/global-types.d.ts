@@ -149,6 +149,7 @@ declare const __APPLE__: boolean;
 declare const __WINDOWS__: boolean;
 declare const __XBOX__: boolean;
 declare const __LINUX__: boolean;
+declare const __HARMONYOS__: boolean;
 
 declare function setTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]): number;
 declare function clearTimeout(timeoutId: number): void;
