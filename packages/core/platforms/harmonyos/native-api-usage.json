@@ -155,6 +155,7 @@
     "native_drawing:OH_Drawing_DestroyTypography",
     "native_drawing:OH_Drawing_DestroyTypographyHandler",
     "native_drawing:OH_Drawing_DestroyTypographyStyle",
+    "native_drawing:OH_Drawing_GetFontCollectionGlobalInstance",
     "native_drawing:OH_Drawing_Image_Info",
     "native_drawing:OH_Drawing_RegisterFont",
     "native_drawing:OH_Drawing_SetTextStyleColor",
