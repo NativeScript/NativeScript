@@ -6,7 +6,7 @@ import type { View } from '../ui/core/view';
 import type { ApplicationEventData } from './application-interfaces';
 import { setRootView } from './helpers-common';
 import { CoreTypes } from '../core-types';
-import { applyDefaultWindowTitle, findCurrentWindow, getCurrentWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, setPrimaryWindow } from './window-helper.windows';
+import { applyDefaultWindowTitle, findCurrentWindow, getAppConfig, getCurrentWindow, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, setPrimaryWindow } from './window-helper.windows';
 import { windows } from '../ui/styling/font';
 import { resolveModuleName, ModuleNameResolver } from '../module-name-resolver';
 import { _setResolver } from '../module-name-resolver/helpers';
@@ -133,6 +133,7 @@ export class WindowsApplication extends ApplicationCommon {
 		applyDefaultWindowTitle(window);
 
 		const nativeWindow = new WindowsNativeWindow(window, undefined, isPrimary);
+		nativeWindow._applySizeOptions(getAppConfig().windows?.window ?? {});
 		nativeWindow._attachNativeEvents(this._windowLifecycle);
 		this._registerWindow(nativeWindow);
 		nativeWindow._notifyEvent(NativeWindowEvents.attached);

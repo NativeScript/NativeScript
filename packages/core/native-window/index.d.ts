@@ -3,7 +3,7 @@ import type { CoreTypes } from '../core-types';
 import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import type { AndroidActivityEventData, AndroidActivityBundleEventData, AndroidActivityResultEventData, AndroidActivityBackPressedEventData, AndroidActivityNewIntentEventData, AndroidActivityRequestPermissionsEventData, SceneEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from '../application/application-interfaces';
-import type { NativeWindowEventData, WindowBaseEventData, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
+import type { NativeWindowEventData, WindowBaseEventData, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
 
 export * from './native-window-interfaces';
 
@@ -296,6 +296,14 @@ export abstract class NativeWindow extends WindowBase {
 	 * @param content A View, a NavigationEntry, or the name of a module to load.
 	 */
 	setContent(content: View | NavigationEntry | string): void;
+
+	/**
+	 * Sets the smallest size the user can resize this window to, replacing `minWidth` and
+	 * `minHeight` from the config. `null` removes the limit.
+	 *
+	 * Windows and Linux only; does nothing on other platforms.
+	 */
+	setMinSize(size: WindowSizeLimit | null): void;
 
 	/**
 	 * The current orientation of this window.

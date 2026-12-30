@@ -149,6 +149,30 @@ interface IConfigAndroid extends IConfigPlatform {
 
 interface IConfigHarmonyOS extends IConfigPlatform {}
 
+/**
+ * New windows on desktop. Sizes are in logical pixels.
+ */
+interface IConfigDesktopWindow {
+	/**
+	 * Linux: the window title. Default: the app name.
+	 * Windows: only for apps without package identity (unpackaged and MSI builds); packaged apps
+	 * take the package display name.
+	 */
+	title?: string;
+	/** Linux default: 1024. Windows default: picked by the system. */
+	width?: number;
+	/** Linux default: 768. Windows default: picked by the system. */
+	height?: number;
+	minWidth?: number;
+	minHeight?: number;
+	/** Not supported on Linux: GTK 4 has no maximum window size. */
+	maxWidth?: number;
+	/** Not supported on Linux: GTK 4 has no maximum window size. */
+	maxHeight?: number;
+	/** Default: true */
+	resizable?: boolean;
+}
+
 interface IConfigLinux extends IConfigPlatform {
 	/**
 	 * V8 flags set before the runtime starts, e.g. '--expose_gc'.
@@ -156,18 +180,9 @@ interface IConfigLinux extends IConfigPlatform {
 	 */
 	v8Flags?: string;
 	/**
-	 * Initial size of new windows, in logical pixels. Default: 1024x768.
+	 * Title and size of new windows.
 	 */
-	window?: {
-		width?: number;
-		height?: number;
-		minWidth?: number;
-		minHeight?: number;
-		/** Default: true */
-		resizable?: boolean;
-		/** Default: the app name */
-		title?: string;
-	};
+	window?: IConfigDesktopWindow;
 	/**
 	 * Keeps the app's native controls light or dark whatever the desktop uses, like a fixed
 	 * light/dark app theme on Android or iOS.
@@ -224,10 +239,10 @@ interface IConfigWindows extends IConfigPlatform {
 	 * Default: false
 	 */
 	sourceProtect?: boolean;
-	window?: {
-		/** Used when the app has no package identity (unpackaged and MSI builds); packaged apps take the package display name. */
-		title?: string;
-	};
+	/**
+	 * Title and size of new windows. Ignored on Xbox, where apps fill the screen.
+	 */
+	window?: IConfigDesktopWindow;
 }
 
 interface IConfigCLI {

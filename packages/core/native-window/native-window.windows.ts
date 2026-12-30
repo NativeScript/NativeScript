@@ -3,11 +3,12 @@ import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { CoreTypes } from '../core-types';
 import type { MediaQueryContext } from '../media-query-list';
+import type { NativeScriptConfig } from '../config/config.interface';
 import { layout } from '../utils/layout-helper';
 import { getAutoSystemAppearanceChanged } from '../application/helpers-common';
-import { getWindowBounds, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, onPrimaryWindowContentChanged, releaseWindow, setWindowTitleBarAppearance } from '../application/window-helper.windows';
+import { getWindowBounds, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, onPrimaryWindowContentChanged, releaseWindow, resizeWindow, setWindowResizable, setWindowSizeLimits, setWindowTitleBarAppearance } from '../application/window-helper.windows';
 import { NativeWindow } from './native-window-common';
-import { NativeWindowEvents } from './native-window-interfaces';
+import { NativeWindowEvents, type WindowSizeLimit } from './native-window-interfaces';
 import type { WindowRole } from './window-base';
 
 /**
@@ -40,6 +41,7 @@ export class WindowsNativeWindow extends NativeWindow {
 	private _resizeTimer: ReturnType<typeof setTimeout> | null = null;
 	private _lastWidth = NaN;
 	private _lastHeight = NaN;
+	private _maxSize: WindowSizeLimit | null = null;
 
 	constructor(window: Xaml.Window, id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
@@ -228,6 +230,28 @@ export class WindowsNativeWindow extends NativeWindow {
 
 		if (this._window && getAutoSystemAppearanceChanged()) {
 			setWindowTitleBarAppearance(this._window, value);
+		}
+	}
+
+	/**
+	 * @internal – size a new window from `windows.window` in the app config.
+	 */
+	_applySizeOptions(options: NativeScriptConfig['windows']['window']): void {
+		if (options.width || options.height) {
+			resizeWindow(this._window, options);
+		}
+		if (options.resizable === false) {
+			setWindowResizable(this._window, false);
+		}
+		if (options.minWidth || options.minHeight || options.maxWidth || options.maxHeight) {
+			this._maxSize = { width: options.maxWidth, height: options.maxHeight };
+			this.setMinSize({ width: options.minWidth, height: options.minHeight });
+		}
+	}
+
+	setMinSize(size: WindowSizeLimit | null): void {
+		if (this._window && !this._surfaceGone) {
+			setWindowSizeLimits(this._window, size, this._maxSize);
 		}
 	}
 

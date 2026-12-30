@@ -5,7 +5,7 @@ import type { MediaQueryContext } from '../media-query-list';
 import { getWindowLayoutDirection, getWindowOrientation, getWindowSize, getWindowSystemAppearance, setWindowContent } from '../application/window-helper.linux';
 import { connect } from '../utils/gtk.linux';
 import { NativeWindow } from './native-window-common';
-import { NativeWindowEvents } from './native-window-interfaces';
+import { NativeWindowEvents, type WindowSizeLimit } from './native-window-interfaces';
 import type { WindowRole } from './window-base';
 
 /**
@@ -185,6 +185,12 @@ export class LinuxNativeWindow extends NativeWindow {
 			if (this._window && !this._surfaceGone) {
 				setWindowContent(this._window, null);
 			}
+		}
+	}
+
+	setMinSize(size: WindowSizeLimit | null): void {
+		if (this._window && !this._surfaceGone) {
+			gtk_widget_set_size_request(this._window, size?.width || -1, size?.height || -1);
 		}
 	}
 
