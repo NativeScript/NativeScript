@@ -10,7 +10,7 @@ import type { StyleScope } from '../ui/styling/style-scope';
 import type { MediaQueryContext } from '../media-query-list';
 import { applyAccessibilityCssToRoot, readyInitAccessibilityCssHelper, readyInitFontScale } from '../accessibility/accessibility-common';
 import { SDK_VERSION } from '../utils/constants';
-import type { NativeWindowEventData, NativeWindowEventName, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
+import type { NativeWindowEventData, NativeWindowEventName, TitleBarInsets, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
 import type { AndroidActivityEventData, AndroidActivityBundleEventData, AndroidActivityResultEventData, AndroidActivityBackPressedEventData, AndroidActivityNewIntentEventData, AndroidActivityRequestPermissionsEventData, SceneEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from '../application/application-interfaces';
 import { NativeWindowEvents } from './native-window-interfaces';
 import { getAutoSystemAppearanceChanged } from '../application/helpers-common';
@@ -34,6 +34,7 @@ export abstract class NativeWindow extends WindowBase {
 	protected _orientation: 'portrait' | 'landscape' | 'unknown';
 	protected _systemAppearance: 'dark' | 'light' | null;
 	protected _layoutDirection: CoreTypes.LayoutDirectionType | null;
+	private _titleBarInsets: TitleBarInsets = { left: 0, right: 0, height: 0 };
 
 	constructor(id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
@@ -145,6 +146,39 @@ export abstract class NativeWindow extends WindowBase {
 	 */
 	setMinSize(size: WindowSizeLimit | null): void {
 		// noop
+	}
+
+	/**
+	 * Shows or hides the system's title bar, like `titleBar` in the config.
+	 *
+	 * With a hidden title bar the content fills the window and the window buttons are drawn over
+	 * it. The top row still moves the window, except where a view takes clicks; `windowDrag`
+	 * on a view changes that. An ActionBar makes room for the buttons, and other content can
+	 * use {@link titleBarInsets}.
+	 *
+	 * Windows and Linux only; does nothing on other platforms.
+	 */
+	setTitleBar(titleBar: 'default' | 'hidden'): void {
+		// noop
+	}
+
+	/**
+	 * The space the window buttons take while the title bar is hidden. Raises
+	 * `titleBarInsetsChanged` when it changes.
+	 */
+	get titleBarInsets(): TitleBarInsets {
+		return this._titleBarInsets;
+	}
+
+	/**
+	 * @internal
+	 */
+	_setTitleBarInsets(insets: TitleBarInsets): void {
+		const { left, right, height } = this._titleBarInsets;
+		if (insets.left !== left || insets.right !== right || insets.height !== height) {
+			this._titleBarInsets = insets;
+			this._notifyEvent(NativeWindowEvents.titleBarInsetsChanged);
+		}
 	}
 
 	/**

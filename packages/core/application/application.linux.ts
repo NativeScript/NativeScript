@@ -149,6 +149,7 @@ export class LinuxApplication extends ApplicationCommon {
 
 	private _createWindow(window: any, isPrimary: boolean): LinuxNativeWindow {
 		const nativeWindow = new LinuxNativeWindow(window, undefined, isPrimary);
+		nativeWindow.setTitleBar(getAppConfig().linux?.window?.titleBar ?? 'default');
 		nativeWindow._attachNativeEvents(this._windowLifecycle);
 		this._registerWindow(nativeWindow);
 		nativeWindow._notifyEvent(NativeWindowEvents.attached);

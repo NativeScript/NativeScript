@@ -6,6 +6,7 @@ import { getWindowLayoutDirection, getWindowOrientation, getWindowSize, getWindo
 import { connect } from '../utils/gtk.linux';
 import { NativeWindow } from './native-window-common';
 import { NativeWindowEvents, type WindowSizeLimit } from './native-window-interfaces';
+import { LinuxTitleBar } from './title-bar.linux';
 import type { WindowRole } from './window-base';
 
 /**
@@ -33,6 +34,7 @@ export class LinuxNativeWindow extends NativeWindow {
 	private _resizeTimer: ReturnType<typeof setTimeout> | null = null;
 	private _lastWidth = NaN;
 	private _lastHeight = NaN;
+	private _titleBar: LinuxTitleBar | null = null;
 
 	constructor(window: any, id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
@@ -100,6 +102,8 @@ export class LinuxNativeWindow extends NativeWindow {
 		for (const disconnect of this._disconnect.splice(0)) {
 			disconnect();
 		}
+		this._titleBar?.dispose();
+		this._titleBar = null;
 		this._lifecycle = null;
 	}
 
@@ -192,6 +196,27 @@ export class LinuxNativeWindow extends NativeWindow {
 		if (this._window && !this._surfaceGone) {
 			gtk_widget_set_size_request(this._window, size?.width || -1, size?.height || -1);
 		}
+	}
+
+	setTitleBar(titleBar: 'default' | 'hidden'): void {
+		if (!this._window || this._surfaceGone || (titleBar === 'hidden') === !!this._titleBar) {
+			return;
+		}
+		if (titleBar === 'hidden') {
+			this._titleBar = new LinuxTitleBar(this, this._window);
+			this._titleBar.hide();
+		} else {
+			this._titleBar.restore();
+			this._titleBar = null;
+			this._setTitleBarInsets({ left: 0, right: 0, height: 0 });
+		}
+	}
+
+	/**
+	 * @internal – the root view was laid out.
+	 */
+	_onRootLayout(): void {
+		this._titleBar?.schedule();
 	}
 
 	close(): void {

@@ -353,7 +353,7 @@ describe('WindowsNativeWindow', () => {
 		it('scales the configured size to pixels', () => {
 			const { window, appWindow } = createSizedWindow();
 
-			window._applySizeOptions({ width: 1000, height: 700 });
+			window._applyOptions({ width: 1000, height: 700 });
 
 			expect(appWindow.MoveAndResize).toHaveBeenCalledWith({ X: 100, Y: 100, Width: 1500, Height: 1050 });
 			expect(setMinMaxSize).not.toHaveBeenCalled();
@@ -362,7 +362,7 @@ describe('WindowsNativeWindow', () => {
 		it('keeps the side the config leaves out', () => {
 			const { window, appWindow } = createSizedWindow();
 
-			window._applySizeOptions({ width: 1000 });
+			window._applyOptions({ width: 1000 });
 
 			expect(appWindow.MoveAndResize).toHaveBeenCalledWith({ X: 100, Y: 100, Width: 1500, Height: 1260 });
 		});
@@ -370,7 +370,7 @@ describe('WindowsNativeWindow', () => {
 		it('keeps the window inside the work area', () => {
 			const { window, appWindow } = createSizedWindow({ X: 1600, Y: 300 });
 
-			window._applySizeOptions({ width: 1000, height: 4000 });
+			window._applyOptions({ width: 1000, height: 4000 });
 
 			expect(appWindow.MoveAndResize).toHaveBeenCalledWith({ X: 1380, Y: 0, Width: 1500, Height: 1700 });
 		});
@@ -378,7 +378,7 @@ describe('WindowsNativeWindow', () => {
 		it('leaves the window alone without options', () => {
 			const { window, appWindow, presenter } = createSizedWindow();
 
-			window._applySizeOptions({ title: 'Example' });
+			window._applyOptions({ title: 'Example' });
 
 			expect(appWindow.MoveAndResize).not.toHaveBeenCalled();
 			expect(setMinMaxSize).not.toHaveBeenCalled();
@@ -388,7 +388,7 @@ describe('WindowsNativeWindow', () => {
 		it('turns off resizing and maximizing', () => {
 			const { window, presenter } = createSizedWindow();
 
-			window._applySizeOptions({ resizable: false });
+			window._applyOptions({ resizable: false });
 
 			expect(presenter).toEqual({ IsResizable: false, IsMaximizable: false });
 		});
@@ -396,7 +396,7 @@ describe('WindowsNativeWindow', () => {
 		it('keeps the configured maximum when the minimum changes', () => {
 			const { window, xamlWindow } = createSizedWindow();
 
-			window._applySizeOptions({ minWidth: 400, minHeight: 300, maxWidth: 1000 });
+			window._applyOptions({ minWidth: 400, minHeight: 300, maxWidth: 1000 });
 			window.setMinSize({ width: 500.4 });
 			window.setMinSize(null);
 
@@ -410,7 +410,7 @@ describe('WindowsNativeWindow', () => {
 		it('raises a maximum smaller than the minimum', () => {
 			const { window, xamlWindow } = createSizedWindow();
 
-			window._applySizeOptions({ minWidth: 800, maxWidth: 600 });
+			window._applyOptions({ minWidth: 800, maxWidth: 600 });
 
 			expect(setMinMaxSize).toHaveBeenCalledWith(xamlWindow, 800, 0, 800, 0);
 		});
@@ -426,7 +426,7 @@ describe('WindowsNativeWindow', () => {
 			const window = new WindowsNativeWindow(asXamlWindow(createXamlWindow()));
 			vi.stubGlobal('NativeScriptHost', undefined);
 
-			expect(() => window._applySizeOptions({ width: 800, minWidth: 400, resizable: false })).not.toThrow();
+			expect(() => window._applyOptions({ width: 800, minWidth: 400, resizable: false })).not.toThrow();
 		});
 
 		it('ignores a closed Window', () => {

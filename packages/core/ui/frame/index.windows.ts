@@ -9,12 +9,15 @@ import { ImageSource } from '../../image-source';
 import { isFontIconURI } from '../../utils';
 // @ts-ignore
 import { getFontFamilyCached } from '../styling/font';
+import { titleBarContents } from '../../native-window/title-bar.windows';
 
 export * from './frame-common';
 
 // GC guard: hold running Storyboards until Completed fires (an unheld local sb can be collected,
 // dropping the Completed callback that restores the final transform/opacity).
 const _activeTransitions = new Set<Xaml.Media.Animation.Storyboard>();
+
+const TOP_BAR_PADDING = 2;
 
 function lookupResource<T>(key: string): T | null {
 	try {
@@ -29,7 +32,9 @@ export class Frame extends FrameBase {
 	// Single-cell Grid hosting the current page; Grid.Children.Append() avoids template/binding issues.
 	private _pageHost: Xaml.Controls.Grid;
 	// Backward-compat alias so _navigateCore and _goBackCore work unchanged.
-	private get _windows(): Xaml.Controls.Grid { return this._pageHost; }
+	private get _windows(): Xaml.Controls.Grid {
+		return this._pageHost;
+	}
 	// Plain Grid (not CommandBar): CommandBar constrains its Content to the left side via its
 	// template's ContentPresenter, preventing the title's Star column from actually filling the bar.
 	private _topBar: Xaml.Controls.Grid | null = null;
@@ -48,6 +53,7 @@ export class Frame extends FrameBase {
 	private _actionItemDelegates: any[] = [];
 	// ActionBar `color` brush for the current page; applied to title, back button and action items.
 	private _abFgBrush: Xaml.Media.SolidColorBrush | null = null;
+	private _titleBarInsets = '';
 	// LRU native-view cache. Keeps the last N pages' XAML trees alive so navigating
 	// back (or forward) to a previously-visited page skips the entire view-creation +
 	// applyAllNativeSetters pipeline. This mirrors what iOS UINavigationController and
@@ -76,7 +82,7 @@ export class Frame extends FrameBase {
 			this._topBar.HorizontalAlignment = 3; // Stretch
 			this._topBar.Height = 48;
 			// Spacing from WinUI's TitleBar template: 2px padding column, back button margin 2, 14px header column, title right margin 8.
-			this._topBar.Padding = { Left: 2, Top: 0, Right: 0, Bottom: 0 };
+			this._topBar.Padding = { Left: TOP_BAR_PADDING, Top: 0, Right: 0, Bottom: 0 };
 
 			const colBack = new Xaml.Controls.ColumnDefinition();
 			colBack.Width = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Auto);
@@ -155,6 +161,7 @@ export class Frame extends FrameBase {
 
 	public initNativeView(): void {
 		super.initNativeView();
+		titleBarContents.add(this);
 		this._setupTransitions();
 		this._setupBackButton();
 		this._setupBackNavigationShortcuts();
@@ -170,27 +177,28 @@ export class Frame extends FrameBase {
 		if (!root || !root.KeyboardAccelerators) return;
 		// Suppress the WinUI3 "Alt+←" accelerator tooltip bubble that shows on hover.
 		// KeyboardAcceleratorPlacementMode.Hidden = 1.
-		try { root.KeyboardAcceleratorPlacementMode = 1; } catch (_e) { }
+		try {
+			root.KeyboardAcceleratorPlacementMode = 1;
+		} catch (_e) {}
 		const that = new WeakRef(this);
 		const addAccel = (key: number, modifiers: number) => {
 			try {
 				const accel = new Xaml.Input.KeyboardAccelerator();
 				(accel as any).Key = key;
 				(accel as any).Modifiers = modifiers;
-				const handler = NSWinRT.asDelegate(
-					`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Input.KeyboardAccelerator,${XAML_NS}.Input.KeyboardAcceleratorInvokedEventArgs>`,
-					(_s: any, e: any) => {
-						const owner = that.deref();
-						if (owner?.canGoBack()) {
-							owner.goBack();
-							try { (e as any).Handled = true; } catch (_e) {}
-						}
+				const handler = NSWinRT.asDelegate(`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Input.KeyboardAccelerator,${XAML_NS}.Input.KeyboardAcceleratorInvokedEventArgs>`, (_s: any, e: any) => {
+					const owner = that.deref();
+					if (owner?.canGoBack()) {
+						owner.goBack();
+						try {
+							(e as any).Handled = true;
+						} catch (_e) {}
 					}
-				);
+				});
 				(accel as any).Invoked = handler as never;
 				this._backAccelHandlers.push(handler);
 				root.KeyboardAccelerators.Append(accel);
-			} catch (_e) { }
+			} catch (_e) {}
 		};
 		// VirtualKey: Left = 37, GoBack (browser back) = 166. VirtualKeyModifiers: None = 0, Menu (Alt) = 2.
 		addAccel(37, 2); // Alt+Left
@@ -230,7 +238,9 @@ export class Frame extends FrameBase {
 					(frame as any)._removeView(page);
 				} else {
 					setTimeout(() => {
-						try { if ((page as any)._context) (page as any)._tearDownUI?.(); } catch (_e) { }
+						try {
+							if ((page as any)._context) (page as any)._tearDownUI?.();
+						} catch (_e) {}
 					}, 0);
 				}
 			}
@@ -247,14 +257,18 @@ export class Frame extends FrameBase {
 			this._nativePageCache.delete(oldestKey);
 			if (evicted) {
 				setTimeout(() => {
-					try { if ((evicted as any)._context) (evicted as any)._tearDownUI?.(); } catch (_e) { }
+					try {
+						if ((evicted as any)._context) (evicted as any)._tearDownUI?.();
+					} catch (_e) {}
 				}, 0);
 			}
 		}
 		this._nativePageCache.set(moduleName, page);
 		// Fire JS unloaded lifecycle (CSS transitions + observers need this).
 		// _tearDownUI is deliberately NOT called. Native views stay alive.
-		try { (page as any).callUnloaded?.(); } catch (_e) { }
+		try {
+			(page as any).callUnloaded?.();
+		} catch (_e) {}
 	}
 
 	//@ts-ignore
@@ -272,7 +286,9 @@ export class Frame extends FrameBase {
 				this._executingContext = null;
 				// Restore previous page visually so the user isn't left on a blank screen.
 				if (current?.resolvedPage?.nativeViewProtected) {
-					try { this._setPageContent(current.resolvedPage.nativeViewProtected); } catch (_e) {}
+					try {
+						this._setPageContent(current.resolvedPage.nativeViewProtected);
+					} catch (_e) {}
 					this._currentEntry = current;
 					this._updateActionBar(current.resolvedPage as Page);
 				}
@@ -380,7 +396,9 @@ export class Frame extends FrameBase {
 
 			// Normal page swap: frame keeps full control of the host.
 			this._setPageContent(toNative);
-			try { host.UpdateLayout(); } catch (_e) { }
+			try {
+				host.UpdateLayout();
+			} catch (_e) {}
 
 			SharedTransitionHelper.animate(state, { host, pairs, durationMs: durMs }, 'page');
 			return true;
@@ -407,10 +425,14 @@ export class Frame extends FrameBase {
 	// _tearDownUI to a setTimeout(0). By then _setPageContent has already removed the root from
 	// _pageHost, so the WinRT calls operate on a detached subtree with no XAML layout cascade.
 	public _removeViewCore(view: any): void {
-		try { view.callUnloaded?.(); } catch (_e) { }
+		try {
+			view.callUnloaded?.();
+		} catch (_e) {}
 		if (view._context) {
 			setTimeout(() => {
-				try { if (view._context) view._tearDownUI?.(); } catch (_e) { }
+				try {
+					if (view._context) view._tearDownUI?.();
+				} catch (_e) {}
 			}, 0);
 		}
 	}
@@ -424,12 +446,15 @@ export class Frame extends FrameBase {
 		if (!view || view.isLoaded) return;
 		try {
 			if (typeof view.callLoaded === 'function') view.callLoaded();
-		} catch (_e) { }
+		} catch (_e) {}
 		try {
 			if (typeof view.eachChildView === 'function') {
-				view.eachChildView((c: any) => { this._ensureLoaded(c); return true; });
+				view.eachChildView((c: any) => {
+					this._ensureLoaded(c);
+					return true;
+				});
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	private _setPageContent(nativePageView: Xaml.UIElement): void {
@@ -437,9 +462,13 @@ export class Frame extends FrameBase {
 		if (!children) return;
 		const count = children.Size ?? 0;
 		for (let i = count - 1; i >= 0; i--) {
-			try { children.RemoveAt(i); } catch (_e) { }
+			try {
+				children.RemoveAt(i);
+			} catch (_e) {}
 		}
-		try { children.Append(nativePageView); } catch (_e) { }
+		try {
+			children.Append(nativePageView);
+		} catch (_e) {}
 	}
 
 	// WinUI Duration: { TimeSpan: { Duration: <100ns ticks> }, Type: 1 (DurationType.TimeSpan) }.
@@ -457,17 +486,28 @@ export class Frame extends FrameBase {
 			if (done) return;
 			done = true;
 			_activeTransitions.delete(sb);
-			try { onDone(); } catch (_e) { }
+			try {
+				onDone();
+			} catch (_e) {}
 		};
-		try { sb.Completed = (() => finish()) as never; } catch (_e) { }
-		try { sb.Begin(); } catch (_e) { finish(); return; }
+		try {
+			sb.Completed = (() => finish()) as never;
+		} catch (_e) {}
+		try {
+			sb.Begin();
+		} catch (_e) {
+			finish();
+			return;
+		}
 		// Safety timeout: final state must land even if Completed never fires (element detached, etc.).
 		setTimeout(finish, 400);
 	}
 
 	private _fadeIn(native: Xaml.UIElement, durationMs: number): void {
 		if (durationMs <= 0) {
-			try { native.Opacity = 1; } catch (_e) { }
+			try {
+				native.Opacity = 1;
+			} catch (_e) {}
 			return;
 		}
 		try {
@@ -480,7 +520,9 @@ export class Frame extends FrameBase {
 			Xaml.Media.Animation.Storyboard.SetTarget(da, native);
 			Xaml.Media.Animation.Storyboard.SetTargetProperty(da, 'Opacity');
 			sb.Children.Append(da);
-			this._runStoryboard(sb, () => { native.Opacity = 1; });
+			this._runStoryboard(sb, () => {
+				native.Opacity = 1;
+			});
 		} catch (_e) {
 			native.Opacity = 1;
 		}
@@ -490,7 +532,9 @@ export class Frame extends FrameBase {
 	// did not animate reliably in this host.
 	private _slideIn(native: Xaml.UIElement, fromRight: boolean, durationMs: number): void {
 		if (durationMs <= 0) {
-			try { native.Opacity = 1; } catch (_e) { }
+			try {
+				native.Opacity = 1;
+			} catch (_e) {}
 			return;
 		}
 		try {
@@ -518,7 +562,12 @@ export class Frame extends FrameBase {
 			Xaml.Media.Animation.Storyboard.SetTarget(fade, native);
 			Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, 'Opacity');
 			sb.Children.Append(fade);
-			this._runStoryboard(sb, () => { try { tt.X = 0; } catch (_e) { } native.Opacity = 1; });
+			this._runStoryboard(sb, () => {
+				try {
+					tt.X = 0;
+				} catch (_e) {}
+				native.Opacity = 1;
+			});
 		} catch (_e) {
 			this._fadeIn(native, durationMs);
 		}
@@ -610,7 +659,9 @@ export class Frame extends FrameBase {
 					const children = this._titleArea.Children;
 					const count = children.Size ?? 0;
 					for (let i = count - 1; i >= 0; i--) {
-						try { children.RemoveAt(i); } catch (_e) {}
+						try {
+							children.RemoveAt(i);
+						} catch (_e) {}
 					}
 					if (newNative) {
 						children.Append(newNative);
@@ -628,7 +679,27 @@ export class Frame extends FrameBase {
 		this._rebuildActionItems(page);
 	}
 
+	/** @internal The bar, while it is shown, for windows without a title bar. */
+	_getTitleBarElement() {
+		if (!this._topBar || this._topBar.Visibility !== Xaml.Visibility.Visible) {
+			return null;
+		}
+		const actionBar = this.currentPage?.actionBar;
+		return { element: this._topBar as Xaml.FrameworkElement, draggable: actionBar?.windowDrag !== false, color: (actionBar?.style.color?.windows as Windows.UI.Color) ?? null };
+	}
+
+	/** @internal Room for the window buttons when the window has no title bar. */
+	_setTitleBarInsets(left: number, right: number): void {
+		const insets = `${left},${right}`;
+		if (this._topBar && insets !== this._titleBarInsets) {
+			this._titleBarInsets = insets;
+			this._topBar.Padding = { Left: TOP_BAR_PADDING + left, Top: 0, Right: right, Bottom: 0 };
+		}
+	}
+
 	public disposeNativeView(): void {
+		titleBarContents.delete(this);
+		this._titleBarInsets = '';
 		this._flushPageCache();
 		this._titleArea = null;
 		this._titleViewNative = null;
@@ -640,7 +711,9 @@ export class Frame extends FrameBase {
 
 	private _flushPageCache(): void {
 		for (const [, page] of this._nativePageCache) {
-			try { if ((page as any)._context) (page as any)._tearDownUI?.(); } catch (_e) { }
+			try {
+				if ((page as any)._context) (page as any)._tearDownUI?.();
+			} catch (_e) {}
 		}
 		this._nativePageCache.clear();
 	}
@@ -660,7 +733,9 @@ export class Frame extends FrameBase {
 		const children = area.Children;
 		const size = children.Size ?? 0;
 		for (let i = size - 1; i >= 0; i--) {
-			try { children.RemoveAt(i); } catch (_e) {}
+			try {
+				children.RemoveAt(i);
+			} catch (_e) {}
 		}
 		const items: any[] = (page as any).actionBar?.actionItems?.getVisibleItems() ?? [];
 		for (const item of items) {
@@ -732,7 +807,8 @@ export class Frame extends FrameBase {
 			const bmp = is?.windows;
 			if (bmp && !(bmp instanceof ArrayBuffer) && !(bmp instanceof Uint8Array)) {
 				const img = new Xaml.Controls.Image();
-				img.Width = 24; img.Height = 24;
+				img.Width = 24;
+				img.Height = 24;
 				img.Stretch = 2 as never; // Uniform
 				img.Source = bmp as never;
 				return img;
@@ -747,5 +823,5 @@ export class Frame extends FrameBase {
 // attach on global, so it can be overwritten in NativeScript Angular
 global.__onLiveSyncCore = Frame.reloadPage;
 
-export function setActivityCallbacks(_callbacks: any): void { }
-export function setWindowContent(_view: any): void { }
+export function setActivityCallbacks(_callbacks: any): void {}
+export function setWindowContent(_view: any): void {}

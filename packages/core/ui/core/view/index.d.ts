@@ -623,6 +623,15 @@ export abstract class View extends ViewCommon {
 	isUserInteractionEnabled: boolean;
 
 	/**
+	 * Whether dragging this view moves its window, for windows with a hidden title bar
+	 * (`titleBar: 'hidden'` in the config). By default only the top row does, except where a
+	 * view takes clicks. Windows and Linux only.
+	 *
+	 * @nsProperty
+	 */
+	windowDrag: boolean;
+
+	/**
 	 * Instruct container view to expand beyond the safe area. This property is iOS specific. Default value: false
 	 *
 	 * @nsProperty
@@ -1298,3 +1307,4 @@ export const touchAnimationProperty: Property<View, boolean | TouchAnimationOpti
 export const ignoreTouchAnimationProperty: Property<View, boolean>;
 export const touchDelayProperty: Property<View, number>;
 export const testIDProperty: Property<View, string>;
+export const windowDragProperty: Property<View, boolean>;
