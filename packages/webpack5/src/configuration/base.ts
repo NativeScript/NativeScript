@@ -10,6 +10,7 @@ import { BundleAnalyzerPlugin } from 'webpack-bundle-analyzer';
 import TerserPlugin from 'terser-webpack-plugin';
 
 import { getProjectFilePath, getProjectTSConfigPath } from '../helpers/project';
+import { getOwnModulePaths } from '../helpers/modulePaths';
 import {
 	getDependencyVersion,
 	hasDependency,
@@ -369,12 +370,12 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 
 	// look for loaders in
 	//  - node_modules/@nativescript/webpack/dist/loaders
-	//  - node_modules/@nativescript/webpack/node_modules
+	//  - wherever the dependencies of @nativescript/webpack are installed
 	//  - node_modules
 	// allows for cleaner rules, without having to specify full paths to loaders
 	config.resolveLoader.modules
 		.add(resolve(__dirname, '../loaders'))
-		.add(resolve(__dirname, '../../node_modules'))
+		.merge(getOwnModulePaths())
 		.add(getProjectFilePath('node_modules'))
 		.add('node_modules');
 
