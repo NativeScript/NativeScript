@@ -1,7 +1,7 @@
 /**
  * `@nativescript/vite/client`: types for app code. List it in
- * `compilerOptions.types`, as `vite/client`, to type `import.meta.hot` and the
- * NativeScript HMR events:
+ * `compilerOptions.types` in place of `vite/client`, which it includes, to type
+ * `import.meta.hot` and the NativeScript HMR events:
  *
  * ```ts
  * import.meta.hot?.on('nativescript:beforeRerun', () => off());
@@ -26,5 +26,15 @@ declare module 'vite/types/customEvent.d.ts' {
 		'nativescript:beforeRerun': BeforeRerunEventData;
 		/** The app is about to be restarted. Awaited, best effort. */
 		'nativescript:beforeRestart': RestartEventData;
+	}
+}
+
+declare module 'vite/types/hot.d.ts' {
+	interface ViteHotContext {
+		/**
+		 * Restarts the app instead of applying an update that would evaluate this
+		 * module again, whether the edit was in it or in something it imports.
+		 */
+		decline(): void;
 	}
 }
