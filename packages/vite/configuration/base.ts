@@ -103,7 +103,7 @@ export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScrip
 	expandUnicodeProperties?: boolean;
 }
 
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, expandUnicodeProperties = true }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, warmupAfterLaunch, expandUnicodeProperties = true }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -294,7 +294,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			// The fallback build's directory holds the dev server's own package.json.
 			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
 			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder)), nsSkipStaticCopyPlugin()] : []),
-			...(offlineFallback ? [nativescriptDevServer({ offlineFallback })] : []),
+			...(offlineFallback || warmupAfterLaunch ? [nativescriptDevServer({ offlineFallback, warmupAfterLaunch })] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same

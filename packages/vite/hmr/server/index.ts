@@ -10,6 +10,7 @@ import { nsRerunPlugin } from './update-gate.js';
 import { nsModuleRequirePlugin } from './module-require.js';
 import { nsPreBundleWatchPlugin } from './prebundle-watch.js';
 import { nsPreBundleEpochPlugin } from './prebundle-epoch.js';
+import { nsWarmupAfterLaunchPlugin } from './warmup-after-launch.js';
 
 export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; verbose: boolean; devOutput: DevOutputOptions }) {
 	// The pre-bundle watch hot-update hook ahead of the app restart one: both
@@ -21,5 +22,5 @@ export function getHMRPlugins(opts: { platform: NsDevPlatform; flavor: string; v
 	// and the update gate must record the stylesheet's modules, not the ones a
 	// framework hook swapped in.
 	const staticCopy: DevStaticCopySource = { plugins: [] };
-	return [nsViteClientPlugin(), nsDevStaticCopyPlugin(staticCopy), nsHmrClientVitePlugin({ ...opts, devOutput: { ...opts.devOutput, staticCopy } }), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins({ platform: opts.platform }), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin()].filter((plugin) => !!plugin);
+	return [nsViteClientPlugin(), nsDevStaticCopyPlugin(staticCopy), nsHmrClientVitePlugin({ ...opts, devOutput: { ...opts.devOutput, staticCopy } }), nsImportMapPlugin(opts), nsPreBundleWatchPlugin(), nsPreBundleEpochPlugin(), opts.platform === 'android' ? nsDevApplicationHotUpdatePlugin() : undefined, nsAppRestartPlugin(), ...nsAppCssModulePlugins({ platform: opts.platform }), nsRerunPlugin(opts), nsEntryBoundaryPlugin(opts), nsModuleRequirePlugin(), nsWarmupAfterLaunchPlugin()].filter((plugin) => !!plugin);
 }

@@ -109,6 +109,24 @@ Every flavor config, including a framework package's, takes it in its `baseConfi
 (`typescriptConfig({ mode }, { baseConfig: { offlineFallback: 'build' } })`), and
 `--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
 
+### Warming up lazy routes
+
+The dev server compiles what the app loads at startup before it launches. A lazy route,
+which the app loads with `import()`, is compiled the first time the app opens it, and that
+can take seconds for a large one. List the files those imports load to have them compiled
+in the background, along with everything they statically import:
+
+```ts
+typescriptConfig({ mode }, { baseConfig: { warmupAfterLaunch: ['src/app/settings/settings.routes.ts'] } });
+```
+
+`nativescriptDevServer({ warmupAfterLaunch: [...] })` takes the same list. Paths are relative
+to the Vite root. A route's own lazy imports aren't followed, so list those too.
+
+The files are compiled one at a time, in order, after the app has launched and only once
+the device has requested nothing for half a second. Put the ones you open most first. Prefer
+this to Vite's `server.warmup`, which runs before the launch and delays it.
+
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:
