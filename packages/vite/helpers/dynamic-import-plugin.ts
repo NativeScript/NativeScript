@@ -42,7 +42,11 @@ function simplifyVitePreload(code: string) {
 		return code;
 	}
 
-	return code.slice(0, declarationStart) + nativePreloadImplementation + code.slice(functionEnd + 1);
+	// The plugin returns no sourcemap, so the code after the helper has to stay on its line.
+	const lines = (text: string) => text.split('\n').length;
+	const removedLines = lines(code.slice(declarationStart, functionEnd + 1)) - lines(nativePreloadImplementation);
+
+	return code.slice(0, declarationStart) + nativePreloadImplementation + '\n'.repeat(Math.max(0, removedLines)) + code.slice(functionEnd + 1);
 }
 
 export function transformDynamicImports(code: string) {
