@@ -1,9 +1,10 @@
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { parseAst, Visitor, type Plugin } from 'vite';
 
+const NON_ASCII = /[^\0-\x7f]/;
 const ASTRAL = /[^\0-\uffff]/u;
-// Leaves out emoji, which are common in strings and never in names.
-const MAY_HAVE_ASTRAL_NAME = /(?![\0-\uffff])\p{ID_Continue}|\\u\{0*(?:10|[1-9a-f])[\da-f]{4}\}/iu;
+// Names can be printed with escapes, as with Rolldown's `codegen.asciiOnly`.
+const NON_ASCII_OR_ESCAPE = /[^\0-\x7f]|\\u/;
 const INLINE_MAP = /(\n\/\/# sourceMappingURL=data:application\/json;charset=utf-8;base64,)(\S+)/;
 
 interface Edit {
@@ -16,15 +17,16 @@ function findEdits(code: string, onUnsupported: (name: string) => void): Edit[] 
 	const edits: Edit[] = [];
 	const quoted = new Set<unknown>();
 	const unsupported = new Set<string>();
-	const isAstral = (node: any) => node.type === 'Identifier' && ASTRAL.test(node.name);
+	const needsQuotes = (node: any) => node.type === 'Identifier' && NON_ASCII.test(node.name);
 
 	const quoteKey = (node: any) => {
-		if (node.computed || node.shorthand || !isAstral(node.key)) return;
+		if (node.computed || node.shorthand || !needsQuotes(node.key)) return;
 		const { start, end } = node.key;
 		quoted.add(node.key);
 		edits.push({ start, end: start, text: '"' }, { start: end, end, text: '"' });
 	};
 	const visitName = (node: any) => {
+		// Below U+FFFF most letters work, and nothing here knows which.
 		if (ASTRAL.test(node.name) && !quoted.has(node)) unsupported.add(node.name);
 	};
 
@@ -34,7 +36,7 @@ function findEdits(code: string, onUnsupported: (name: string) => void): Edit[] 
 		PropertyDefinition: quoteKey,
 		AccessorProperty: quoteKey,
 		MemberExpression(node: any) {
-			if (node.computed || !isAstral(node.property)) return;
+			if (node.computed || !needsQuotes(node.property)) return;
 			const { start, end } = node.property;
 			if (code[start - 1] !== '.') return;
 			quoted.add(node.property);
@@ -80,21 +82,22 @@ function shiftMappings(mappings: string, code: string, edits: Edit[]): string {
 }
 
 /**
- * Quotes property names with characters above U+FFFF in minified chunks. The
- * minifier turns `{"𝔷": 1}` into `{𝔷:1}`, and the runtimes' V8, which has no
- * Unicode data, rejects such identifiers, escaped or not: a syntax error that
- * keeps the whole chunk from loading. For the app's build and worker bundles.
+ * Quotes non-ASCII property names in minified chunks. The minifier turns
+ * `{"Ꟁ": 1}` into `{Ꟁ:1}`, but in identifiers the runtimes' V8, built without
+ * ICU, accepts only the letters of Unicode 7.0 up to U+FFFF, escaped or not. Any
+ * other is a syntax error that keeps the whole chunk from loading. For the app's
+ * build and worker bundles.
  */
-export function astralNamesPlugin(): Plugin {
+export function nonAsciiNamesPlugin(): Plugin {
 	return {
-		name: 'ns-astral-names',
+		name: 'ns-non-ascii-names',
 		apply: 'build',
 		generateBundle: {
 			order: 'pre',
 			handler({ minify }, bundle) {
 				if (!minify || minify === 'dce-only') return;
 				for (const chunk of Object.values(bundle)) {
-					if (chunk.type !== 'chunk' || !MAY_HAVE_ASTRAL_NAME.test(chunk.code)) continue;
+					if (chunk.type !== 'chunk' || !NON_ASCII_OR_ESCAPE.test(chunk.code)) continue;
 					const { code, map } = chunk;
 					const edits = findEdits(code, (name) => {
 						this.warn(`${chunk.fileName} uses the identifier ${name}, which can't run on NativeScript, whose V8 has no Unicode data.`);

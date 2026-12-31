@@ -30,11 +30,11 @@ describe('expandUnicodeProperties', () => {
 	});
 
 	it('quotes property names in the app and workers', async () => {
-		expect(await countPlugins('ns-astral-names')).toEqual([1, 0, 1]);
+		expect(await countPlugins('ns-non-ascii-names')).toEqual([1, 0, 1]);
 	});
 
 	it('can be turned off', async () => {
 		expect(await countPlugins('ns-unicode-properties', false)).toEqual([0, 0, 0]);
-		expect(await countPlugins('ns-astral-names', false)).toEqual([0, 0, 0]);
+		expect(await countPlugins('ns-non-ascii-names', false)).toEqual([0, 0, 0]);
 	});
 });

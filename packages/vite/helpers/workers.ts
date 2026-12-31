@@ -8,7 +8,7 @@ import { sbgClassNamesPlugin } from './sbg-class-names.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
 import { nonWebpackRequirePlugin } from './non-webpack-require.js';
 import { unicodePropertiesPlugin } from './unicode-properties.js';
-import { astralNamesPlugin } from './astral-names.js';
+import { nonAsciiNamesPlugin } from './non-ascii-names.js';
 import { bundledRequirePlugin } from './bundled-require.js';
 import { NS_BEFORE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 
@@ -112,7 +112,7 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 	plugins.push(nativescriptWorkerLoaderStubPlugin());
 	plugins.push(nonWebpackRequirePlugin());
 	if (expandUnicodeProperties) {
-		plugins.push(unicodePropertiesPlugin(), astralNamesPlugin());
+		plugins.push(unicodePropertiesPlugin(), nonAsciiNamesPlugin());
 	}
 	plugins.push(bundledRequirePlugin());
 	if (platform === 'android') {

@@ -4,9 +4,9 @@ import { SourceMap } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { build, parseAst, Visitor, type InlineConfig } from 'vite';
-import { astralNamesPlugin } from './astral-names.js';
+import { nonAsciiNamesPlugin } from './non-ascii-names.js';
 
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-astral-names-')));
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-non-ascii-names-')));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 fs.writeFileSync(path.join(root, 'package.json'), '{"name":"app","private":true}');
 
@@ -24,7 +24,7 @@ async function buildApp(files: Record<string, string>, { plugin = true, minify =
 		fs.writeFileSync(path.join(dir, name), content);
 	}
 	const warnings: string[] = [];
-	const plugins = () => (plugin ? [astralNamesPlugin()] : []);
+	const plugins = () => (plugin ? [nonAsciiNamesPlugin()] : []);
 	const result: any = await build({
 		root: dir,
 		configFile: false,
@@ -43,16 +43,16 @@ async function buildApp(files: Record<string, string>, { plugin = true, minify =
 	return { output, warnings, code: output[0].code as string };
 }
 
-function astralNames(code: string): string[] {
+function nonAsciiNames(code: string): string[] {
 	const names: string[] = [];
-	const visit = (node: any) => void (/[^\0-\uffff]/u.test(node.name) && names.push(node.name));
+	const visit = (node: any) => void (/[^\0-\x7f]/.test(node.name) && names.push(node.name));
 	new Visitor({ Identifier: visit, PrivateIdentifier: visit }).visit(parseAst(code, { lang: 'js' }) as any);
 	return names;
 }
 
 const evaluate = (code: string) => import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
-describe('property names above U+FFFF in minified output', () => {
+describe('non-ASCII property names in minified output', () => {
 	const main = `const text = '😀 é 𝔷';
 const holder = () => ({ '𝔷': 1, é: 2, '𝔶': { '𝔴': 3 }, '\\u{1D533}': 4 });
 class Member { '𝔷' = 1; static '𝔶' = 2; '𝔴'() { return 3; } get '𝔵'() { return 4; } static async '𝔳'() { return 5; } }
@@ -73,12 +73,24 @@ export const result = [
 
 	it('are quoted without changing what the code does', async () => {
 		const before = await buildApp({ 'main.js': main }, { plugin: false });
-		expect(astralNames(before.code), 'the minifier takes the quotes off').not.toEqual([]);
+		expect(nonAsciiNames(before.code), 'the minifier takes the quotes off').not.toEqual([]);
 
 		const { code, warnings } = await buildApp({ 'main.js': main });
-		expect(astralNames(code)).toEqual([]);
+		expect(nonAsciiNames(code)).toEqual([]);
 		expect((await evaluate(code)).result).toEqual(expected);
 		expect(warnings).toEqual([]);
+	});
+
+	it('are quoted when a newer Unicode version added the letter', async () => {
+		const files = { 'main.js': "const make = () => ({ 'Ꟁ': 2 });\nexport const shown = make();\nexport const read = (o) => o['Ꟁ'];\n" };
+		const before = (await buildApp(files, { plugin: false })).code;
+		expect(before).toContain('{Ꟁ:2}');
+		expect(before).toMatch(/\w\.Ꟁ/);
+
+		const { code } = await buildApp(files);
+		expect(code).toContain('{"Ꟁ":2}');
+		expect(code).toMatch(/\w\["Ꟁ"\]/);
+		expect(nonAsciiNames(code)).toEqual([]);
 	});
 
 	it('are quoted in worker bundles', async () => {
@@ -88,6 +100,12 @@ export const result = [
 		});
 		const worker = output.find((file) => file.fileName.includes('x.worker'));
 		expect(String(worker.source)).toContain('postMessage({"𝔷":1})');
+	});
+
+	it('are not reported when they work as a variable', async () => {
+		const { code, warnings } = await buildApp({ 'main.js': "export const result = [{ 'é': 1 }, () => ({ é }), () => é];\n" });
+		expect(code).toContain('{"é":1}');
+		expect(warnings).toEqual([]);
 	});
 
 	it('are left alone in unminified output', async () => {
@@ -122,7 +140,7 @@ describe('source maps of quoted names', () => {
 	it('follow the added quotes, in the app and in workers', async () => {
 		const { output, code } = await buildApp(files, { sourcemap: true });
 		const mapOf = (part: string) => JSON.parse(String(output.find((file) => file.fileName.includes(part) && file.fileName.endsWith('.map')).source));
-		expect(astralNames(code)).toEqual([]);
+		expect(nonAsciiNames(code)).toEqual([]);
 		for (const marker of ['firstMarker', 'secondMarker']) expect(originalOf(code, mapOf('main'), marker)).toEqual(positionOf(files['main.js'], marker));
 		expect(output[0].map.mappings).toBe(mapOf('main').mappings);
 
