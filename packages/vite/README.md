@@ -533,6 +533,37 @@ import.meta.hot?.on('nativescript:beforeRerun', () => worker.terminate());
 
 With `typescriptConfig({ mode }, { baseConfig: { terminateWorkersOnRerun: true } })`, or the same option of your flavor's config, the workers a module created with `new Worker(new URL('…', import.meta.url))` are terminated for you before that module runs again. They get no chance to clean up first, and a worker whose module doesn't run again keeps running.
 
+#### Sharing code between workers and the app
+
+By default, a build bundles each worker on its own, so whatever a worker has in common with the app or with another
+worker ships again in each of them. With `shareWorkerChunks`, workers are entries of the app's build instead, and import
+the code they have in common from the same files:
+
+```ts
+export default defineConfig(({ mode }) => typescriptConfig({ mode }, { baseConfig: { shareWorkerChunks: true } }));
+```
+
+Every flavor config takes it in its `baseConfig` option, and `--env.shareWorkerChunks=<true|false>` or
+`NS_VITE_SHARE_WORKER_CHUNKS=<true|false>` override it for a run. It has no effect on the dev server. Use it with
+version 9.2 or later of the runtimes.
+
+The app gets smaller, but each worker loads somewhat more code: an export that only the app uses stays in a file the
+worker imports too. It saves no memory, as each worker still evaluates its own copy of the modules.
+
+What changes for workers in the build:
+
+- `worker.format`, `worker.plugins` and `worker.rolldownOptions` don't apply to them; the app's `plugins` and `build`
+  options do. The build warns about the ones you set.
+- Code that tree shaking removed from a worker's own bundle stays if the app uses it, along with its side effects. For
+  example, `@nativescript/core/globals` imports `Application` and the UI builder. A release build now loads and evaluates
+  them, about 300 kB, in each worker that imports the globals, as a development build does.
+- A worker is emitted even if the code that starts it is tree-shaken.
+- `?worker&inline` imports, and URLs with a query of their own, still get a separate bundle.
+
+It also applies Rolldown's `strictExecutionOrder` to the whole app, to keep modules running in the order they are
+imported. If `build.rolldownOptions.output` groups chunks, each group needs `entriesAware: true` so that no app code ends
+up in workers. Otherwise, or with code splitting off, the build warns and bundles the workers separately.
+
 ## Explore More
 
 Check out the [NativeScript Vite documentation](https://docs.nativescript.org/configuration/vite) for more configuration options and features.

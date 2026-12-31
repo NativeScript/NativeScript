@@ -16,6 +16,7 @@ import { aliasCssTree } from '../helpers/css-tree.js';
 import { coreSupportsCssLayers } from '../helpers/css-ast.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
+import { resolveShareWorkerChunks, shareWorkerChunksPlugin, type ShareWorkerChunksOptions } from '../helpers/share-worker-chunks.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
@@ -93,7 +94,7 @@ function resolvePackageRoots() {
  * gets, or `'last'` when its caller applies them itself, with
  * `applyDependencyConfigs`, after adding its own config.
  */
-export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {
+export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions, ShareWorkerChunksOptions {
 	/**
 	 * Whether to write out Unicode properties like `\p{L}` in regular expression
 	 * literals, which the runtimes can't parse, and to quote non-ASCII property
@@ -109,7 +110,7 @@ export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScrip
 	terminateWorkersOnRerun?: boolean;
 }
 
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, warmupAfterLaunch, expandUnicodeProperties = true, terminateWorkersOnRerun = false }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, shareWorkerChunks, warmupAfterLaunch, expandUnicodeProperties = true, terminateWorkersOnRerun = false }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -267,7 +268,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, w
 
 	const dropConsole = !isDevMode;
 
-	const baseViteConfig = {
+	const baseViteConfig: UserConfig = {
 		// Suppress logs during HMR development if desired:
 		// ...(hmrActive ? { logLevel: "warn" as const } : {}),
 		// Filter out noisy sourcemap warnings from dependencies while keeping other warnings intact
@@ -320,6 +321,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, w
 			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose, terminateOnRerun: terminateWorkersOnRerun })] : []),
+			...(resolveShareWorkerChunks(shareWorkerChunks) ? [shareWorkerChunksPlugin(() => baseViteConfig.worker)] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			minifyOptionsPlugin({ platform, dropConsole }),
