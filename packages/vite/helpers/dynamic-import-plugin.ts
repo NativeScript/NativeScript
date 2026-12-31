@@ -1,8 +1,9 @@
 // Vite emits `const` or `var` for the preload declaration depending on the output target.
-const vitePreloadDeclaration = /(?:const|var)\s+__vitePreload\s*=\s*function preload/;
+// With `strictExecutionOrder` the declaration is elsewhere and this is an assignment to it.
+const vitePreloadDeclaration = /(?:\b(const|var)\s+)?\b__vitePreload\s*=\s*function preload/;
 // Log the stack when present — a bare Error stringifies to message-only,
 // which hides WHICH module failed and turns dev-session triage into guesswork.
-const nativePreloadImplementation = `const __vitePreload = function preload(baseModule, deps, importerUrl) {
+const nativePreloadImplementation = `__vitePreload = function preload(baseModule, deps, importerUrl) {
       return baseModule().catch(err => {
         console.error("Dynamic import error:", err && err.stack ? err.stack : err);
         throw err;
@@ -49,7 +50,7 @@ function simplifyVitePreload(code: string) {
 	const lines = (text: string) => text.split('\n').length;
 	const removedLines = lines(code.slice(declarationStart, functionEnd + 1)) - lines(nativePreloadImplementation);
 
-	return code.slice(0, declarationStart) + nativePreloadImplementation + '\n'.repeat(Math.max(0, removedLines)) + code.slice(functionEnd + 1);
+	return code.slice(0, declarationStart) + (declarationMatch[1] ? 'const ' : '') + nativePreloadImplementation + '\n'.repeat(Math.max(0, removedLines)) + code.slice(functionEnd + 1);
 }
 
 /**

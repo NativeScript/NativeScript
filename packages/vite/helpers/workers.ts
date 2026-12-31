@@ -193,12 +193,12 @@ function getStaticString(node: any): string | undefined {
 }
 
 /** The `new URL('<literal>', <base>)` a `new Worker(...)` expression is given, with its literal. */
-function getWorkerUrl(node: any): { start: number; end: number; assetPath: string } | undefined {
+export function getWorkerUrl(node: any): { start: number; end: number; assetPath: string; base: any } | undefined {
 	const isNew = (candidate: any, name: string) => candidate?.type === 'NewExpression' && candidate.callee.type === 'Identifier' && candidate.callee.name === name;
 	const url = node.arguments[0];
 	if (!isNew(node, 'Worker') || !isNew(url, 'URL') || url.arguments.length !== 2) return undefined;
 	const assetPath = getStaticString(url.arguments[0]);
-	return assetPath === undefined ? undefined : { start: url.start, end: url.end, assetPath };
+	return assetPath === undefined ? undefined : { start: url.start, end: url.end, assetPath, base: url.arguments[1] };
 }
 
 export function workerHmrUrlPlugin(opts?: WorkerHmrUrlPluginOptions): Plugin {
