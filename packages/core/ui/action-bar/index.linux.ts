@@ -6,8 +6,13 @@ import { connect } from '../../utils/gtk.linux';
 import { colorProperty, fontInternalProperty } from '../styling/style-properties';
 import { Color } from '../../color';
 import { Font } from '../styling/font';
-import { setWidgetCss } from '../styling/gtk-style.linux';
+import { releaseWidgetCss, setWidgetCss, setWidgetScopedCss } from '../styling/gtk-style.linux';
 import { titleBarContents } from '../../native-window/title-bar.linux';
+
+/** Themes give buttons their own color, and a hover background that only suits that color. */
+function buttonCss(selector: string, color: string): string {
+	return `${selector} { ${color} } ${selector}:hover { background: alpha(currentColor, 0.15); } ${selector}:active { background: alpha(currentColor, 0.3); }`;
+}
 
 export class ActionItem extends ActionItemBase {}
 
@@ -62,6 +67,8 @@ export class ActionBar extends ActionBarBase {
 		for (const disconnect of [...this._disconnect.splice(0), ...this._itemDisconnect.splice(0)]) {
 			disconnect();
 		}
+		releaseWidgetCss(this._back);
+		releaseWidgetCss(this._items);
 		this._start = this._back = this._title = this._items = null;
 		super.disposeNativeView();
 	}
@@ -145,7 +152,10 @@ export class ActionBar extends ActionBarBase {
 	}
 
 	[colorProperty.setNative](value: Color) {
-		setWidgetCss(this.nativeViewProtected, 'color', value instanceof Color ? `color:${value.linux};` : '');
+		const color = value instanceof Color ? `color:${value.linux};` : '';
+		setWidgetCss(this.nativeViewProtected, 'color', color);
+		setWidgetScopedCss(this._back, 'color', color && buttonCss('&', color));
+		setWidgetScopedCss(this._items, 'color', color && buttonCss('& button', color));
 	}
 
 	[fontInternalProperty.setNative](value: Font) {
