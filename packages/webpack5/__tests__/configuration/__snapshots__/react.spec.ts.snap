@@ -389,7 +389,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
     /* config.plugin('WatchStatePlugin') */
     new WatchStatePlugin(),
     /* config.plugin('HotModuleReplacementPlugin') */
-    new HotModuleReplacementPlugin(),
+    new CompatHotModuleReplacementPlugin(),
     /* config.plugin('ReactRefreshPlugin') */
     new ReactRefreshWebpackPlugin(
       {
@@ -1182,7 +1182,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
     /* config.plugin('WatchStatePlugin') */
     new WatchStatePlugin(),
     /* config.plugin('HotModuleReplacementPlugin') */
-    new HotModuleReplacementPlugin(),
+    new CompatHotModuleReplacementPlugin(),
     /* config.plugin('ReactRefreshPlugin') */
     new ReactRefreshWebpackPlugin(
       {
