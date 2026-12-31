@@ -14,6 +14,11 @@ export type OfflineFallback = 'snapshot' | 'build' | 'off';
 export interface NativeScriptDevServerOptions {
 	/** Default `'snapshot'`; `--env.offlineFallback` and `NS_VITE_OFFLINE_FALLBACK` override it. */
 	offlineFallback?: OfflineFallback;
+	/**
+	 * Files, relative to the Vite root, to compile with their static imports once
+	 * the app has launched, such as those its lazy routes import. Default none.
+	 */
+	warmupAfterLaunch?: string[];
 }
 
 const PLUGIN_NAME = 'ns-dev-server-options';

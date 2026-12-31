@@ -44,7 +44,8 @@ describe('baseConfig in the offline fallback build', () => {
 		expect(emitsPackageJson(config)).toBe(false);
 	});
 
-	it('adds the dev server options plugin when given offlineFallback', () => {
+	it('adds the dev server options plugin when given one of its options', () => {
+		expect(plugin(baseConfig({ mode: 'development', flavor: 'typescript', warmupAfterLaunch: ['src/lazy.ts'] }), 'ns-dev-server-options').api.options.warmupAfterLaunch).toEqual(['src/lazy.ts']);
 		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript', offlineFallback: 'build' }))).toContain('ns-dev-server-options');
 		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript' }))).not.toContain('ns-dev-server-options');
 	});
