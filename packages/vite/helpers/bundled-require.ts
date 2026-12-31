@@ -1,24 +1,39 @@
 import MagicString from 'magic-string';
-import { parseAst, type Plugin } from 'vite';
+import { parseAst, type Plugin, type Rolldown } from 'vite';
 import { findFreeRequireUse } from '../hmr/server/module-require.js';
 
 const CREATE_REQUIRE_LOCAL = '__nsCreateRequire';
+const REQUIRE_RE = /\brequire\b/g;
+
+const countRequires = (code: string) => code.match(REQUIRE_RE)?.length ?? 0;
+
+/**
+ * Whether no scope of the chunk binds a `require` it uses. Parses only the
+ * modules that mention it, since a chunk can hold a whole app, unless something
+ * outside of them does too, such as an import.
+ */
+function hasFreeRequire(code: string, modules: Rolldown.RenderedChunk['modules']): boolean {
+	const mentions = countRequires(code);
+	if (!mentions) return false;
+	const inModules = Object.values(modules)
+		.flatMap(({ code }) => (code && countRequires(code) ? [code] : []))
+		.join('\n');
+	for (const source of countRequires(inModules) === mentions ? [inModules, code] : [code]) {
+		try {
+			return findFreeRequireUse(parseAst(source, { lang: 'js' })).require;
+		} catch {}
+	}
+	return false;
+}
 
 /**
  * `code` with a module-scoped `require` bound to `createRequire('app:///')`
  * from `node:module` at its top (after a hashbang), or `null` when no scope
  * leaves `require` free.
  */
-export function injectChunkRequire(code: string): MagicString | null {
-	if (!code.includes('require')) return null;
-	let program: any;
-	try {
-		program = parseAst(code, { lang: 'js' });
-	} catch {
-		return null;
-	}
+export function injectChunkRequire(code: string, modules: Rolldown.RenderedChunk['modules'] = {}): MagicString | null {
 	// A top-level `require` binding makes every reference non-free.
-	if (!findFreeRequireUse(program).require) return null;
+	if (!hasFreeRequire(code, modules)) return null;
 	let local = CREATE_REQUIRE_LOCAL;
 	for (let i = 1; code.includes(local); i++) local = `${CREATE_REQUIRE_LOCAL}$${i}`;
 	const prelude = `import { createRequire as ${local} } from "node:module";const require = ${local}("app:///");`;
@@ -41,9 +56,9 @@ export function bundledRequirePlugin(): Plugin {
 		name: 'ns-bundled-require',
 		apply: 'build',
 		enforce: 'post',
-		renderChunk(code, _chunk, outputOptions) {
+		renderChunk(code, chunk, outputOptions) {
 			if (outputOptions.format !== 'es') return null;
-			const output = injectChunkRequire(code);
+			const output = injectChunkRequire(code, chunk.modules);
 			return output ? { code: output.toString(), map: output.generateMap({ hires: 'boundary' }) } : null;
 		},
 	};

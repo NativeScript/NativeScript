@@ -104,6 +104,21 @@ describe('injectChunkRequire', () => {
 		expect(injectChunkRequire(injectChunkRequire('require("x");')!.toString())).toBeNull();
 	});
 
+	it('parses only the modules that mention require', () => {
+		const modules = (...codes: Array<string | null>) => Object.fromEntries(codes.map((code, i) => [`${i}.js`, { code }])) as any;
+		// Not valid JavaScript, so parsing it would find nothing.
+		const other = 'const = "required";';
+		expect(injectChunkRequire(`${other}\nrequire("x");`, modules(other, null, 'require("x");'))).not.toBeNull();
+		expect(injectChunkRequire(`${other}\na.require("x");`, modules(other, 'a.require("x");'))).toBeNull();
+	});
+
+	it('considers every module, and what is in the chunk outside of them', () => {
+		const modules = (...codes: string[]) => Object.fromEntries(codes.map((code, i) => [`${i}.js`, { code }])) as any;
+		expect(injectChunkRequire('var require = r;\nrequire("x");', modules('var require = r;', 'require("x");'))).toBeNull();
+		expect(injectChunkRequire('import { createRequire as require } from "node:module";\nrequire("x");', modules('require("x");'))).toBeNull();
+		expect(injectChunkRequire('// require\nrequire("x");', modules('// require'))).not.toBeNull();
+	});
+
 	it.each(MINIFY)("finds the free require in Rolldown's %s __require helper", async (_, minify) => {
 		const entry = entryOf(await buildApp(false, minify));
 		expect(entry.code).toMatch(/typeof require/);
