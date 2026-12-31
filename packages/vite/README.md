@@ -442,6 +442,23 @@ A build (release, or a `--no-hmr` run) writes these files at the app root:
 
 Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
 
+### Minification
+
+Release builds are minified with the same choices as `@nativescript/webpack`, in the app and in workers: `console` calls are removed, and functions and classes keep their `name`. To change that, set Rolldown's `output.minify` options for each; they are merged over the defaults:
+
+```ts
+const output = { minify: { compress: { dropConsole: false } } };
+
+export default defineConfig(({ mode }): UserConfig => {
+	return mergeConfig(typescriptConfig({ mode }), {
+		build: { rolldownOptions: { output } },
+		worker: { rolldownOptions: { output } },
+	});
+});
+```
+
+`build: { minify: false }` turns minification off for both.
+
 ### Copying other files
 
 The `assets/` and `fonts/` folders are copied with [`vite-plugin-static-copy`](https://github.com/sapphi-red/vite-plugin-static-copy). To ship other files, such as fonts or images kept in a shared folder outside the app, add your own `viteStaticCopy()` to the config. `dest` is relative to the app root on the device:

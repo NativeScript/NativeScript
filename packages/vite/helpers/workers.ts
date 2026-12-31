@@ -6,6 +6,7 @@ import { getTsConfigData } from './ts-config-paths.js';
 import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
 import { normalizeModuleId } from './normalize-id.js';
 import { sbgClassNamesPlugin } from './sbg-class-names.js';
+import { minifyOptionsPlugin } from './minify-options.js';
 import { nativescriptBuiltinModules } from './builtin-modules.js';
 import { nonWebpackRequirePlugin } from './non-webpack-require.js';
 import { unicodePropertiesPlugin } from './unicode-properties.js';
@@ -17,6 +18,7 @@ export interface WorkerPluginsOptions {
 	platform: string;
 	verbose?: boolean;
 	expandUnicodeProperties?: boolean;
+	dropConsole?: boolean;
 }
 
 // Stub out webpack-style `nativescript-worker-loader!./worker.js` imports.
@@ -57,7 +59,7 @@ export function nativescriptWorkerLoaderStubPlugin(): Plugin {
 // does apply to worker bundles.
 export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) {
 	const opts: WorkerPluginsOptions = typeof platformOrOpts === 'string' ? { platform: platformOrOpts } : platformOrOpts;
-	const { platform, verbose, expandUnicodeProperties = true } = opts;
+	const { platform, verbose, expandUnicodeProperties = true, dropConsole = false } = opts;
 
 	const tsConfig = getTsConfigData({ platform, verbose });
 
@@ -124,6 +126,7 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 	if (platform === 'android') {
 		plugins.push(sbgClassNamesPlugin());
 	}
+	plugins.push(minifyOptionsPlugin({ platform, dropConsole }));
 
 	return plugins;
 }
