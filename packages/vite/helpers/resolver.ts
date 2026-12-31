@@ -1,6 +1,7 @@
 import type { DevEnvironment, Plugin } from 'vite';
 import path from 'path';
 import { resolveNativeScriptPlatformModule } from './utils.js';
+import { createFileLookup, type FileLookup } from './file-lookup.js';
 import { normalizeModuleId } from './normalize-id.js';
 import type { Platform } from './platform-types.js';
 
@@ -15,9 +16,16 @@ const normalizeImporterId = (importer: string): string => {
 };
 
 export default function NativeScriptPlugin(options: { platform: Platform }): Plugin {
+	// Undefined on a dev server, where files come and go between requests.
+	let lookup: FileLookup | undefined;
+
 	return {
 		name: 'vite:nativescript',
 		enforce: 'pre',
+
+		buildStart() {
+			lookup = this.environment?.mode === 'build' ? createFileLookup() : undefined;
+		},
 
 		async resolveId(source, importer, resolveOptions) {
 			const platform = options.platform;
@@ -26,7 +34,7 @@ export default function NativeScriptPlugin(options: { platform: Platform }): Plu
 			}
 
 			const resolved = path.resolve(path.dirname(normalizeImporterId(importer)), source);
-			const file = resolveNativeScriptPlatformModule(resolved, ['.ts', '.js'], platform);
+			const file = resolveNativeScriptPlatformModule(resolved, ['.ts', '.js'], platform, lookup);
 			if (!file) {
 				return null;
 			}

@@ -9,6 +9,9 @@ const nativePreloadImplementation = `const __vitePreload = function preload(base
       });
     }`;
 
+// The dependency list Vite passes to `__vitePreload`, as Vite's own `preloadMarkerRE` matches it.
+const preloadMarker = /__VITE_PRELOAD__(?:[\da-f]{32})?(?:\((["'`])(?:\\.|(?!\1).)*\1\))?/g;
+
 function findClosingBrace(code: string, declarationStart: number) {
 	const functionStart = code.indexOf('{', declarationStart);
 	if (functionStart === -1) {
@@ -49,8 +52,27 @@ function simplifyVitePreload(code: string) {
 	return code.slice(0, declarationStart) + nativePreloadImplementation + '\n'.repeat(Math.max(0, removedLines)) + code.slice(functionEnd + 1);
 }
 
+/**
+ * While a chunk has a marker, Vite parses all of it in `generateBundle` to fill in
+ * files to preload, which `nativePreloadImplementation` ignores. The padding keeps
+ * the positions of the sourcemap.
+ */
+function dropPreloadMarkers(code: string) {
+	return code.replace(preloadMarker, (marker) => 'void 0'.padEnd(marker.length));
+}
+
 export function transformDynamicImports(code: string) {
 	return simplifyVitePreload(code);
+}
+
+type ChunkInfo = { dynamicImports: string[]; exports: string[] };
+
+/**
+ * Vite removes chunks that hold only CSS and rewrites their `import()` in the same
+ * pass that fills in the markers. Such a chunk has no exports.
+ */
+function mayImportRemovedChunk(chunk: ChunkInfo, chunks: Record<string, ChunkInfo>) {
+	return chunk.dynamicImports.some((file) => !chunks[file]?.exports.length);
 }
 
 // Vite still emits its browser preload helper when modulePreload is disabled:
@@ -61,8 +83,11 @@ export function dynamicImportPlugin() {
 	return {
 		name: 'nativescript-dynamic-import-fix',
 		enforce: 'post' as const,
-		renderChunk(code: string) {
-			const transformed = transformDynamicImports(code);
+		renderChunk(code: string, chunk: ChunkInfo, _options: unknown, meta: { chunks: Record<string, ChunkInfo> }) {
+			let transformed = transformDynamicImports(code);
+			if (transformed.includes('__VITE_PRELOAD__') && !mayImportRemovedChunk(chunk, meta.chunks)) {
+				transformed = dropPreloadMarkers(transformed);
+			}
 			if (transformed === code) {
 				return null;
 			}

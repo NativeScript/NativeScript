@@ -292,44 +292,47 @@ export function createNativeClassTransformerPlugin(): Plugin[] {
 		{
 			name: 'ns-nativeclass-transformer',
 			enforce: 'pre',
-			async transform(code: string, id: string) {
-				if (!code) return null;
-				const bareId = id.split('?')[0];
-				const isTSFile = /\.(ts|tsx)$/.test(bareId);
-				const isJSFile = /\.(js|mjs|cjs)$/.test(bareId);
-				const isVueTSBlock = !isTSFile && /[?&]lang\.(ts|tsx)\b/.test(id);
-				if (!isTSFile && !isVueTSBlock && !isJSFile) return null;
+			transform: {
+				filter: { code: /NativeClass|__decorate/ },
+				async handler(code: string, id: string) {
+					if (!code) return null;
+					const bareId = id.split('?')[0];
+					const isTSFile = /\.(ts|tsx)$/.test(bareId);
+					const isJSFile = /\.(js|mjs|cjs)$/.test(bareId);
+					const isVueTSBlock = !isTSFile && /[?&]lang\.(ts|tsx)\b/.test(id);
+					if (!isTSFile && !isVueTSBlock && !isJSFile) return null;
 
-				const hasDecoratorSyntax = code.includes('@NativeClass');
-				const hasNativeClassIdentifier = code.includes('NativeClass');
-				const hasDecorateCall = isJSFile && code.includes('__decorate');
+					const hasDecoratorSyntax = code.includes('@NativeClass');
+					const hasNativeClassIdentifier = code.includes('NativeClass');
+					const hasDecorateCall = isJSFile && code.includes('__decorate');
 
-				// Most modules never contain NativeClass decorations.
-				// Skip the heavier TS-based helper unless the source has one of the patterns it can actually rewrite.
-				if (!hasDecoratorSyntax && !hasNativeClassIdentifier && !hasDecorateCall) {
-					return null;
-				}
-
-				if (verbose && (hasDecoratorSyntax || hasNativeClassIdentifier)) {
-					console.log(`[ns-nativeclass] Processing file with NativeClass: ${bareId}`);
-				}
-
-				const res = transformNativeClassSource(code, bareId);
-
-				if (verbose && (hasDecoratorSyntax || hasNativeClassIdentifier)) {
-					if (res) {
-						const stillHas = /\bNativeClass\b/.test(res.code);
-						if (stillHas) {
-							console.warn(`[ns-nativeclass] WARNING: NativeClass still present after transform in ${bareId}`);
-						} else {
-							console.log(`[ns-nativeclass] Successfully transformed ${bareId}`);
-						}
-					} else {
-						console.log(`[ns-nativeclass] Transform returned null for ${bareId} (may be skipped due to platform filter)`);
+					// Most modules never contain NativeClass decorations.
+					// Skip the heavier TS-based helper unless the source has one of the patterns it can actually rewrite.
+					if (!hasDecoratorSyntax && !hasNativeClassIdentifier && !hasDecorateCall) {
+						return null;
 					}
-				}
 
-				return res;
+					if (verbose && (hasDecoratorSyntax || hasNativeClassIdentifier)) {
+						console.log(`[ns-nativeclass] Processing file with NativeClass: ${bareId}`);
+					}
+
+					const res = transformNativeClassSource(code, bareId);
+
+					if (verbose && (hasDecoratorSyntax || hasNativeClassIdentifier)) {
+						if (res) {
+							const stillHas = /\bNativeClass\b/.test(res.code);
+							if (stillHas) {
+								console.warn(`[ns-nativeclass] WARNING: NativeClass still present after transform in ${bareId}`);
+							} else {
+								console.log(`[ns-nativeclass] Successfully transformed ${bareId}`);
+							}
+						} else {
+							console.log(`[ns-nativeclass] Transform returned null for ${bareId} (may be skipped due to platform filter)`);
+						}
+					}
+
+					return res;
+				},
 			},
 		},
 		// Post-phase cleanup: the Angular plugin (normal phase) may re-compile TypeScript from its
@@ -341,13 +344,16 @@ export function createNativeClassTransformerPlugin(): Plugin[] {
 		{
 			name: 'ns-nativeclass-post-cleanup',
 			enforce: 'post',
-			transform(code: string, id: string) {
-				// Native ES class mode (Apple targets only): the runtime handles ES classes and
-				// the NativeClass decorator directly, so no post-phase strip/downlevel either.
-				if (isNativeESClassesEnabled(resolvePlatform())) return null;
-				const bareId = id.split('?')[0];
-				if (!/\.(ts|tsx|js|mjs)$/.test(bareId)) return null;
-				return postCleanupNativeClass(code, bareId, verbose);
+			transform: {
+				filter: { code: 'NativeClass' },
+				handler(code: string, id: string) {
+					// Native ES class mode (Apple targets only): the runtime handles ES classes and
+					// the NativeClass decorator directly, so no post-phase strip/downlevel either.
+					if (isNativeESClassesEnabled(resolvePlatform())) return null;
+					const bareId = id.split('?')[0];
+					if (!/\.(ts|tsx|js|mjs)$/.test(bareId)) return null;
+					return postCleanupNativeClass(code, bareId, verbose);
+				},
 			},
 		},
 	];
