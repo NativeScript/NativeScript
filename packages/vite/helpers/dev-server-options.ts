@@ -48,7 +48,7 @@ export function nativescriptDevServer(options: NativeScriptDevServerOptions = {}
 export function readDevServerOptions(config: Pick<ResolvedConfig, 'plugins'>): NativeScriptDevServerOptions {
 	let options: NativeScriptDevServerOptions = {};
 	for (const plugin of config.plugins) {
-		if (plugin.name === PLUGIN_NAME) options = { ...options, ...plugin.api?.options };
+		if (plugin.name === PLUGIN_NAME) options = { ...options, ...Object.fromEntries(Object.entries(plugin.api?.options ?? {}).filter(([, value]) => value !== undefined)) };
 	}
 	return options;
 }

@@ -46,10 +46,12 @@ export function nsWarmupAfterLaunchPlugin(options: { quietMs?: number } = {}): P
 			};
 
 			const warm = async (specifier: string, seen: Set<string>): Promise<void> => {
-				const url = transformIdForViteUrl(decodeURI(specifier));
-				const cached = await environment.moduleGraph.getModuleByUrl(url);
-				if (cached?.transformResult || seen.has(cached?.url ?? url)) return;
-				seen.add(cached?.url ?? url);
+				const requested = transformIdForViteUrl(decodeURI(specifier));
+				const known = await environment.moduleGraph.getModuleByUrl(requested);
+				// The graph's URL lacks the `?import` a specifier may carry.
+				const url = known ? transformIdForViteUrl(known.url) : requested;
+				if (known?.transformResult || seen.has(url)) return;
+				seen.add(url);
 				await environment.warmupRequest(url);
 				const code = (await environment.moduleGraph.getModuleByUrl(url))?.transformResult?.code;
 				if (!code) return;

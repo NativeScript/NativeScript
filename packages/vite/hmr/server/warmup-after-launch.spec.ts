@@ -17,6 +17,8 @@ const FILES = {
 	'lazy/my deep.js': "export const deep = 'd';\n",
 	'lazy/nested.js': 'export const nested = 1;\n',
 	'other.js': 'export const other = 1;\n',
+	'data.js': "import data from './data.json';\nexport const d = data;\n",
+	'data.json': '{ "a": 1 }\n',
 };
 
 describe('nsWarmupAfterLaunchPlugin', () => {
@@ -102,6 +104,17 @@ describe('nsWarmupAfterLaunchPlugin', () => {
 		await expect.poll(() => transformed).toContain('lazy/route.js');
 		await wait(QUIET_MS);
 		expect(transformed.filter((file) => file === 'lazy/child.js')).toHaveLength(1);
+	});
+
+	it('compiles an import Vite marks with ?import under the URL the device requests', async () => {
+		await start(['data.js']);
+		launch();
+		await expect.poll(() => transformed).toContain('data.json');
+		await wait(QUIET_MS);
+		expect(transformed).toEqual(['data.js', 'data.json']);
+		await request('/data.js');
+		await request('/data.json?import');
+		expect(transformed).toEqual(['data.js', 'data.json']);
 	});
 
 	it('does nothing by default', async () => {

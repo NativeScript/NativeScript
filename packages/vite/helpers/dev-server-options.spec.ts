@@ -9,6 +9,11 @@ describe('nativescriptDevServer', () => {
 		expect(readDevServerOptions({ plugins } as any)).toEqual({ offlineFallback: 'build' });
 		expect(readDevServerOptions({ plugins: [] } as any)).toEqual({});
 	});
+
+	it('keeps an option a later plugin leaves undefined', () => {
+		const plugins = [nativescriptDevServer({ offlineFallback: 'off' }), nativescriptDevServer({ offlineFallback: undefined, warmupAfterLaunch: ['a.ts'] })];
+		expect(readDevServerOptions({ plugins } as any)).toEqual({ offlineFallback: 'off', warmupAfterLaunch: ['a.ts'] });
+	});
 });
 
 describe('resolveOfflineFallback', () => {
