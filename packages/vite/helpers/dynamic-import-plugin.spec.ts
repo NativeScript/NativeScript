@@ -95,3 +95,37 @@ describe('dynamic import plugin sourcemaps', () => {
 		expect([path.basename(entry.originalSource ?? ''), entry.originalLine, entry.originalColumn]).toEqual(['entry.js', 3, 17]);
 	});
 });
+
+describe('dynamic import plugin in a build', () => {
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dynamic-import-')));
+	afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+	fs.writeFileSync(path.join(root, 'page.js'), "import './page.css';\nexport const page = 'page';\n");
+	fs.writeFileSync(path.join(root, 'page.css'), '.page { color: red; }\n');
+	fs.writeFileSync(path.join(root, 'theme.css'), '.theme { color: red; }\n');
+
+	const buildEntry = async (name: string, code: string) => {
+		fs.writeFileSync(path.join(root, name), code);
+		let markersLeft = false;
+		const result: any = await build({
+			root,
+			configFile: false,
+			logLevel: 'silent',
+			plugins: [dynamicImportPlugin(), { name: 'markers', enforce: 'post', renderChunk: (chunk) => ((markersLeft ||= chunk.includes('__VITE_PRELOAD__')), null) }],
+			build: { write: false, minify: false, modulePreload: false, rolldownOptions: { input: path.join(root, name), preserveEntrySignatures: 'strict' } },
+		});
+		return { code: result.output.find((file: any) => file.isEntry).code as string, markersLeft };
+	};
+
+	it('leaves Vite no preload marker to fill in', async () => {
+		const { code, markersLeft } = await buildEntry('entry.js', "export const load = () => import('./page.js').then((m) => m.page);\n");
+		expect(markersLeft).toBe(false);
+		expect(code).toMatch(/__vitePreload\(\(\) => import\("\.\/page-[^"]+\.js"\)\.then\(\(m\) => m\.page\), void 0 *\)/);
+	});
+
+	it('lets Vite replace the import of a stylesheet, whose chunk it removes', async () => {
+		const { code } = await buildEntry('css-entry.js', "export const load = () => import('./theme.css');\n");
+		expect(code).toContain('Promise.resolve({');
+		expect(code).not.toContain('import(');
+		expect(code).not.toContain('__VITE_PRELOAD__');
+	});
+});

@@ -1,6 +1,7 @@
 import path from 'path';
 import type { Plugin } from 'vite';
 import { nsConfigToJson, resolveNativeScriptPlatformModule } from './utils.js';
+import { createFileLookup, type FileLookup } from './file-lookup.js';
 import { getTsConfigData } from './ts-config-paths.js';
 import { packagePlatformResolverPlugin } from './package-platform-aliases.js';
 import { normalizeModuleId } from './normalize-id.js';
@@ -59,6 +60,8 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 
 	const tsConfig = getTsConfigData({ platform, verbose });
 
+	let lookup: FileLookup | undefined;
+
 	const plugins: any[] = [
 		nativescriptBuiltinModules(),
 		// Handle ~/package.json virtual module for workers
@@ -85,12 +88,15 @@ export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) 
 		// Resolve NativeScript platform-specific files for workers
 		{
 			name: 'nativescript-platform-resolver-worker',
+			buildStart() {
+				lookup = createFileLookup();
+			},
 			resolveId(id, importer) {
 				// Handle relative imports from node_modules (not just @nativescript/core)
 				if (importer) {
 					const resolvedPath = path.resolve(path.dirname(importer), id);
 
-					const platformResolvedFile = resolveNativeScriptPlatformModule(resolvedPath, ['.js', '.mjs', '.ts'], platform);
+					const platformResolvedFile = resolveNativeScriptPlatformModule(resolvedPath, ['.js', '.mjs', '.ts'], platform, lookup);
 					if (platformResolvedFile) {
 						// Canonicalize so the worker bundle dedupes core the same way
 						// the main bundle does (forward slash + uppercase Windows drive).
