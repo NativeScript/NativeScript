@@ -80,6 +80,7 @@ interface SetupOptions {
 	rebootSettledTimeoutMs?: number;
 	beforeRestartTimeoutMs?: number;
 	root?: string;
+	optionalServer?: boolean;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -107,7 +108,7 @@ function setup(options: SetupOptions = {}) {
 	const overlay = { setUpdateStage: vi.fn(), setConnectionStage: vi.fn(), hide: vi.fn() };
 	const devHost = { invalidateModules: vi.fn() };
 	const runtime = createNsHmrRuntime(
-		{ wsUrl: WS_URL, wsProtocol: 'vite-hmr', entryUrl: ENTRY, origin: ORIGIN, root: options.root },
+		{ wsUrl: WS_URL, wsProtocol: 'vite-hmr', entryUrl: ENTRY, origin: ORIGIN, root: options.root, optionalServer: options.optionalServer },
 		{
 			client,
 			createSocket,
@@ -885,6 +886,25 @@ describe('transport', () => {
 		await connecting;
 		expect(t.overlay.setConnectionStage).toHaveBeenCalledWith('offline', expect.anything());
 		expect(t.imports).toEqual([]);
+	});
+
+	it('connects and reconnects without a word when the app can do without the server', async () => {
+		const t = setup({ optionalServer: true, pings: [false, true, false, true] });
+		const logged = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+			vi
+				.spyOn(console, level)
+				.mockClear()
+				.mockImplementation(() => {}),
+		);
+		const connecting = t.runtime.connect();
+		t.hmrSockets()[0].fail();
+		await vi.waitFor(() => expect(t.hmrSockets()).toHaveLength(2));
+		t.hmrSockets()[1].open();
+		await connecting;
+		t.hmrSockets()[1].close();
+		await vi.waitFor(() => expect(t.hmrSockets()).toHaveLength(3));
+		expect(t.overlay.setConnectionStage).not.toHaveBeenCalled();
+		for (const spy of logged) expect(spy).not.toHaveBeenCalled();
 	});
 });
 

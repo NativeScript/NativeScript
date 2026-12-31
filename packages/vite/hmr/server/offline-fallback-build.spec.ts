@@ -7,7 +7,7 @@ import type { CliSyncFilesMessage } from './offline-snapshot.js';
 
 describe('fallbackBuildFlags', () => {
 	it("passes the dev server's env flags on, as a --no-hmr run would, without HMR or a type check", () => {
-		const argv = ['node', 'vite.js', 'serve', '--config=vite.config.ts', '--', '--env.ios', '--env.hmr', '--env.sourceMap', '--env.typecheck=error', '--env.type-check', '--env.offlineFallback=build', '--env.hmrScope=app'];
+		const argv = ['node', 'vite.js', 'serve', '--config=vite.config.ts', '--', '--env.ios', '--env.hmr', '--env.sourceMap', '--env.typecheck=error', '--env.type-check', '--env.offlineFallback=build', '--env.bootFromFiles', '--env.hmrScope=app'];
 		expect(fallbackBuildFlags(argv)).toEqual(['--env.ios', '--env.sourceMap', '--env.hmrScope=app']);
 		expect(fallbackBuildFlags(['node', 'vite.js', 'serve'])).toEqual([]);
 	});

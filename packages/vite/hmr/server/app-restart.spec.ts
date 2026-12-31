@@ -166,6 +166,35 @@ describe('cliLaunchesAppAfterServerStart', () => {
 		expect(send.mock.calls).toEqual([[{ type: 'nativescript:restart', reason: 'the dev server is reachable again' }]]);
 	});
 
+	it("leaves every restart, and a restarted server's, to a handler while one is set", async () => {
+		vi.useFakeTimers();
+		const send = vi.fn();
+		vi.stubGlobal('process', Object.assign(Object.create(process), { send }));
+		vi.resetModules();
+		const mod = await import('./app-restart.js');
+		const listeners = new Map<string, () => void>();
+		const server = () => ({ config: { root: '/app', logger: { warn: vi.fn() } }, ws: { on: (event: string, fn: () => void) => listeners.set(event, fn), send: vi.fn() } });
+		(mod.nsAppRestartPlugin() as any).configureServer(server());
+		(mod.nsAppRestartPlugin() as any).configureServer(server());
+		const handler = vi.fn();
+		mod.setAppRestartHandler(handler);
+		mod.requestAppRestart('a');
+		mod.requestAppRestart('b', { ifChanged: true });
+		listeners.get('vite:client:connect')!();
+		vi.runAllTimers();
+		expect(handler.mock.calls).toEqual([
+			['a', { ifChanged: false }],
+			['b', { ifChanged: true }],
+		]);
+		expect(send).not.toHaveBeenCalled();
+
+		mod.setAppRestartHandler(undefined);
+		mod.requestAppRestart('c');
+		vi.runAllTimers();
+		vi.useRealTimers();
+		expect(send).toHaveBeenCalledOnce();
+	});
+
 	it('still tells the first device connection when no CLI restarts the app', async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('process', Object.assign(Object.create(process), { send: undefined }));

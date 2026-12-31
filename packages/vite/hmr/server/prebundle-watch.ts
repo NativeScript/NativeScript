@@ -157,7 +157,7 @@ async function restartForChangedSources(): Promise<void> {
 			// must hear it before the CLI replaces it.
 			if (currentServer) await waitForDeviceConnection(currentServer, DEVICE_RECONNECT_GRACE_MS);
 		}
-		if (reasons.length) requestAppRestart(reasons.join('; '));
+		if (reasons.length) requestAppRestart(reasons.join('; '), { ifChanged: true });
 	})()
 		.catch((error) => (currentServer?.config.logger ?? console).error(`[NativeScript] dev server restart failed: ${error instanceof Error ? error.message : String(error)}`))
 		.finally(() => {
