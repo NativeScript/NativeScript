@@ -19,6 +19,14 @@ jest.mock('../src/helpers/config.ts', () => ({
 	getValue: getValueMock,
 }));
 
+// the real list depends on where the repo is checked out
+jest.mock('../src/helpers/modulePaths.ts', () => ({
+	getOwnModulePaths: () => [
+		'__jest__/node_modules/@nativescript/webpack/node_modules',
+		'__jest__/node_modules',
+	],
+}));
+
 jest.mock('sass', () => ({
 	info: 'mock-sass',
 }));
