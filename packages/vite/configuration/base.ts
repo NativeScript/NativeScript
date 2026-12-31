@@ -101,9 +101,15 @@ export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScrip
 	 * default; turn it off for a runtime whose V8 has Unicode data.
 	 */
 	expandUnicodeProperties?: boolean;
+	/**
+	 * Whether an HMR session terminates the workers a module created right before
+	 * that module re-runs. Off by default: the app stops its own workers, e.g. on
+	 * `nativescript:beforeRerun`. They are terminated without a chance to clean up.
+	 */
+	terminateWorkersOnRerun?: boolean;
 }
 
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, warmupAfterLaunch, expandUnicodeProperties = true }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, warmupAfterLaunch, expandUnicodeProperties = true, terminateWorkersOnRerun = false }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -313,7 +319,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, w
 			...(expandUnicodeProperties ? [unicodePropertiesPlugin(), nonAsciiNamesPlugin()] : []),
 			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
-			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
+			...(hmrActive ? [workerHmrUrlPlugin({ verbose, terminateOnRerun: terminateWorkersOnRerun })] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
 			minifyOptionsPlugin({ platform, dropConsole }),

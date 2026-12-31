@@ -523,6 +523,16 @@ const worker = new Worker(new URL('./x.worker.ts', import.meta.url));
 
 This works in dev and in builds. The runtime reads the module format from the file, so the `type` option is not needed.
 
+In an HMR session, an edit to a worker, or to anything it imports, restarts the app. Any other edit leaves running workers alone, as Vite does on the web, so stop the ones the updated code creates again. If a component or service owns the worker, stop it where the framework destroys that owner, such as `ngOnDestroy` or `onUnmounted`. If a module owns it, stop it before the module runs again:
+
+```ts
+import.meta.hot?.on('nativescript:beforeRerun', () => worker.terminate());
+```
+
+`hot.dispose` is not enough there, because it only runs for the module that accepts the update. To type the event, list `@nativescript/vite/client` in `compilerOptions.types`.
+
+With `typescriptConfig({ mode }, { baseConfig: { terminateWorkersOnRerun: true } })`, or the same option of your flavor's config, the workers a module created with `new Worker(new URL('…', import.meta.url))` are terminated for you before that module runs again. They get no chance to clean up first, and a worker whose module doesn't run again keeps running.
+
 ## Explore More
 
 Check out the [NativeScript Vite documentation](https://docs.nativescript.org/configuration/vite) for more configuration options and features.
