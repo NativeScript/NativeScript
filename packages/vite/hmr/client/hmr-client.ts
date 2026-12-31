@@ -108,7 +108,7 @@ export class HMRContext {
 		this.hmrClient.pruneMap.set(this.ownerPath, cb);
 	}
 
-	/** Vite treats this as a no-op; NativeScript restarts the app instead of applying a change to a declined module. */
+	/** Vite treats this as a no-op; NativeScript restarts the app instead of applying an update that re-evaluates a declined module. */
 	decline(): void {
 		this.hmrClient.declinedPaths.add(this.ownerPath);
 	}

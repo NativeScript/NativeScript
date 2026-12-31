@@ -152,6 +152,39 @@ it standalone for diagnostics, but do **not** run it alongside `ns run`/`ns debu
 for the same platform — both would try to bind the same port. CLI-managed is the
 supported default.
 
+## Modules that can't run twice (`import.meta.hot.decline()`)
+
+When an edit reaches the app entry, the entry and the modules between it and the
+edit are evaluated again in the same process. Application events that fire once
+per process, such as `launch` and `ready`, don't fire again, so the new copy of a
+module that sets itself up in one of them never does:
+
+```ts
+import { Application } from '@nativescript/core';
+
+export let analytics: Analytics;
+Application.on('launch', () => (analytics = new Analytics()));
+
+import.meta.hot?.decline();
+```
+
+`decline()` restarts the app instead of applying an update that would evaluate the
+module again, whether you edited the module or something it imports. The module
+doesn't need `accept()` as well.
+
+To type `decline()` and the NativeScript HMR events (`nativescript:beforeRerun`,
+`nativescript:beforeReboot`, …), list `@nativescript/vite/client` in
+`compilerOptions.types`:
+
+```json
+{ "compilerOptions": { "types": ["@nativescript/vite/client"] } }
+```
+
+It includes `vite/client`, so remove `vite/client` from `types` and from any
+`/// <reference types="vite/client" />`. Where the app and `@nativescript/vite`
+have separate copies of `vite`, as pnpm may install them, TypeScript uses the copy
+it finds first, and only the one behind `@nativescript/vite/client` has these types.
+
 ## Usage
 
 1) Create `vite.config.mts` (the `.mts` extension keeps the config ESM without setting `"type": "module"` in the app's package.json, avoiding Vite's `configLoader: 'native'` warning):

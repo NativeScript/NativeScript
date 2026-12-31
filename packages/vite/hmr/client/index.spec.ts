@@ -909,6 +909,40 @@ describe('app restart', () => {
 		expect(t.importModule).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['a boundary that accepts itself', '/src/parent.ts'],
+		['the app entry', ENTRY_PATH],
+	])('a declined module that would re-run below %s restarts without applying the update', async (_name, boundary) => {
+		const t = setup();
+		quiet();
+		const socket = await t.connect();
+		const dispose = vi.fn();
+		const parent = new HMRContext(t.client, boundary);
+		parent.accept();
+		parent.dispose(dispose);
+		new HMRContext(t.client, '/src/once.ts').decline();
+
+		await send(t.runtime, announceRerun({ changed: ['/src/util.ts'], rerun: [boundary, '/src/once.ts', '/src/util.ts'] }));
+		await send(t.runtime, update(jsUpdate(boundary)));
+		await vi.waitFor(() => expect(restartsSent(socket)).toEqual([{ type: 'custom', event: NS_RESTART_EVENT, data: { reason: 'hot.decline() in /src/once.ts' } }]));
+
+		expect(dispose).not.toHaveBeenCalled();
+		expect(t.importModule).not.toHaveBeenCalled();
+	});
+
+	it('a declined module the update does not re-run lets it apply', async () => {
+		const t = setup();
+		const socket = await t.connect();
+		new HMRContext(t.client, '/src/parent.ts').accept();
+		new HMRContext(t.client, '/src/once.ts').decline();
+
+		await send(t.runtime, announceRerun({ changed: ['/src/util.ts'], rerun: ['/src/parent.ts', '/src/util.ts'] }));
+		await send(t.runtime, update(jsUpdate('/src/parent.ts')));
+
+		expect(t.importModule).toHaveBeenCalledOnce();
+		expect(restartsSent(socket)).toEqual([]);
+	});
+
 	it(`${NS_RESTART_REQUIRED_EVENT} from the server awaits beforeRestart, shows the overlay and stops applying changes`, async () => {
 		const t = setup();
 		quiet();

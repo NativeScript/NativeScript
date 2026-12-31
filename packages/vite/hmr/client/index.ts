@@ -461,8 +461,9 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 					break;
 				}
 				// Vite's server doesn't act on `hot.decline()`, so the boundary it
-				// picked may be a module that refuses hot updates.
-				const declined = payload.updates.flatMap((u) => (u.type === 'js-update' ? [u.path, u.acceptedPath] : [])).find((path) => client.isDeclined(path));
+				// picked, or a module below it, may refuse hot updates.
+				const boundaries = payload.updates.flatMap((u) => (u.type === 'js-update' ? [u.path, u.acceptedPath] : []));
+				const declined = [...boundaries, ...updateModulesOf(announced, options.root).rerun].find((path) => client.isDeclined(path));
 				if (declined) {
 					await requestRestart(`hot.decline() in ${declined}`);
 					break;
