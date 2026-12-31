@@ -4,32 +4,55 @@ import './debugger/webinspector-dom';
 import './debugger/webinspector-css';
 import './debugger/webinspector-overlay';
 import { File, knownFolders } from './file-system';
-// import/destructure style helps commonjs/esm build issues
-import * as sourceMapJs from 'source-map-js';
-const { SourceMapConsumer } = sourceMapJs;
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 
-// note: bundlers can by default use 'source-map' files with runtimes v9+
-// helps avoid having to decode the inline base64 source maps
-const usingSourceMapFiles = true;
-let loadedSourceMaps: Map<string, any>;
-let consumerCache: Map<string, any>;
+// Parsed maps are tens of MB; drop them once remaps stop.
+const TRACE_MAP_TTL_MS = 5000;
+let traceMaps: Map<string, TraceMap | null> | undefined;
+let lastRemapAt = 0;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
-function getConsumer(mapPath: string, sourceMap: any) {
-	if (!consumerCache) {
-		consumerCache = new Map();
+// Timers hold this callback until it fires; never capture a map here.
+function expireTraceMaps() {
+	expiryTimer = undefined;
+	const remaining = TRACE_MAP_TTL_MS - (Date.now() - lastRemapAt);
+	if (remaining > 0 && remaining <= TRACE_MAP_TTL_MS && armExpiry(remaining)) {
+		return;
 	}
-	let c = consumerCache.get(mapPath);
-	if (!c) {
-		try {
-			c = new SourceMapConsumer(sourceMap);
-			consumerCache.set(mapPath, c);
-		} catch (error) {
-			// Keep quiet in production-like console; failures just fall back to original stack
-			console.debug && console.debug(`SourceMapConsumer failed for ${mapPath}:`, error);
-			return null;
-		}
+	traceMaps = undefined;
+}
+
+function armExpiry(delay: number): boolean {
+	try {
+		expiryTimer = setTimeout(expireTraceMaps, delay);
+		return true;
+	} catch (_) {
+		expiryTimer = undefined;
+		return false;
 	}
-	return c;
+}
+
+function scheduleExpiry() {
+	if (!traceMaps) {
+		return;
+	}
+	lastRemapAt = Date.now();
+	if (expiryTimer === undefined && !armExpiry(TRACE_MAP_TTL_MS)) {
+		traceMaps = undefined;
+	}
+}
+
+function createTraceMap(mapPath: string, mapText: string): TraceMap | null {
+	try {
+		const parsed = JSON.parse(mapText);
+		// sourcesContent is most of the map and never needed to trace.
+		parsed.sourcesContent = undefined;
+		return new TraceMap(parsed);
+	} catch (error) {
+		// Keep quiet in production-like console; failures just fall back to original stack
+		console.debug && console.debug(`TraceMap failed for ${mapPath}:`, error);
+		return null;
+	}
 }
 
 function safeReadText(path: string): string | null {
@@ -75,83 +98,39 @@ function findInlineOrLinkedMapFromJs(jsPath: string): { key: string; text: strin
 	return null;
 }
 
-function loadAndExtractMap(mapPath: string, fallbackJsPath?: string) {
-	// check cache first
-	if (!loadedSourceMaps) {
-		loadedSourceMaps = new Map();
-	}
-	let mapText = loadedSourceMaps.get(mapPath);
-	if (mapText) {
-		return mapText; // already loaded
-	} else {
-		if (File.exists(mapPath)) {
-			try {
-				const contents = File.fromPath(mapPath).readTextSync();
-
-				// Note: we may want to do this, keeping for reference if needed in future.
-				// Check size before processing (skip very large source maps)
-				// const maxSizeBytes = 10 * 1024 * 1024; // 10MB limit
-				// if (contents.length > maxSizeBytes) {
-				// 	console.warn(`Source map ${mapPath} is too large (${contents.length} bytes), skipping...`);
-				// 	return null;
-				// }
-
-				if (usingSourceMapFiles) {
-					mapText = contents;
-				} else {
-					// parse out the inline base64
-					const match = contents.match(/\/\/[#@] sourceMappingURL=data:application\/json[^,]+,(.+)$/);
-					if (!match) {
-						console.warn(`Invalid source map format in ${mapPath}`);
-						return null;
-					}
-					const base64 = match[1];
-					const binary = atob(base64);
-					// this is the raw text of the source map
-					// seems to work without doing decodeURIComponent tricks
-					mapText = binary;
-				}
-			} catch (error) {
-				console.debug && console.debug(`Failed to load source map ${mapPath}:`, error);
-				return null;
-			}
-		} else {
-			// Try fallback: read inline or linked map from the JS file itself
-			if (fallbackJsPath) {
-				const alt = findInlineOrLinkedMapFromJs(fallbackJsPath);
-				if (alt && alt.text) {
-					mapText = alt.text;
-					// Cache under both the requested key and the alt key so future lookups are fast
-					loadedSourceMaps.set(alt.key, alt.text);
-				} else {
-					return null;
-				}
-			} else {
-				// no source maps
-				return null;
-			}
+function loadMapText(mapPath: string, fallbackJsPath?: string): string | null {
+	if (File.exists(mapPath)) {
+		try {
+			return File.fromPath(mapPath).readTextSync();
+		} catch (error) {
+			console.debug && console.debug(`Failed to load source map ${mapPath}:`, error);
+			return null;
 		}
 	}
-	loadedSourceMaps.set(mapPath, mapText); // cache it
-	return mapText;
+	// Try fallback: read inline or linked map from the JS file itself
+	if (fallbackJsPath) {
+		const alt = findInlineOrLinkedMapFromJs(fallbackJsPath);
+		if (alt && alt.text) {
+			return alt.text;
+		}
+	}
+	return null;
 }
 
-function remapFrame(file: string, line: number, column: number) {
-	/**
-	 * bundlers can use source map files or inline.
-	 * To use source map files, run with `--env.sourceMap=source-map`.
-	 * Notes:
-	 * Starting with @nativescript/webpack 5.0.25, `source-map` files are used by default when using runtimes v9+.
-	 */
-
-	const appPath = knownFolders.currentApp().path;
-	let sourceMapFileExt = '';
-	if (usingSourceMapFiles) {
-		sourceMapFileExt = '.map';
+function getTraceMap(file: string): TraceMap | null {
+	if (!traceMaps) {
+		traceMaps = new Map();
 	}
+	let traceMap = traceMaps.get(file);
+	if (traceMap !== undefined) {
+		return traceMap;
+	}
+
+	// Inline maps are found through the JS file when no .map file sits next to it.
+	const appPath = knownFolders.currentApp().path;
 	const rel = file.replace('file:///app/', '');
 	const jsPath = `${appPath}/${rel}`;
-	let mapPath = `${jsPath}${sourceMapFileExt}`; // default: same name + .map
+	let mapPath = `${jsPath}.map`;
 
 	// Fallback: if .mjs.map missing, try .js.map
 	if (!File.exists(mapPath) && rel.endsWith('.mjs')) {
@@ -161,19 +140,26 @@ function remapFrame(file: string, line: number, column: number) {
 		}
 	}
 
-	const sourceMap = loadAndExtractMap(mapPath, jsPath);
+	const mapText = loadMapText(mapPath, jsPath);
+	traceMap = mapText ? createTraceMap(mapPath, mapText) : null;
+	traceMaps.set(file, traceMap);
+	return traceMap;
+}
 
-	if (!sourceMap) {
-		return { source: null, line: 0, column: 0 };
-	}
-
-	const consumer = getConsumer(mapPath, sourceMap);
-	if (!consumer) {
+// Stack frames use 1-based lines and columns, in and out.
+function remapFrame(file: string, line: number, column: number) {
+	const traceMap = getTraceMap(file);
+	if (!traceMap) {
 		return { source: null, line: 0, column: 0 };
 	}
 
 	try {
-		return consumer.originalPositionFor({ line, column });
+		// trace-mapping columns are 0-based.
+		const orig = originalPositionFor(traceMap, { line, column: Math.max(0, column - 1) });
+		if (!orig.source) {
+			return { source: null, line: 0, column: 0 };
+		}
+		return { source: orig.source, line: orig.line, column: orig.column + 1 };
 	} catch (error) {
 		console.debug && console.debug(`Remap failed for ${file}:${line}:${column}:`, error);
 		return { source: null, line: 0, column: 0 };
@@ -222,12 +208,13 @@ function remapStack(raw: string): string {
  * Allows the runtime to remap stack traces before displaying them via in-flight error screens.
  */
 (global as any).__ns_remapStack = (rawStack: string) => {
-	// console.log('Remapping stack trace...');
 	try {
 		return remapStack(rawStack);
 	} catch (error) {
 		console.debug && console.debug('Remap failed, returning original:', error);
 		return rawStack; // fallback to original stack trace
+	} finally {
+		scheduleExpiry();
 	}
 };
 /**
