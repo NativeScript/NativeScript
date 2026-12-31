@@ -46,6 +46,7 @@ import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { unicodePropertiesPlugin } from '../helpers/unicode-properties.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
+import { minifyOptionsPlugin } from '../helpers/minify-options.js';
 import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
 import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
 const require = createRequire(import.meta.url);
@@ -256,10 +257,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 		},
 	};
 
-	// The Android static binding generator finds a decorated class only from its own
-	// `X = __decorate([JavaProxy('name')], X)` statement; compressing statements into comma
-	// sequences hides those classes from it.
-	const sbgMinifyOutput = platform === 'android' && !debug ? { minify: { compress: { sequences: false }, mangle: true, codegen: true } } : {};
+	const dropConsole = !isDevMode;
 
 	const baseViteConfig = {
 		// Suppress logs during HMR development if desired:
@@ -316,6 +314,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
+			minifyOptionsPlugin({ platform, dropConsole }),
 			// Copy static assets and fonts when present in project app root.
 			...(staticCopyTargets.length
 				? viteStaticCopy({
@@ -402,12 +401,11 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			format: 'es',
 			// `worker.plugins` is a factory that's called fresh per worker bundle, so
 			// each Rolldown worker build gets its own resolver instances.
-			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties }),
+			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties, dropConsole }),
 			rolldownOptions: {
 				// Don't externalize anything - bundle everything into the worker
 				external: [],
 				output: {
-					...sbgMinifyOutput,
 					// Vite's defaults put worker bundles under `build.assetsDir`.
 					entryFileNames: chunkFileNames,
 					chunkFileNames,
@@ -458,7 +456,6 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 				input: 'virtual:entry-with-polyfills',
 				output: {
 					format: 'es', // Emit ES modules (.mjs)
-					...sbgMinifyOutput,
 					entryFileNames: 'bundle.mjs',
 					// Point source map URLs to absolute file:// paths on the host so
 					// Chrome DevTools can fetch them even though the running code comes
