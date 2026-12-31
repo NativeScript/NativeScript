@@ -4,6 +4,7 @@
  */
 import { addressOf } from '../../utils/gtk.linux';
 import { viewForWidget } from '../core/view/gtk-layout.linux';
+import type { LinearGradient } from './linear-gradient';
 
 // above themes and the app's user CSS
 const PRIORITY = GTK_STYLE_PROVIDER_PRIORITY_USER;
@@ -123,4 +124,9 @@ export function releaseWidgetCss(widget: any): void {
 
 export function px(value: number): string {
 	return `${Math.round(value * 100) / 100}px`;
+}
+
+export function gradientCss({ angle, colorStops }: LinearGradient): string {
+	const stops = colorStops.map(({ color, offset }) => (offset ? `${color.linux} ${offset.value * 100}%` : color.linux));
+	return `linear-gradient(${angle ?? Math.PI}rad, ${stops.join(', ')})`;
 }
