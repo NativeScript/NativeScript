@@ -12,10 +12,6 @@ interface Edit {
 	text: string;
 }
 
-/**
- * The edits that quote each property name of `code` with a character above U+FFFF.
- * Calls `onUnsupported` with each such name that can't be quoted, like a variable's.
- */
 function findEdits(code: string, onUnsupported: (name: string) => void): Edit[] {
 	const edits: Edit[] = [];
 	const quoted = new Set<unknown>();
@@ -62,7 +58,7 @@ function applyEdits(code: string, edits: Edit[]): string {
 	return output + code.slice(position);
 }
 
-/** The `mappings` of `code` after `edits`, none of which adds or removes a line. */
+// Assumes that no edit adds or removes a line.
 function shiftMappings(mappings: string, code: string, edits: Edit[]): string {
 	const lines = decode(mappings);
 	let next = 0;
