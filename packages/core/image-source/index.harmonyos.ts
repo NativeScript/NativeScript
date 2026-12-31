@@ -29,7 +29,7 @@ function buffer(data: any): ArrayBuffer {
 const own = (pixelmap: any) => (pixelmap ? (interop.adopt as any)(pixelmap, OH_PixelmapNative_Release) : null);
 
 function out(create: (result: any) => number): any {
-	const result = new interop.Reference((interop.types as any).pointer, null) as any;
+	const result = new interop.Reference(interop.types.pointer, null) as any;
 	return create(result) === 0 ? result.value : null;
 }
 

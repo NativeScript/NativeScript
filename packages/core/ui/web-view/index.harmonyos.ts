@@ -29,7 +29,7 @@ export class WebView extends WebViewBase {
 			finished: (url: string) => owner.deref()?._onFinished(url),
 			failed: (error: string) => owner.deref()?._onFailed(error),
 		});
-		const handle = new interop.Reference((interop.types as any).pointer, null);
+		const handle = new interop.Reference(interop.types.pointer, null);
 		withHandle(this._web.node, (env, value) => OH_ArkUI_GetNodeHandleFromNapiValue(env as any, value as any, handle as any));
 		return handle.value;
 	}
