@@ -13,6 +13,7 @@ import { nonWebpackRequirePlugin } from './non-webpack-require.js';
 import { unicodePropertiesPlugin } from './unicode-properties.js';
 import { nonAsciiNamesPlugin } from './non-ascii-names.js';
 import { bundledRequirePlugin } from './bundled-require.js';
+import { createNativeClassTransformerPlugin } from './nativeclass-transformer-plugin.js';
 import { NS_BEFORE_RERUN_EVENT } from '../hmr/shared/protocol.js';
 
 export interface WorkerPluginsOptions {
@@ -20,6 +21,8 @@ export interface WorkerPluginsOptions {
 	verbose?: boolean;
 	expandUnicodeProperties?: boolean;
 	dropConsole?: boolean;
+	/** The plugins that compile `ns:interop` and `ns:native` in the app's build. */
+	nativeImports?: Plugin[];
 }
 
 // Stub out webpack-style `nativescript-worker-loader!./worker.js` imports.
@@ -60,14 +63,17 @@ export function nativescriptWorkerLoaderStubPlugin(): Plugin {
 // does apply to worker bundles.
 export function getWorkerPlugins(platformOrOpts: string | WorkerPluginsOptions) {
 	const opts: WorkerPluginsOptions = typeof platformOrOpts === 'string' ? { platform: platformOrOpts } : platformOrOpts;
-	const { platform, verbose, expandUnicodeProperties = true, dropConsole = false } = opts;
+	const { platform, verbose, expandUnicodeProperties = true, dropConsole = false, nativeImports = [] } = opts;
 
 	const tsConfig = getTsConfigData({ platform, verbose });
 
 	let lookup: FileLookup | undefined;
 
 	const plugins: any[] = [
+		// Ahead of the builtin modules so a leftover ns:interop/ns:native import fails.
+		...nativeImports,
 		nativescriptBuiltinModules(),
+		...createNativeClassTransformerPlugin(),
 		// Handle ~/package.json virtual module for workers
 		{
 			name: 'worker-virtual-package-json',

@@ -245,7 +245,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, s
 	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
 		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
 	}
-	const nativeImports = cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()];
+	const createNativeImports = () => (cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()]);
+	const nativeImports = createNativeImports();
 	// Dependencies are compiled JS; the source class pass has nothing to lower there.
 	const optimizeDepsNativeImports = nativeImports.filter((plugin) => plugin.name !== 'ns-legacy-interop-classes').map((plugin) => (plugin.transform ? { name: plugin.name, transform: plugin.transform as any } : plugin));
 
@@ -411,7 +412,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, s
 			format: 'es',
 			// `worker.plugins` is a factory that's called fresh per worker bundle, so
 			// each Rolldown worker build gets its own resolver instances.
-			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties, dropConsole }),
+			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties, dropConsole, nativeImports: createNativeImports() }),
 			rolldownOptions: {
 				// Don't externalize anything - bundle everything into the worker
 				external: [],
