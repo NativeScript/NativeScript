@@ -23,6 +23,11 @@ describe('composeDevBootBundle', () => {
 		expect(imports.filter((entry) => entry.d === -1)).toEqual([]);
 	});
 
+	it('boots the files next to it when the dev server writes them', () => {
+		const bundle = composeDevBootBundle(compiledLoader(), devBootLoaderOptions(false, true));
+		expect(bundle.endsWith('\nawait bootFromAppFiles();\n')).toBe(true);
+	});
+
 	it('carries no dev server origin and no token', () => {
 		const bundle = composeDevBootBundle(compiledLoader(), devBootLoaderOptions(false));
 		expect(bundle).not.toMatch(/(?:https?|wss?):\/\/[^\s'"`]/);

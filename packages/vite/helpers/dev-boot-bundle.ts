@@ -13,8 +13,8 @@ export const DEV_BOOT_DEVICE_PATH = deviceUrlForGraphUrl(DEV_BOOT_RESOLVED);
  * What the dev `bundle.mjs` passes `bootFromDevServer`. No origin and no
  * token: the device reads both from the `dev-server.json` the CLI writes for it.
  */
-export function devBootLoaderOptions(verbose: boolean): DevBootLoaderOptions {
-	return { bootPath: DEV_BOOT_DEVICE_PATH, verbose };
+export function devBootLoaderOptions(verbose: boolean, fromFiles = false): DevBootLoaderOptions {
+	return { bootPath: DEV_BOOT_DEVICE_PATH, verbose, ...(fromFiles ? { fromFiles } : {}) };
 }
 
 /**
@@ -25,5 +25,5 @@ export function devBootLoaderOptions(verbose: boolean): DevBootLoaderOptions {
  */
 export function composeDevBootBundle(loaderSource: string, options: DevBootLoaderOptions): string {
 	const loader = loaderSource.replace(/\/\/# sourceMappingURL=\S*\s*$/, '').trimEnd();
-	return `${loader}\nawait bootFromDevServer(${JSON.stringify(options)});\n`;
+	return `${loader}\nawait ${options.fromFiles ? 'bootFromAppFiles()' : `bootFromDevServer(${JSON.stringify(options)})`};\n`;
 }

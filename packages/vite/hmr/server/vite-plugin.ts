@@ -8,10 +8,14 @@ import { NS_DEV_SESSION_PATH } from './dev-routes.js';
 import { registerDevBootRoutes } from './dev-boot-routes.js';
 import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
-import { startDevOutput, type DevOutputOptions } from './dev-output.js';
+import { isInitialOutputSent, startDevOutput, type DevOutputOptions } from './dev-output.js';
+import { closeAppFiles, startAppFiles } from './app-files.js';
+import { setAppRestartHandler } from './app-restart.js';
+import { getFrameworkServerStrategy } from '../framework-flavors.js';
 import { startOfflineSnapshot } from './offline-snapshot.js';
 import { removeOfflineFallback, startOfflineFallbackBuild } from './offline-fallback-build.js';
-import { readDevServerOptions, resolveOfflineFallback } from '../../helpers/dev-server-options.js';
+import { readDevServerOptions, resolveBootFromFiles, resolveOfflineFallback } from '../../helpers/dev-server-options.js';
+import { APP_FILES } from '../../runtime/dev-boot-loader.js';
 import { fileURLToPath } from 'node:url';
 
 const runtimeFile = (relToHmrServer: string) => fileURLToPath(new URL(relToHmrServer, import.meta.url));
@@ -109,7 +113,17 @@ export function createNsDevSessionDescriptor(options: { projectRoot: string; ws:
  * with what it knows of the dev server (`DevClientModule` in
  * `session-bootstrap.ts`); the HMR client starts once the app has launched.
  */
-export function createNsDevClientModuleCode(server: { root?: string }): string {
+export function createNsDevClientModuleCode(server: { root?: string }, appFiles?: { session: NsDevSessionDescriptor; verbose: boolean }): string {
+	// An app that boots from its files can't ask the server for the session, so the module carries it.
+	const bootAppFiles = appFiles
+		? `
+import { startAppFromFiles } from '@nativescript/vite/hmr/shared/runtime/session-bootstrap.js';
+
+export function bootAppFiles(server, importEntry) {
+	return startAppFromFiles({ server, importEntry, startDevClient, session: ${JSON.stringify(appFiles.session)}, verbose: ${appFiles.verbose} });
+}
+`
+		: '';
 	return `import { nsDev } from '@nativescript/vite/hmr/shared/runtime/dev-globals.js';
 
 const serverOptions = ${JSON.stringify(server)};
@@ -129,7 +143,7 @@ export function startDevClient(deviceOptions) {
 	}
 	startHmrClientAfterBoot();
 }
-`;
+${bootAppFiles}`;
 }
 
 /** The dev server's WebSocket token, chosen by the NativeScript CLI, which hands it to each device in its `dev-server.json`. */
@@ -240,6 +254,7 @@ export function allowDeviceHost(config: { server: { allowedHosts: string[] | tru
 export interface NsHmrClientPluginOptions {
 	platform: NsDevPlatform;
 	verbose?: boolean;
+	flavor?: string;
 	/** Where this server writes the files the CLI copies into the app (`dev-output.ts`). */
 	devOutput?: DevOutputOptions;
 }
@@ -247,6 +262,13 @@ export interface NsHmrClientPluginOptions {
 export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 	let config: ResolvedConfig | undefined;
 	let devServer: ViteDevServer | undefined;
+	const sessionDescriptor = (server: ViteDevServer) =>
+		createNsDevSessionDescriptor({
+			projectRoot: server.config.root,
+			ws: resolveViteHmrWsEndpoint(server.config),
+			platform: opts.platform,
+		});
+	const writesAppFiles = (server: ViteDevServer) => !!opts.devOutput && resolveBootFromFiles(readDevServerOptions(server.config).bootFromFiles);
 
 	return {
 		name: 'ns-hmr-client',
@@ -256,7 +278,7 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		load(id) {
 			if (id !== NS_DEV_CLIENT_RESOLVED || !devServer) return null;
-			return createNsDevClientModuleCode({ root: devServer.config.root });
+			return createNsDevClientModuleCode({ root: devServer.config.root }, writesAppFiles(devServer) ? { session: sessionDescriptor(devServer), verbose: !!opts.verbose } : undefined);
 		},
 		configResolved(c) {
 			config = c;
@@ -277,11 +299,7 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 					const url = new URL(req.url || '', 'http://localhost');
 					if (url.pathname !== NS_DEV_SESSION_PATH) return next();
 
-					const descriptor = createNsDevSessionDescriptor({
-						projectRoot: config?.root || process.cwd(),
-						ws: resolveViteHmrWsEndpoint(server.config),
-						platform: opts.platform,
-					});
+					const descriptor = sessionDescriptor(server);
 
 					// A module, so the device loads it through the module loader during boot.
 					res.setHeader('Content-Type', 'application/javascript');
@@ -296,7 +314,22 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 				// Ids as Vite's transform middleware passes them on (`/@id/__x00__` unwrapped).
 				bootGraphUrls: () => [DEV_BOOT_RESOLVED, NS_DEV_CLIENT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
 			});
-			if (opts.devOutput) {
+			closeAppFiles();
+			setAppRestartHandler(undefined);
+			if (opts.devOutput && writesAppFiles(server)) {
+				const appFiles = startAppFiles(
+					server,
+					{
+						outDir: opts.devOutput.outDir,
+						roots: () => ({ [APP_FILES.env]: '/@vite/env', [APP_FILES.boot]: DEV_BOOT_RESOLVED, [APP_FILES.client]: NS_DEV_CLIENT_RESOLVED, [APP_FILES.entry]: resolveProjectMainEntryPath(server.config.root) }),
+						strategy: opts.flavor ? getFrameworkServerStrategy(opts.flavor) : undefined,
+						launched: isInitialOutputSent(),
+					},
+					bootRoutes.warmedUp,
+				);
+				setAppRestartHandler((reason, { ifChanged }) => appFiles.update({ reason, force: !ifChanged }));
+				startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp, appFiles);
+			} else if (opts.devOutput) {
 				startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp);
 				const offlineFallback = resolveOfflineFallback(readDevServerOptions(server.config).offlineFallback);
 				if (offlineFallback === 'build') {

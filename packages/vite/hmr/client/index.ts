@@ -38,6 +38,8 @@ export interface NsHmrStartOptions {
 	 * and update payloads match modules given by absolute file path.
 	 */
 	root?: string;
+	/** The app runs without the dev server, so a connection it doesn't have isn't worth a word. */
+	optionalServer?: boolean;
 }
 
 /** The start options the device builds from the dev server it booted from; the dev client bootstrap adds the rest. */
@@ -114,7 +116,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	const importModule = deps.importModule ?? defaultImportModule;
 	const createSocket = deps.createSocket ?? defaultCreateSocket;
 	const rawOverlay = deps.overlay ?? overlayDriver;
-	const pingRetryMs = deps.pingRetryMs ?? 1000;
+	const pingRetryMs = deps.pingRetryMs ?? (options.optionalServer ? 5000 : 1000);
 	const rebootSettledTimeoutMs = deps.rebootSettledTimeoutMs ?? 15_000;
 	const beforeRestartTimeoutMs = deps.beforeRestartTimeoutMs ?? 5_000;
 	const entryPath = viteUrlCandidates(options.entryUrl, undefined)[0] ?? options.entryUrl;
@@ -414,6 +416,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	}
 
 	function showConnectionStage(stage: 'reconnecting' | 'offline', detail: string): void {
+		if (options.optionalServer) return;
 		connectionOverlayShown = true;
 		overlay.setConnectionStage(stage, { detail });
 	}
@@ -427,7 +430,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 				flushRestartRequest();
 				return;
 			} catch (err) {
-				console.error(`[vite] failed to connect to websocket (${errorMessage(err)}).`);
+				if (!options.optionalServer) console.error(`[vite] failed to connect to websocket (${errorMessage(err)}).`);
 				showConnectionStage('offline', `Retrying ${pingUrl}`);
 				await wait(pingRetryMs);
 				await waitForSuccessfulPing(pingUrl, createSocket, pingRetryMs);
@@ -439,7 +442,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	// only reconnects. Its modules stay valid while the server is unchanged, and
 	// a restarted server asks for an app restart itself when the device reconnects.
 	async function handleDisconnect(): Promise<void> {
-		console.log('[vite] server connection lost. Polling for restart...');
+		if (!options.optionalServer) console.log('[vite] server connection lost. Polling for restart...');
 		showConnectionStage('reconnecting', `Waiting for ${pingUrl}`);
 		await waitForSuccessfulPing(pingUrl, createSocket, pingRetryMs);
 		await connect();

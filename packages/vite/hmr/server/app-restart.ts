@@ -160,8 +160,20 @@ const requester = createAppRestartRequester({
 	log: (message) => (currentServer?.config.logger ?? console).warn(message),
 });
 
-/** Asks for an app restart (see {@link NativeScriptRestartMessage}). */
-export function requestAppRestart(reason: string): void {
+type AppRestartHandler = (reason: string, options: { ifChanged: boolean }) => void;
+let restartHandler: AppRestartHandler | undefined;
+
+/** Under `bootFromFiles`, whoever writes the app's files restarts it too: a restart must not get ahead of them. */
+export function setAppRestartHandler(handler: AppRestartHandler | undefined): void {
+	restartHandler = handler;
+}
+
+/**
+ * Asks for an app restart (see {@link NativeScriptRestartMessage}).
+ * @param options.ifChanged An app that boots from its files needs it only if they changed.
+ */
+export function requestAppRestart(reason: string, { ifChanged = false }: { ifChanged?: boolean } = {}): void {
+	if (restartHandler) return restartHandler(reason, { ifChanged });
 	// The CLI restarts every device, so each loads everything from this server;
 	// without it, a device connecting later must still be told.
 	if (sendToCli) processState.restartOnConnect = false;
@@ -216,7 +228,7 @@ export function nsAppRestartPlugin(options: { request?: (reason: string) => void
 				request(typeof data?.reason === 'string' && data.reason ? data.reason : 'the device requested a restart');
 			});
 			server.ws.on('vite:client:connect', () => {
-				if (!state.restartOnConnect) return;
+				if (!state.restartOnConnect || restartHandler) return;
 				state.restartOnConnect = false;
 				request('the Vite dev server restarted');
 			});

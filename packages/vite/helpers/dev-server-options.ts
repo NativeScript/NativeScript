@@ -14,6 +14,13 @@ export type OfflineFallback = 'snapshot' | 'build' | 'off';
 export interface NativeScriptDevServerOptions {
 	/** Default `'snapshot'`; `--env.offlineFallback` and `NS_VITE_OFFLINE_FALLBACK` override it. */
 	offlineFallback?: OfflineFallback;
+	/**
+	 * Boots the app from files on the device that hold all of it, and restarts it
+	 * for every edit instead of updating it in place. The app doesn't need the
+	 * dev server, so `offlineFallback` has no effect. Default `false`;
+	 * `--env.bootFromFiles` and `NS_VITE_BOOT_FROM_FILES` override it.
+	 */
+	bootFromFiles?: boolean;
 }
 
 const PLUGIN_NAME = 'ns-dev-server-options';
@@ -43,7 +50,7 @@ export function nativescriptDevServer(options: NativeScriptDevServerOptions = {}
 export function readDevServerOptions(config: Pick<ResolvedConfig, 'plugins'>): NativeScriptDevServerOptions {
 	let options: NativeScriptDevServerOptions = {};
 	for (const plugin of config.plugins) {
-		if (plugin.name === PLUGIN_NAME) options = { ...options, ...plugin.api?.options };
+		if (plugin.name === PLUGIN_NAME) options = { ...options, ...Object.fromEntries(Object.entries(plugin.api?.options ?? {}).filter(([, value]) => value !== undefined)) };
 	}
 	return options;
 }
@@ -55,4 +62,14 @@ function coerceOfflineFallback(value: unknown): OfflineFallback | undefined {
 /** `--env.offlineFallback`, then `NS_VITE_OFFLINE_FALLBACK`, then `option`, then `'snapshot'`. */
 export function resolveOfflineFallback(option: OfflineFallback | undefined, flags: Record<string, unknown> = getCliFlags(), env: NodeJS.ProcessEnv = process.env): OfflineFallback {
 	return coerceOfflineFallback(flags.offlineFallback) ?? coerceOfflineFallback(env.NS_VITE_OFFLINE_FALLBACK) ?? coerceOfflineFallback(option) ?? 'snapshot';
+}
+
+function coerceBoolean(value: unknown): boolean | undefined {
+	if (value === true || value === 'true' || value === '1') return true;
+	return value === false || value === 'false' || value === '0' ? false : undefined;
+}
+
+/** `--env.bootFromFiles`, then `NS_VITE_BOOT_FROM_FILES`, then `option`, then `false`. */
+export function resolveBootFromFiles(option: boolean | undefined, flags: Record<string, unknown> = getCliFlags(), env: NodeJS.ProcessEnv = process.env): boolean {
+	return coerceBoolean(flags.bootFromFiles) ?? coerceBoolean(env.NS_VITE_BOOT_FROM_FILES) ?? coerceBoolean(option) ?? false;
 }

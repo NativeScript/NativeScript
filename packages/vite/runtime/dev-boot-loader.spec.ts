@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { transformSync } from 'esbuild';
 import { init, parse } from 'es-module-lexer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_FAILED_PATH, DEV_SERVER_FILE, OFFLINE_SNAPSHOT_DIR, OFFLINE_SNAPSHOT_MANIFEST, RESTART_PATH, bootFromDevServer, httpGet } from './dev-boot-loader.js';
+import { APP_FILES, BOOT_FAILED_PATH, DEV_SERVER_FILE, OFFLINE_SNAPSHOT_DIR, OFFLINE_SNAPSHOT_MANIFEST, RESTART_PATH, bootFromAppFiles, bootFromDevServer, httpGet } from './dev-boot-loader.js';
 import { NS_DEV_BOOT_FAILED_PATH, NS_DEV_RESTART_PATH } from '../hmr/server/dev-routes.js';
 
 const OPTIONS = { bootPath: '/@id/__x00__virtual:ns-dev-boot' };
@@ -490,6 +490,63 @@ describe('bootFromDevServer', () => {
 				expect(UIApplicationMain).toHaveBeenCalledWith(0, null, null, 'NSDevBootFallbackAppDelegate');
 			}
 		});
+	});
+});
+
+describe('bootFromAppFiles', () => {
+	const file = (name: string) => `./${OFFLINE_SNAPSHOT_DIR}/${name}`;
+
+	/** A device with the app's files, and a `dev-server.json` if `server` is given. */
+	function appDevice(options: { server?: unknown; failure?: Failure; failing?: string } = {}) {
+		const imported: string[] = [];
+		const bootAppFiles = vi.fn(async (_server: unknown, importEntry: () => Promise<unknown>) => {
+			await importEntry();
+			return options.failure;
+		});
+		const importModule = vi.fn(async (url: string, _options?: ImportCallOptions): Promise<any> => {
+			imported.push(url);
+			if (url === options.failing) throw new Error('module threw');
+			if (url === DEV_SERVER_FILE && options.server === undefined) throw new Error(`Cannot find module '${url}'`);
+			if (url === DEV_SERVER_FILE) return { default: options.server };
+			return url === file(APP_FILES.client) ? { bootAppFiles } : {};
+		});
+		return { imported, importModule, bootAppFiles };
+	}
+
+	it('boots the env, the boot module, the client and the entry in that order, from files only', async () => {
+		const { imported, importModule, bootAppFiles } = appDevice({ server: SERVER });
+		await bootFromAppFiles(importModule);
+		expect(imported).toEqual([file(APP_FILES.env), file(APP_FILES.boot), file(APP_FILES.client), DEV_SERVER_FILE, file(APP_FILES.entry)]);
+		expect(bootAppFiles).toHaveBeenCalledWith(SERVER, expect.any(Function));
+	});
+
+	it.each([
+		['there is no dev-server.json', undefined],
+		['dev-server.json names no server', {}],
+	])('boots the same, without a word or a request, when %s', async (_what, server) => {
+		const logged = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+		const requested: string[] = [];
+		const { UIApplicationMain } = stubIos(requested);
+		const { imported, importModule, bootAppFiles } = appDevice({ server });
+		await bootFromAppFiles(importModule);
+		expect(imported.at(-1)).toBe(file(APP_FILES.entry));
+		expect(bootAppFiles).toHaveBeenCalledWith(undefined, expect.any(Function));
+		expect(requested).toEqual([]);
+		expect(UIApplicationMain).not.toHaveBeenCalled();
+		for (const spy of logged) expect(spy).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['the entry fails to boot', { failure: { message: 'entry threw' } }],
+		['a file fails to load', { failing: file(APP_FILES.boot) }],
+	])('launches the fallback app, without a request, when %s', async (_what, options) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const requested: string[] = [];
+		const { UIApplicationMain } = stubIos(requested);
+		vi.resetModules();
+		await (await import('./dev-boot-loader.js')).bootFromAppFiles(appDevice({ server: SERVER, ...options }).importModule);
+		expect(UIApplicationMain).toHaveBeenCalledWith(0, null, null, 'NSDevBootFallbackAppDelegate');
+		expect(requested).toEqual([]);
 	});
 });
 

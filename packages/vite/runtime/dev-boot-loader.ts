@@ -13,6 +13,8 @@ export interface DevBootLoaderOptions {
 	/** The served dev boot module's root-relative URL. */
 	bootPath: string;
 	verbose?: boolean;
+	/** Boots {@link APP_FILES} instead (`bootFromFiles`). */
+	fromFiles?: boolean;
 }
 
 /** What the NativeScript CLI writes into each device's `dev-server.json`. */
@@ -39,6 +41,14 @@ export const DEV_SERVER_FILE = './dev-server.json';
 /** The dev server's snapshot of the app as the device last loaded it, next to `bundle.mjs` (`hmr/server/offline-snapshot.ts`). */
 export const OFFLINE_SNAPSHOT_DIR = 'ns-vite-dev-snapshot';
 export const OFFLINE_SNAPSHOT_MANIFEST = 'manifest.json';
+
+/** What the app boots from under `bootFromFiles`, in {@link OFFLINE_SNAPSHOT_DIR} (`hmr/server/app-files.ts`). */
+export const APP_FILES = { env: 'env.mjs', boot: 'boot.mjs', client: 'client.mjs', entry: 'main.mjs' } as const;
+
+/** What {@link APP_FILES}`.client` exports. */
+export interface AppFilesClientModule {
+	bootAppFiles(server: DevServerFile | undefined, importEntry: () => Promise<unknown>): Promise<DevBootFailure | undefined>;
+}
 
 export interface OfflineSnapshotManifest {
 	/**
@@ -152,6 +162,32 @@ export async function bootFromDevServer(options: DevBootLoaderOptions, importMod
 }
 
 /**
+ * Boots the app from the files the dev server wrote next to `bundle.mjs`,
+ * whether or not that server is reachable; never rejects on iOS and Android.
+ */
+export async function bootFromAppFiles(importModule: ImportModule = (url, options) => import(/* @vite-ignore */ url, options)): Promise<void> {
+	const load = (file: string) => importModule(`./${OFFLINE_SNAPSHOT_DIR}/${file}`);
+	let failure: DevBootFailure | undefined;
+	try {
+		// `config.define`s, then the polyfills and core, before anything that uses them.
+		await load(APP_FILES.env);
+		await load(APP_FILES.boot);
+		const client: AppFilesClientModule = await load(APP_FILES.client);
+		const server = await importModule(DEV_SERVER_FILE, { with: { type: 'json' } })
+			.then(readDevServerFile)
+			.catch(() => undefined);
+		failure = await client.bootAppFiles(server, () => load(APP_FILES.entry));
+	} catch (error) {
+		failure = describe(error);
+		console.error('[ns-entry] the app failed to boot', failure.stack || failure.message);
+	}
+	if (!failure) return;
+	const platform = fallbackPlatform();
+	if (!platform) throw new Error(failure.message);
+	showFallback(platform, bootFailureContent(failure));
+}
+
+/**
  * Connects to the dev server's port, blocking for at most `timeoutMs`.
  * Android runs `bundle.mjs` inside
  * `Application.onCreate`, which the runtime holds while any module fetch is
@@ -255,12 +291,16 @@ function reconnectWhenReachable(server: DevServerFile, startedAt: number, platfo
 	setTimeout(reconnect, RECONNECT_INTERVAL_MS);
 }
 
-function showBootFailure(server: DevServerFile, failure: DevBootFailure, platform: FallbackPlatform): void {
+function bootFailureContent(failure: DevBootFailure, serverError = ''): { title: string; text: string } {
 	const details = failure.stack && failure.stack.indexOf(failure.message) === -1 ? `${failure.message}\n\n${failure.stack}` : failure.stack || failure.message;
-	const screen = showFallback(platform, { title: 'The app failed to boot', text: `${details}\n\nFix the error and save: the app restarts.` });
+	return { title: 'The app failed to boot', text: `${serverError && `${serverError}\n\n`}${details}\n\nFix the error and save: the app restarts.` };
+}
+
+function showBootFailure(server: DevServerFile, failure: DevBootFailure, platform: FallbackPlatform): void {
+	const screen = showFallback(platform, bootFailureContent(failure));
 	requestRoute(platform, `${server.origin}${BOOT_FAILED_PATH}?reason=${encodeURIComponent(failure.message)}&token=${encodeURIComponent(server.token)}`, 5, (ok, answer) => {
 		const serverError = ok && answer ? answer.serverError : undefined;
-		if (typeof serverError === 'string' && serverError) screen.setText(`${serverError}\n\n${details}\n\nFix the error and save: the app restarts.`);
+		if (typeof serverError === 'string' && serverError) screen.setText(bootFailureContent(failure, serverError).text);
 	});
 }
 

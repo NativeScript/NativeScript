@@ -116,6 +116,16 @@ describe('createNsDevClientModuleCode', () => {
 	});
 });
 
+describe('createNsDevClientModuleCode for an app that boots from its files', () => {
+	it('exports bootAppFiles, which carries the session', () => {
+		const session = createNsDevSessionDescriptor({ projectRoot: '/app', ws: { wsPath: '/vite-hmr' }, platform: 'ios', mainEntryPathname: '/src/main.ts' });
+		const code = createNsDevClientModuleCode(SERVER_OPTIONS, { session, verbose: false });
+		expect(code).toContain('export function bootAppFiles(server, importEntry) {');
+		expect(code).toContain(`session: ${JSON.stringify(session)}`);
+		expect(createNsDevClientModuleCode(SERVER_OPTIONS)).not.toContain('bootAppFiles');
+	});
+});
+
 describe('nsHmrClientVitePlugin middleware', () => {
 	async function serve(pathname: string) {
 		// A fresh module instance: the pinned webSocketToken is module state.

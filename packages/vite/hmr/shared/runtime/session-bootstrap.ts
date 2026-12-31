@@ -72,6 +72,17 @@ function completeBootOnLaunch(verbose?: boolean): () => void {
 	return () => app.off(app.launchEvent, onLaunch);
 }
 
+function bootFailure(error: unknown, cancelBootComplete: () => void): DevBootFailure | undefined {
+	console.error('[ns-entry] dev boot failed', error instanceof Error && error.stack ? error.stack : error);
+	// The entry already launched the app; it reports its own errors from here.
+	if ((Application as any).started) return undefined;
+	// The fallback screen launches the app without the entry: core's launch
+	// event still fires, and an HMR client started then would apply updates
+	// to an app that never booted.
+	cancelBootComplete();
+	return { message: describeError(error), stack: error instanceof Error ? error.stack : undefined };
+}
+
 /**
  * Boots the dev session: loads the session descriptor and the loader config,
  * installs the import map, imports the dev client, then the app entry, whose
@@ -115,16 +126,42 @@ export async function startBrowserRuntimeSession(source: DevSessionSource, verbo
 		return undefined;
 	} catch (error) {
 		trace.error = { message: describeError(error) };
-		console.error('[ns-entry] dev boot failed', error instanceof Error && error.stack ? error.stack : error);
-		// The entry already launched the app; it reports its own errors from here.
-		if ((Application as any).started) return undefined;
-		// The fallback screen launches the app without the entry: core's launch
-		// event still fires, and an HMR client started then would apply updates
-		// to an app that never booted.
-		cancelBootComplete();
-		return { message: describeError(error), stack: error instanceof Error ? error.stack : undefined };
+		return bootFailure(error, cancelBootComplete);
 	} finally {
 		trace.t1 = Date.now();
 		if (verbose) console.info(formatBootTimeline(trace));
+	}
+}
+
+export interface AppFilesSession {
+	/** The dev server the CLI launched the app from, when it named one. */
+	server: DevServerLocation | undefined;
+	session: NsDevSessionDescriptor;
+	startDevClient: DevClientModule['startDevClient'];
+	importEntry: () => Promise<unknown>;
+	verbose?: boolean;
+}
+
+/**
+ * Launches an app that boots from its own files (`bootFromFiles`). The dev
+ * client is there for the dev server's errors and restart notices only: the
+ * app doesn't need the server and says nothing when there is none.
+ *
+ * Never rejects, like {@link startBrowserRuntimeSession}.
+ */
+export async function startAppFromFiles({ server, session, startDevClient, importEntry, verbose }: AppFilesSession): Promise<DevBootFailure | undefined> {
+	let cancelBootComplete = () => {};
+	try {
+		if (server) {
+			ensureHmrDevOverlayRuntimeInstalled(verbose);
+			startDevClient({ wsUrl: devServerWsUrl(server.origin, session, server.token), wsProtocol: session.wsProtocol, entryUrl: server.origin + session.entryPath, origin: server.origin, optionalServer: true });
+		}
+		cancelBootComplete = completeBootOnLaunch(verbose);
+		stamp(verbose, 'importing entry');
+		await importEntry();
+		stamp(verbose, 'entry evaluated');
+		return undefined;
+	} catch (error) {
+		return bootFailure(error, cancelBootComplete);
 	}
 }

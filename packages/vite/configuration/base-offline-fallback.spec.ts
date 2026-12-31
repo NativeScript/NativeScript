@@ -44,8 +44,9 @@ describe('baseConfig in the offline fallback build', () => {
 		expect(emitsPackageJson(config)).toBe(false);
 	});
 
-	it('adds the dev server options plugin when given offlineFallback', () => {
+	it('adds the dev server options plugin when given one of its options', () => {
 		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript', offlineFallback: 'build' }))).toContain('ns-dev-server-options');
+		expect(plugin(baseConfig({ mode: 'development', flavor: 'typescript', bootFromFiles: true }), 'ns-dev-server-options').api.options.bootFromFiles).toBe(true);
 		expect(pluginNames(baseConfig({ mode: 'development', flavor: 'typescript' }))).not.toContain('ns-dev-server-options');
 	});
 });

@@ -67,6 +67,33 @@ ns debug ios --no-hmr
 ns debug android --no-hmr
 ```
 
+### Booting the app from files on the device
+
+To start each edit from a clean process and keep an app that runs without the dev server,
+as with `--no-hmr`, but without rebuilding the bundle, turn on `bootFromFiles`. The dev
+server writes the modules it compiled into files on the device, and the app boots from those:
+
+```bash
+ns debug ios --env.bootFromFiles
+```
+
+Or set it for the project, with the `nativescriptDevServer` plugin in any Vite config or in
+a flavor config's `baseConfig` option:
+
+```ts
+typescriptConfig({ mode }, { baseConfig: { bootFromFiles: true } });
+```
+
+`--env.bootFromFiles` (or `=false`) and `NS_VITE_BOOT_FROM_FILES=1` (or `0`) override it for
+a run.
+
+- The files hold the whole app, with lazy routes nobody opened yet and workers. Unplug the device or stop the dev server, and the app keeps starting with your last edit.
+- The first launch waits until all of them are written, so an app that doesn't compile doesn't launch until you fix it.
+- An edit syncs only the files it changes, then restarts the app, for a stylesheet too. One that changes none, such as in a comment the compiler drops, doesn't restart it.
+- An edit that doesn't compile, anywhere in the app, shows its error, writes nothing and leaves the app running; the next one that does restarts it.
+- `offlineFallback` (below) has no effect with it.
+- It has no effect with `--no-hmr`, which still rebuilds the bundle.
+
 ### How a device reaches the dev server
 
 The NativeScript CLI picks the dev server address for each device (loopback

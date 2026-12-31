@@ -11,6 +11,7 @@ import { buildDevApplication, createDevApplicationChunk, type DevApplicationChun
 import { requestAppRestart } from './app-restart.js';
 import { OFFLINE_SNAPSHOT_DIR } from '../../runtime/dev-boot-loader.js';
 import { createDevStaticCopy, type DevStaticCopySource } from './dev-static-copy.js';
+import type { AppFiles } from './app-files.js';
 import type { CliSyncFilesMessage } from './offline-snapshot.js';
 
 /** How long the first sync waits for the boot graph warm-up before writing anyway. */
@@ -212,6 +213,9 @@ export function nsDevApplicationHotUpdatePlugin(options: { isSource?: (file: str
 	};
 }
 
+/** Whether the CLI has launched the app from this process's output. */
+export const isInitialOutputSent = (): boolean => processState.initialSent;
+
 const DEV_BOOT_LOADER_FILE = fileURLToPath(new URL('../../runtime/dev-boot-loader.js', import.meta.url));
 
 /**
@@ -222,8 +226,11 @@ const DEV_BOOT_LOADER_FILE = fileURLToPath(new URL('../../runtime/dev-boot-loade
  * alone runs a dev session. The only builds the process runs are that
  * `Application` chunk (`dev-application-build.ts`) and the static copies
  * (`dev-static-copy.ts`).
+ *
+ * With `appFiles` the app boots from those instead of the dev server, so the
+ * CLI launches it only once they are all written.
  */
-export function startDevOutput(server: ViteDevServer, options: DevOutputOptions & { verbose?: boolean }, warmedUp: Promise<void>): void {
+export function startDevOutput(server: ViteDevServer, options: DevOutputOptions & { verbose?: boolean }, warmedUp: Promise<void>, appFiles?: AppFiles): void {
 	const logger = server.config.logger;
 	const applicationComponent = options.platform === 'android' ? getApplicationAppComponent() : undefined;
 	// A rebuild before the first sync must not send the CLI's `initial` message early.
@@ -246,7 +253,7 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 					const result = resync('the custom Application chunk');
 					if (result === undefined) return;
 					// The hot-update hook dropped the served app's update of these files, and an unchanged chunk gets the CLI no message to restart on.
-					const served = result.built ? [] : files.filter((file) => server.environments.client.moduleGraph.getModulesByFile(normalizePath(file))?.size);
+					const served = result.built && !appFiles ? [] : files.filter((file) => server.environments.client.moduleGraph.getModulesByFile(normalizePath(file))?.size);
 					if (served.length) requestAppRestart(`${served.map((file) => path.relative(server.config.root, file) || file).join(', ')} changed`);
 				},
 				error: (message) => logger.error(message, { timestamp: true }),
@@ -269,7 +276,7 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 		outDir: options.outDir,
 		copies: () => staticCopy.files(),
 		files: () => ({
-			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(!!options.verbose)),
+			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(!!options.verbose, !!appFiles)),
 			'package.json': JSON.stringify(nsConfigToJson(), null, 2),
 			...application?.files(),
 		}),
@@ -299,7 +306,8 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 		capTimer = setTimeout(resolve, WARM_WAIT_CAP_MS);
 		capTimer.unref?.();
 	});
-	void Promise.all([Promise.race([warmedUp, capped]), applicationBuilt, copied]).then(([, built]) => {
+	const bootable = appFiles && !processState.initialSent ? appFiles.written : Promise.race([warmedUp, capped]);
+	void Promise.all([bootable, applicationBuilt, copied]).then(([, built]) => {
 		clearTimeout(capTimer);
 		const firstSync = !processState.initialSent;
 		// The CLI's native build, binding generator included, runs on the first message.
@@ -310,6 +318,7 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 		synced = true;
 		try {
 			writer.sync();
+			if (firstSync) appFiles?.launched();
 		} catch (error: any) {
 			logger.error(`[NativeScript] could not write the dev output to ${options.outDir}: ${error?.stack ?? error}`, { timestamp: true });
 			// The CLI launches the app on the first sync's message; without it the session never starts.

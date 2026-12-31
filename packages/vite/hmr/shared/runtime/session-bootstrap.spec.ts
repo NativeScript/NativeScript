@@ -34,6 +34,7 @@ import { getGlobalScope } from './global-scope.js';
 import { NS_DEV_SYMBOL_KEY, nsDev } from './dev-globals.js';
 
 let startBrowserRuntimeSession: typeof import('./session-bootstrap.js').startBrowserRuntimeSession;
+let startAppFromFiles: typeof import('./session-bootstrap.js').startAppFromFiles;
 
 const ORIGIN = 'http://[fd6f:72e:8d34::2]:5173';
 const SOURCE = { origin: ORIGIN, token: 'a+b', sessionPath: '/__ns_dev__/session.mjs', importMapPath: '/__ns_dev__/import-map.mjs' };
@@ -75,7 +76,7 @@ beforeEach(async () => {
 	app.started = false;
 	app.launched = false;
 	app.listeners.clear();
-	({ startBrowserRuntimeSession } = await import('./session-bootstrap.js'));
+	({ startBrowserRuntimeSession, startAppFromFiles } = await import('./session-bootstrap.js'));
 });
 
 afterEach(() => {
@@ -196,5 +197,32 @@ describe('startBrowserRuntimeSession', () => {
 		stubRuntime({ configureLoader: vi.fn() });
 		await startBrowserRuntimeSession(SOURCE, true, modules({ [URLS.importMapUrl]: () => Promise.reject(new Error('offline')) }));
 		expect(info.mock.calls.map((call) => String(call[0])).some((line) => /^\[ns-boot\] FAILED total=\d+ms: offline$/.test(line))).toBe(true);
+	});
+});
+
+describe('startAppFromFiles', () => {
+	const SERVER = { origin: ORIGIN, token: 'a+b' };
+
+	it('starts the dev client on the server the CLI named, as one it can do without, then imports the entry', async () => {
+		const order: string[] = [];
+		const startDevClient = vi.fn(() => void order.push('client'));
+		await expect(startAppFromFiles({ server: SERVER, session: SESSION, startDevClient, importEntry: async () => order.push('entry') })).resolves.toBeUndefined();
+		expect(order).toEqual(['client', 'entry']);
+		expect(startDevClient).toHaveBeenCalledWith({ wsUrl: `ws://[fd6f:72e:8d34::2]:5173/vite-hmr?token=a%2Bb`, wsProtocol: 'vite-hmr', entryUrl: ENTRY_URL, origin: ORIGIN, optionalServer: true });
+	});
+
+	it('imports the entry without a dev client when there is no server', async () => {
+		const startDevClient = vi.fn();
+		const importEntry = vi.fn(async () => {});
+		await expect(startAppFromFiles({ server: undefined, session: SESSION, startDevClient, importEntry })).resolves.toBeUndefined();
+		expect(importEntry).toHaveBeenCalledOnce();
+		expect(startDevClient).not.toHaveBeenCalled();
+	});
+
+	it('resolves with the failure of an entry that threw before the app launched', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failure = await startAppFromFiles({ server: undefined, session: SESSION, startDevClient: vi.fn(), importEntry: () => Promise.reject(new Error('entry threw')) });
+		expect(failure?.message).toBe('entry threw');
+		expect(app.listeners.size).toBe(0);
 	});
 });

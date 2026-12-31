@@ -12,7 +12,7 @@ import { listFiles, OFFLINE_SNAPSHOT_PACKAGE_JSON, writeOfflineSnapshotPackageJs
 import { getServedModules } from './served-modules.js';
 
 /** Flags that make a build an HMR one, or that the fallback build overrides. */
-const DEV_SERVER_ONLY_FLAG = /^--env\.(hmr|typecheck|type-check|typeCheck|offlineFallback)(=|$)/;
+const DEV_SERVER_ONLY_FLAG = /^--env\.(hmr|typecheck|type-check|typeCheck|offlineFallback|bootFromFiles)(=|$)/;
 
 /** The env flags after `--` for the fallback build: the dev server's, as a `--no-hmr` run passes them. */
 export function fallbackBuildFlags(argv: string[]): string[] {

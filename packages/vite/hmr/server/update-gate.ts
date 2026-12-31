@@ -4,6 +4,7 @@ import type { EnvironmentModuleNode, ErrorPayload, Plugin, Update, UpdatePayload
 import { getFrameworkServerStrategy } from '../framework-flavors.js';
 import type { FrameworkServerStrategy } from './framework-strategy.js';
 import { NS_UPDATE_RERUN_EVENT, type UpdateRerunEventData } from '../shared/protocol.js';
+import { getAppFiles } from './app-files.js';
 import { requestAppRestart } from './app-restart.js';
 import { getServedModules, type ServedModules } from './served-modules.js';
 import { deviceUrlForGraphUrl, transformIdForViteUrl, viteUrlForFile } from './vite-url.js';
@@ -205,6 +206,12 @@ export function getModuleEdits(server: Pick<ViteDevServer, 'config'>): ModuleEdi
 	return edits;
 }
 
+/** Whether a payload would apply an edit in place, which an app that restarts for every edit never gets. */
+function appliesEdit(payload: unknown, gatedEvents: ReadonlySet<string>): boolean {
+	const { type, event } = (typeof payload === 'string' ? { type: 'custom', event: payload } : (payload ?? {})) as { type?: string; event?: string };
+	return type === 'update' || type === 'full-reload' || type === 'prune' || (type === 'custom' && !!event && gatedEvents.has(event));
+}
+
 type SendArgs = [payload: unknown, data?: unknown];
 const wrappedChannels = new WeakSet<object>();
 
@@ -268,6 +275,12 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 				};
 
 				const handle = async (args: SendArgs): Promise<void> => {
+					const appFiles = getAppFiles(server);
+					if (appFiles) {
+						if (appliesEdit(args[0], gatedEvents)) appFiles.update();
+						else originalSend(...args);
+						return;
+					}
 					const payload = args[0] as { type?: string; event?: string; updates?: JsUpdateLike[] } | string;
 					// Analog batches its notifications and flushes them in object form.
 					const event = typeof payload === 'string' ? payload : payload?.type === 'custom' ? payload.event : undefined;
@@ -386,6 +399,7 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 			}
 
 			server.ws.on('vite:client:connect', (_data: unknown, client: WebSocketClient) => {
+				if (getAppFiles(server)) return;
 				void sendCatchUp(server, client, { graph: graph(), served, delivered, edits, strategy }).catch((error) => server.config.logger.error(`[ns-hmr] catch-up failed: ${error?.message ?? error}`));
 			});
 		},
@@ -393,7 +407,13 @@ export function nsRerunPlugin(opts: { flavor?: string } = {}): Plugin {
 			// After the framework hooks, which may swap the edited file's modules.
 			order: 'post',
 			handler(ctx) {
-				if (this.environment.name !== 'client' || ctx.type !== 'update') return;
+				if (this.environment.name !== 'client') return;
+				const appFiles = getAppFiles(ctx.server);
+				if (appFiles) {
+					if (this.environment.moduleGraph.getModulesByFile(ctx.file)?.size) appFiles.noteEdit(viteUrlForFile(ctx.file, ctx.server.config.root).replace(/^\//, ''));
+					return;
+				}
+				if (ctx.type !== 'update') return;
 				let files = changedBySave.get(ctx.timestamp);
 				if (!files) {
 					files = new Set();
