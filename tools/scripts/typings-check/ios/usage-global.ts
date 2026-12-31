@@ -27,4 +27,9 @@ const viaInitializer = new UIView({ [initializer.args]: initializers });
 // @ts-expect-error interop.Args resolves, so the constructor rejects a number.
 const notArgs: ConstructorParameters<typeof UIView>[0] = 42;
 
-export { url, style, items, AppDelegate, viaInitializer, notArgs };
+const setupRequest = HMAccessorySetupRequest.new();
+const matterPayload: NSObject | null = setupRequest.matterPayload;
+// @ts-expect-error matterPayload resolves, so it is not assignable to string.
+const notPayload: string | null = setupRequest.matterPayload;
+
+export { url, style, items, AppDelegate, viaInitializer, notArgs, matterPayload, notPayload };

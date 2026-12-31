@@ -2,7 +2,6 @@
 /// <reference path="./ns!CoreLocation.d.ts" />
 /// <reference path="./ns!Darwin.d.ts" />
 /// <reference path="./ns!Foundation.d.ts" />
-/// <reference path="./ns!Matter.d.ts" />
 /// <reference path="./ns!ObjectiveC.d.ts" />
 /// <reference path="./ns!UIKit.d.ts" />
 /// <reference path="./ns!_DarwinFoundation2.d.ts" />
@@ -11,7 +10,7 @@ import type * as interop from "ns:interop";
 import { CGRect } from "ns:native/ios/CoreFoundation";
 import { CLRegion } from "ns:native/ios/CoreLocation";
 import { NSArray, NSCalendar, NSCoder, NSCopying, NSData, NSDateComponents, NSError, NSMutableCopying, NSPredicate, NSPredicateOperatorType, NSSet, NSTimeZone, NSURL, NSUUID, NSXPCConnection } from "ns:native/ios/Foundation";
-import { MTRSetupPayload } from "ns:native/ios/Matter";
+import type { NativeModules } from "ns:native";
 import { NSObject, NSObjectProtocol } from "ns:native/ios/ObjectiveC";
 import { UITraitCollection, UIView } from "ns:native/ios/UIKit";
 export * from "ns:native/ios/UIKit";
@@ -498,7 +497,7 @@ export class HMAccessorySetupRequest extends NSObject implements NSCopying {
 
 	homeUniqueIdentifier: NSUUID | null;
 
-	matterPayload: MTRSetupPayload | null;
+	matterPayload: (NativeModules extends { "ns:native/ios/Matter": { MTRSetupPayload: { prototype: infer T } } } ? T : NSObject) | null;
 
 	payload: HMAccessorySetupPayload | null;
 

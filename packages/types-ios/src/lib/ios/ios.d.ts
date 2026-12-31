@@ -113,7 +113,6 @@
 /// <reference path="objc-x86_64/objc!LockedCameraCapture.d.ts" />
 /// <reference path="objc-x86_64/objc!MachO.d.ts" />
 /// <reference path="objc-x86_64/objc!MapKit.d.ts" />
-/// <reference path="objc-x86_64/objc!Matter.d.ts" />
 /// <reference path="objc-x86_64/objc!MediaAccessibility.d.ts" />
 /// <reference path="objc-x86_64/objc!MediaPlayer.d.ts" />
 /// <reference path="objc-x86_64/objc!MediaToolbox.d.ts" />

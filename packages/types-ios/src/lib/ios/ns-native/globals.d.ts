@@ -102,7 +102,6 @@
 /// <reference path="./global!LockedCameraCapture.d.ts" />
 /// <reference path="./global!MachO.d.ts" />
 /// <reference path="./global!MapKit.d.ts" />
-/// <reference path="./global!Matter.d.ts" />
 /// <reference path="./global!MediaAccessibility.d.ts" />
 /// <reference path="./global!MediaPlayer.d.ts" />
 /// <reference path="./global!MediaToolbox.d.ts" />
