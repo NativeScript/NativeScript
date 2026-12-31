@@ -388,7 +388,11 @@ The runtimes' V8 has no Unicode data, so a regular expression literal like `/\p{
 
 Two forms stay unsupported: patterns built at runtime, like `new RegExp('\\p{L}', 'u')`, and properties that match several characters, like `\p{RGI_Emoji}`.
 
-For a runtime that has Unicode data, turn it off with `typescriptConfig({ mode }, { baseConfig: { expandUnicodeProperties: false } })`, or the same option of your flavor's config.
+### Property names above U+FFFF
+
+For the same reason the runtimes reject names with characters above U+FFFF, such as `𝔷`. As strings they work, but the minifier turns `{ '𝔷': 1 }` into `{𝔷:1}`. In minified output the config puts the quotes back, for object and class members, destructuring and property access. Other names the minifier doesn't shorten, such as globals and labels, can't be quoted: the build warns about each, and you have to rename it.
+
+For a runtime that has Unicode data, turn both off with `typescriptConfig({ mode }, { baseConfig: { expandUnicodeProperties: false } })`, or the same option of your flavor's config.
 
 ### Build output
 

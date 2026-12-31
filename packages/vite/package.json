@@ -92,6 +92,7 @@
 		"vite"
 	],
 	"dependencies": {
+		"@jridgewell/sourcemap-codec": "^1.5.5",
 		"@rollup/plugin-alias": "^6.0.0",
 		"css": "^3.0.0",
 		"es-module-lexer": "^1.7.0",

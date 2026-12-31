@@ -44,6 +44,7 @@ import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-op
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { unicodePropertiesPlugin } from '../helpers/unicode-properties.js';
+import { astralNamesPlugin } from '../helpers/astral-names.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
 import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
@@ -94,8 +95,9 @@ function resolvePackageRoots() {
 export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {
 	/**
 	 * Whether to write out Unicode properties like `\p{L}` in regular expression
-	 * literals, which the runtimes can't parse. On by default; turn it off for a
-	 * runtime whose V8 has Unicode data.
+	 * literals, and to quote property names with characters above U+FFFF in
+	 * minified output. The runtimes can parse neither. On by default; turn it off
+	 * for a runtime whose V8 has Unicode data.
 	 */
 	expandUnicodeProperties?: boolean;
 }
@@ -310,7 +312,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
 			nonWebpackRequirePlugin(),
-			...(expandUnicodeProperties ? [unicodePropertiesPlugin()] : []),
+			...(expandUnicodeProperties ? [unicodePropertiesPlugin(), astralNamesPlugin()] : []),
 			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
 			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
