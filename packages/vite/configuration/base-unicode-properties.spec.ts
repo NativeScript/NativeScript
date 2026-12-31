@@ -17,19 +17,24 @@ afterAll(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
-async function countPlugins(expandUnicodeProperties?: boolean): Promise<number[]> {
+async function countPlugins(name: string, expandUnicodeProperties?: boolean): Promise<number[]> {
 	vi.spyOn(process, 'cwd').mockReturnValue(root);
 	const { baseConfig } = await import('./base.js');
 	const config: any = baseConfig({ mode: 'development', flavor: 'typescript', expandUnicodeProperties });
-	return [config.plugins, config.optimizeDeps.rolldownOptions.plugins, config.worker.plugins()].map((plugins) => plugins.flat().filter((plugin: any) => plugin?.name === 'ns-unicode-properties').length);
+	return [config.plugins, config.optimizeDeps.rolldownOptions.plugins, config.worker.plugins()].map((plugins) => plugins.flat().filter((plugin: any) => plugin?.name === name).length);
 }
 
 describe('expandUnicodeProperties', () => {
 	it('covers the app, pre-bundled dependencies and workers', async () => {
-		expect(await countPlugins()).toEqual([1, 1, 1]);
+		expect(await countPlugins('ns-unicode-properties')).toEqual([1, 1, 1]);
+	});
+
+	it('quotes property names in the app and workers', async () => {
+		expect(await countPlugins('ns-non-ascii-names')).toEqual([1, 0, 1]);
 	});
 
 	it('can be turned off', async () => {
-		expect(await countPlugins(false)).toEqual([0, 0, 0]);
+		expect(await countPlugins('ns-unicode-properties', false)).toEqual([0, 0, 0]);
+		expect(await countPlugins('ns-non-ascii-names', false)).toEqual([0, 0, 0]);
 	});
 });
