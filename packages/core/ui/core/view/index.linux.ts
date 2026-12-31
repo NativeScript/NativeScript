@@ -4,11 +4,12 @@ import { ShowModalOptions, hiddenProperty } from '../view-base';
 import { Trace } from '../../../trace';
 import { layout } from '../../../utils';
 import { Background } from '../../styling/background';
+import { LinearGradient } from '../../styling/linear-gradient';
 import { visibilityProperty, opacityProperty, rotateProperty, scaleXProperty, scaleYProperty, translateXProperty, translateYProperty, zIndexProperty, backgroundInternalProperty, directionProperty } from '../../styling/style-properties';
 import { CoreTypes } from '../../../core-types';
 import { connect, own, release } from '../../../utils/gtk.linux';
 import { createContainer, insertChild, registerNativeView, unregisterNativeView } from './gtk-layout.linux';
-import { px, releaseWidgetCss, setWidgetCss } from '../../styling/gtk-style.linux';
+import { gradientCss, px, releaseWidgetCss, setWidgetCss } from '../../styling/gtk-style.linux';
 import { newAppWindow, setWindowContent } from '../../../application/window-helper.linux';
 
 export * from './view-common';
@@ -32,6 +33,9 @@ function backgroundCss(background: Background): string {
 	let css = '';
 	if (background.color) {
 		css += `background-color:${background.color.linux};background-image:none;`;
+	}
+	if (background.image instanceof LinearGradient) {
+		css += `background-image:${gradientCss(background.image)};`;
 	}
 	const widths = [background.borderTopWidth, background.borderRightWidth, background.borderBottomWidth, background.borderLeftWidth];
 	if (widths.some((w) => w > 0)) {
