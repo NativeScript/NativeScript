@@ -57,7 +57,7 @@ const FragmentClass = (<any>org.nativescript.widgets.FragmentBase).extend('com.t
 		if (callbacks) {
 			return callbacks.toStringOverride(this, superProto.toString);
 		} else {
-			superProto.toString();
+			return superProto.toString.call(this);
 		}
 	},
 });
