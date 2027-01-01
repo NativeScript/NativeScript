@@ -164,6 +164,14 @@ export interface PrimaryWindowChangedEventData extends EventData {
 }
 
 /**
+ * A window size in logical pixels. A side left out (or 0) has no limit.
+ */
+export interface WindowSizeLimit {
+	width?: number;
+	height?: number;
+}
+
+/**
  * Options for opening a new window.
  */
 export interface WindowOpenOptions {

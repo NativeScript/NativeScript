@@ -1,5 +1,7 @@
 import { Xaml, XAML_NS } from '../ui/winui';
 import type { CoreTypes } from '../core-types';
+import type { NativeScriptConfig } from '../config/config.interface';
+import type { WindowSizeLimit } from '../native-window/native-window-interfaces';
 import { getActiveWindow } from './helpers-common';
 // @ts-ignore apps resolve this at runtime with path alias in project bundlers
 import appConfig from '~/package.json';
@@ -108,6 +110,11 @@ export function getActiveWindowBounds(): { Width: number; Height: number } | nul
 	return getWindowBounds(resolveActiveWindow() as unknown as Xaml.Window);
 }
 
+/** The app's `nativescript.config` (copied into the bundle's package.json by the CLI). */
+export function getAppConfig(): { windows?: NativeScriptConfig['windows'] } {
+	return appConfig ?? {};
+}
+
 /**
  * Captions a window with the package display name, which WinUI doesn't inherit.
  * Unpackaged apps have no package, so they fall back to `windows.window.title`.
@@ -117,7 +124,7 @@ export function applyDefaultWindowTitle(window: Xaml.Window): void {
 	try {
 		title = Windows.ApplicationModel.Package.Current.DisplayName || '';
 	} catch (_e) {}
-	title ||= appConfig?.windows?.window?.title || '';
+	title ||= getAppConfig().windows?.window?.title || '';
 	if (title) {
 		try {
 			window.Title = title;
@@ -125,6 +132,59 @@ export function applyDefaultWindowTitle(window: Xaml.Window): void {
 			// Xbox (UWP) windows have no Title; the shell shows the package name.
 		}
 	}
+}
+
+// Pixels per logical pixel. A new window has no XamlRoot to ask until it gets content.
+function getWindowScale(window: Xaml.Window): number {
+	const client = getPositiveNumber((window as any).AppWindow.ClientSize?.Width);
+	const bounds = getPositiveNumber(window.Bounds?.Width);
+	return client && bounds ? client / bounds : 1;
+}
+
+/**
+ * Resizes a window, frame included, keeping it inside the screen's work area.
+ */
+export function resizeWindow(window: Xaml.Window, size: WindowSizeLimit): void {
+	const appWindow = (window as any)?.AppWindow;
+	if (!appWindow) {
+		return;
+	}
+	const scale = getWindowScale(window);
+	const { Position: position, Size: current } = appWindow;
+	const { WorkArea: area } = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+	const width = Math.min(size.width ? Math.round(size.width * scale) : current.Width, area.Width);
+	const height = Math.min(size.height ? Math.round(size.height * scale) : current.Height, area.Height);
+	appWindow.MoveAndResize({
+		X: Math.max(area.X, Math.min(position.X, area.X + area.Width - width)),
+		Y: Math.max(area.Y, Math.min(position.Y, area.Y + area.Height - height)),
+		Width: width,
+		Height: height,
+	});
+}
+
+export function setWindowResizable(window: Xaml.Window, resizable: boolean): void {
+	const presenter = (window as any)?.AppWindow?.Presenter;
+	if (presenter) {
+		presenter.IsResizable = resizable;
+		presenter.IsMaximizable = resizable;
+	}
+}
+
+/**
+ * Limits how far the user can resize a window. The Windows App SDK has no API for this before
+ * 1.7, so it goes through the runtime's host; older runtimes don't have it and set no limit.
+ */
+export function setWindowSizeLimits(window: Xaml.Window, min: WindowSizeLimit | null, max: WindowSizeLimit | null): void {
+	const chrome = (globalThis as any).NativeScriptHost?.WindowChrome;
+	if (!chrome) {
+		return;
+	}
+	const minWidth = Math.round(min?.width || 0);
+	const minHeight = Math.round(min?.height || 0);
+	// The minimum wins over a smaller maximum, as in CSS.
+	const maxWidth = max?.width ? Math.max(minWidth, Math.round(max.width)) : 0;
+	const maxHeight = max?.height ? Math.max(minHeight, Math.round(max.height)) : 0;
+	chrome.SetMinMaxSize(window, minWidth, minHeight, maxWidth, maxHeight);
 }
 
 const TITLE_BAR_COLORS = {

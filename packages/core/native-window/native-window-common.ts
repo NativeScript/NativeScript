@@ -10,7 +10,7 @@ import type { StyleScope } from '../ui/styling/style-scope';
 import type { MediaQueryContext } from '../media-query-list';
 import { applyAccessibilityCssToRoot, readyInitAccessibilityCssHelper, readyInitFontScale } from '../accessibility/accessibility-common';
 import { SDK_VERSION } from '../utils/constants';
-import type { NativeWindowEventData, NativeWindowEventName, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
+import type { NativeWindowEventData, NativeWindowEventName, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
 import type { AndroidActivityEventData, AndroidActivityBundleEventData, AndroidActivityResultEventData, AndroidActivityBackPressedEventData, AndroidActivityNewIntentEventData, AndroidActivityRequestPermissionsEventData, SceneEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from '../application/application-interfaces';
 import { NativeWindowEvents } from './native-window-interfaces';
 import { getAutoSystemAppearanceChanged } from '../application/helpers-common';
@@ -135,6 +135,16 @@ export abstract class NativeWindow extends WindowBase {
 
 		this._rootView = view;
 		view._nativeWindow = this;
+	}
+
+	/**
+	 * Sets the smallest size the user can resize this window to, replacing `minWidth` and
+	 * `minHeight` from the config. `null` removes the limit.
+	 *
+	 * Windows and Linux only; does nothing on other platforms.
+	 */
+	setMinSize(size: WindowSizeLimit | null): void {
+		// noop
 	}
 
 	/**
