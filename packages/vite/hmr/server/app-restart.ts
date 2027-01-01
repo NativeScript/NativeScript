@@ -3,6 +3,7 @@ import * as path from 'path';
 import { NS_RESTART_EVENT, NS_RESTART_REQUIRED_EVENT, type RestartEventData } from '../shared/protocol.js';
 import { viteUrlForFile } from './vite-url.js';
 import { resolveOncePerProcessViteUrlPrefixes } from './vite-plugin.js';
+import { devServerUpdateObserverFor } from './extension.js';
 
 /**
  * IPC message `vite serve` sends its parent (the NativeScript CLI) when a
@@ -28,6 +29,11 @@ export interface AppRestartRequesterOptions {
 
 export interface AppRestartRequester {
 	request(reason: string): void;
+	/**
+	 * {@link request} when the CLI is attached to relaunch the app, and true;
+	 * false, doing nothing, without it, since the app would only stop applying updates.
+	 */
+	relaunch(reason: string): boolean;
 	/** Sends a pending request now; for tests and shutdown. */
 	flush(): void;
 }
@@ -52,11 +58,18 @@ export function createAppRestartRequester(options: AppRestartRequesterOptions): 
 		options.log(`[NativeScript] restart the app to apply: ${reason}`);
 	};
 
+	const request = (reason: string) => {
+		if (!reasons.includes(reason)) reasons.push(reason);
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(flush, debounceMs);
+	};
+
 	return {
-		request(reason: string) {
-			if (!reasons.includes(reason)) reasons.push(reason);
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(flush, debounceMs);
+		request,
+		relaunch(reason: string) {
+			if (!options.send) return false;
+			request(reason);
+			return true;
 		},
 		flush,
 	};
@@ -149,6 +162,12 @@ interface AppRestartState {
 	restartOnConnect?: boolean;
 }
 
+/** Tells `server`'s devices and its update observer that an app restart is required. */
+export function notifyRestartRequired(server: Pick<ViteDevServer, 'ws' | 'config'> | undefined, data: RestartEventData): void {
+	server?.ws.send(NS_RESTART_REQUIRED_EVENT, data);
+	devServerUpdateObserverFor(server)?.restartRequested(data.reason);
+}
+
 // Module state, not plugin state: `server.restart()` (and a config edit)
 // builds new plugin instances, but this module evaluates once per process.
 const processState: AppRestartState = { serverStarts: 0 };
@@ -156,7 +175,7 @@ let currentServer: ViteDevServer | undefined;
 const sendToCli = typeof process.send === 'function' ? (message: NativeScriptRestartMessage) => process.send!(message) : undefined;
 const requester = createAppRestartRequester({
 	send: sendToCli,
-	notifyDevices: (data) => currentServer?.ws.send(NS_RESTART_REQUIRED_EVENT, data),
+	notifyDevices: (data) => notifyRestartRequired(currentServer, data),
 	log: (message) => (currentServer?.config.logger ?? console).warn(message),
 });
 
@@ -166,6 +185,16 @@ export function requestAppRestart(reason: string): void {
 	// without it, a device connecting later must still be told.
 	if (sendToCli) processState.restartOnConnect = false;
 	requester.request(reason);
+}
+
+/**
+ * Asks the CLI to relaunch the app on this dev server's devices, as
+ * {@link requestAppRestart} does; false, asking nothing, when no CLI is
+ * attached to relaunch it.
+ */
+export function relaunchApp(reason: string): boolean {
+	if (sendToCli) processState.restartOnConnect = false;
+	return requester.relaunch(reason);
 }
 
 /**

@@ -10,6 +10,8 @@
 import * as core from '@nativescript/core';
 import { scheduleRestyle } from './restyle.js';
 
+import { noteDynamicImport } from './hot-state.js';
+
 export { createHotContext, registerEntryBoundary } from './hot-state.js';
 
 export function updateStyle(id: string, css: string): void {
@@ -30,6 +32,12 @@ export function removeStyle(id: string): void {
 }
 
 export function injectQuery(url: string, queryToInject: string): string {
+	const injected = withQuery(url, queryToInject);
+	noteDynamicImport(injected);
+	return injected;
+}
+
+function withQuery(url: string, queryToInject: string): string {
 	if (url[0] !== '.' && url[0] !== '/') {
 		return url;
 	}
