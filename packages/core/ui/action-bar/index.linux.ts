@@ -7,6 +7,7 @@ import { colorProperty, fontInternalProperty } from '../styling/style-properties
 import { Color } from '../../color';
 import { Font } from '../styling/font';
 import { releaseWidgetCss, setWidgetCss, setWidgetScopedCss } from '../styling/gtk-style.linux';
+import { titleBarContents } from '../../native-window/title-bar.linux';
 
 /** Themes give buttons their own color, and a hover background that only suits that color. */
 function buttonCss(selector: string, color: string): string {
@@ -19,6 +20,7 @@ export class NavigationButton extends ActionItem {}
 
 /** A header bar (back button, title or titleView, action items) at the top of the Page. */
 export class ActionBar extends ActionBarBase {
+	private _start: any;
 	private _back: any;
 	private _title: any;
 	private _items: any;
@@ -34,7 +36,9 @@ export class ActionBar extends ActionBarBase {
 		gtk_widget_add_css_class(this._title, 'title');
 		gtk_label_set_ellipsize(this._title, PangoEllipsizeMode.END);
 		this._items = gtk_box_new(GtkOrientation.HORIZONTAL, 4);
-		gtk_center_box_set_start_widget(bar, this._back);
+		this._start = gtk_box_new(GtkOrientation.HORIZONTAL, 0);
+		gtk_box_append(this._start, this._back);
+		gtk_center_box_set_start_widget(bar, this._start);
 		gtk_center_box_set_center_widget(bar, this._title);
 		gtk_center_box_set_end_widget(bar, this._items);
 		return bar;
@@ -42,6 +46,7 @@ export class ActionBar extends ActionBarBase {
 
 	initNativeView(): void {
 		super.initNativeView();
+		titleBarContents.add(this);
 		const owner = new WeakRef(this);
 		this._disconnect.push(
 			connect(this._back, 'clicked', () => {
@@ -58,13 +63,24 @@ export class ActionBar extends ActionBarBase {
 	}
 
 	disposeNativeView(): void {
+		titleBarContents.delete(this);
 		for (const disconnect of [...this._disconnect.splice(0), ...this._itemDisconnect.splice(0)]) {
 			disconnect();
 		}
 		releaseWidgetCss(this._back);
 		releaseWidgetCss(this._items);
-		this._back = this._title = this._items = null;
+		this._start = this._back = this._title = this._items = null;
 		super.disposeNativeView();
+	}
+
+	/** @internal Room for the window buttons when the window has no title bar. */
+	_setTitleBarInsets(left: number, right: number): void {
+		if (gtk_widget_get_margin_start(this._start) === left && gtk_widget_get_margin_end(this._items) === right) {
+			return;
+		}
+		gtk_widget_set_margin_start(this._start, left);
+		gtk_widget_set_margin_end(this._items, right);
+		this.requestLayout();
 	}
 
 	get linux(): any {

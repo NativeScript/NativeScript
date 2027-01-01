@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../application/window-helper.linux', () => ({}));
 vi.mock('../utils/gtk.linux', () => ({ connect: () => () => {} }));
+vi.mock('./title-bar.linux', () => ({ LinuxTitleBar: class {} }));
 
 import { LinuxNativeWindow } from './native-window.linux';
 

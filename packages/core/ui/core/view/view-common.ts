@@ -121,6 +121,8 @@ export abstract class ViewCommon extends ViewBase {
 	public iosIgnoreSafeArea: boolean;
 	public androidOverflowEdge: CoreTypes.AndroidOverflow;
 
+	public windowDrag: boolean;
+
 	public testID: string;
 
 	public touchAnimation: boolean | TouchAnimationOptions;
@@ -1564,6 +1566,12 @@ export const testIDProperty = new Property<ViewCommon, string>({
 	name: 'testID',
 });
 testIDProperty.register(ViewCommon);
+
+export const windowDragProperty = new Property<ViewCommon, boolean>({
+	name: 'windowDrag',
+	valueConverter: booleanConverter,
+});
+windowDragProperty.register(ViewCommon);
 
 accessibilityIdentifierProperty.register(ViewCommon);
 accessibilityLabelProperty.register(ViewCommon);

@@ -171,6 +171,12 @@ interface IConfigDesktopWindow {
 	maxHeight?: number;
 	/** Default: true */
 	resizable?: boolean;
+	/**
+	 * 'hidden' removes the title bar and lets the content fill the window. The window buttons
+	 * stay, drawn over the content, and the ActionBar makes room for them.
+	 * Default: 'default' (the system's title bar)
+	 */
+	titleBar?: 'default' | 'hidden';
 }
 
 interface IConfigLinux extends IConfigPlatform {

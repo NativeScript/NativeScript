@@ -133,7 +133,7 @@ export class WindowsApplication extends ApplicationCommon {
 		applyDefaultWindowTitle(window);
 
 		const nativeWindow = new WindowsNativeWindow(window, undefined, isPrimary);
-		nativeWindow._applySizeOptions(getAppConfig().windows?.window ?? {});
+		nativeWindow._applyOptions(getAppConfig().windows?.window ?? {});
 		nativeWindow._attachNativeEvents(this._windowLifecycle);
 		this._registerWindow(nativeWindow);
 		nativeWindow._notifyEvent(NativeWindowEvents.attached);

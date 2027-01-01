@@ -3,7 +3,7 @@ import type { CoreTypes } from '../core-types';
 import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import type { AndroidActivityEventData, AndroidActivityBundleEventData, AndroidActivityResultEventData, AndroidActivityBackPressedEventData, AndroidActivityNewIntentEventData, AndroidActivityRequestPermissionsEventData, SceneEventData, SceneOpenURLContextsEventData, SceneContinueUserActivityEventData, ScenePerformActionForShortcutItemEventData } from '../application/application-interfaces';
-import type { NativeWindowEventData, WindowBaseEventData, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
+import type { NativeWindowEventData, TitleBarInsets, WindowBaseEventData, WindowLayoutDirectionChangedEventData, WindowOrientationChangedEventData, WindowSizeLimit, WindowSystemAppearanceChangedEventData } from './native-window-interfaces';
 
 export * from './native-window-interfaces';
 
@@ -304,6 +304,24 @@ export abstract class NativeWindow extends WindowBase {
 	 * Windows and Linux only; does nothing on other platforms.
 	 */
 	setMinSize(size: WindowSizeLimit | null): void;
+
+	/**
+	 * Shows or hides the system's title bar, like `titleBar` in the config.
+	 *
+	 * With a hidden title bar the content fills the window and the window buttons are drawn over
+	 * it. The top row still moves the window, except where a view takes clicks; `windowDrag`
+	 * on a view changes that. An ActionBar makes room for the buttons, and other content can
+	 * use {@link titleBarInsets}.
+	 *
+	 * Windows and Linux only; does nothing on other platforms.
+	 */
+	setTitleBar(titleBar: 'default' | 'hidden'): void;
+
+	/**
+	 * The space the window buttons take while the title bar is hidden. Raises
+	 * `titleBarInsetsChanged` when it changes.
+	 */
+	readonly titleBarInsets: TitleBarInsets;
 
 	/**
 	 * The current orientation of this window.

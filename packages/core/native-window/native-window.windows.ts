@@ -9,6 +9,7 @@ import { getAutoSystemAppearanceChanged } from '../application/helpers-common';
 import { getWindowBounds, getWindowLayoutDirection, getWindowOrientation, getWindowSystemAppearance, onPrimaryWindowContentChanged, releaseWindow, resizeWindow, setWindowResizable, setWindowSizeLimits, setWindowTitleBarAppearance } from '../application/window-helper.windows';
 import { NativeWindow } from './native-window-common';
 import { NativeWindowEvents, type WindowSizeLimit } from './native-window-interfaces';
+import { WindowsTitleBar } from './title-bar.windows';
 import type { WindowRole } from './window-base';
 
 /**
@@ -42,6 +43,7 @@ export class WindowsNativeWindow extends NativeWindow {
 	private _lastWidth = NaN;
 	private _lastHeight = NaN;
 	private _maxSize: WindowSizeLimit | null = null;
+	private _titleBar: WindowsTitleBar | null = null;
 
 	constructor(window: Xaml.Window, id?: string, isPrimary = false, role: WindowRole = 'application') {
 		super(id, isPrimary, role);
@@ -101,6 +103,9 @@ export class WindowsNativeWindow extends NativeWindow {
 			clearTimeout(this._resizeTimer);
 			this._resizeTimer = null;
 		}
+
+		this._titleBar?.dispose();
+		this._titleBar = null;
 
 		const window = this._window;
 		if (window && !this._surfaceGone) {
@@ -210,10 +215,7 @@ export class WindowsNativeWindow extends NativeWindow {
 			onPrimaryWindowContentChanged();
 		}
 
-		const appearance = this.systemAppearance();
-		if (appearance) {
-			setWindowTitleBarAppearance(window, appearance);
-		}
+		this._updateTitleBarColors();
 	}
 
 	protected _onReleaseRootView(rootView: View): void {
@@ -230,13 +232,14 @@ export class WindowsNativeWindow extends NativeWindow {
 
 		if (this._window && getAutoSystemAppearanceChanged()) {
 			setWindowTitleBarAppearance(this._window, value);
+			this._titleBar?.applyColors();
 		}
 	}
 
 	/**
-	 * @internal – size a new window from `windows.window` in the app config.
+	 * @internal – set up a new window from `windows.window` in the app config.
 	 */
-	_applySizeOptions(options: NativeScriptConfig['windows']['window']): void {
+	_applyOptions(options: NativeScriptConfig['windows']['window']): void {
 		if (options.width || options.height) {
 			resizeWindow(this._window, options);
 		}
@@ -247,12 +250,44 @@ export class WindowsNativeWindow extends NativeWindow {
 			this._maxSize = { width: options.maxWidth, height: options.maxHeight };
 			this.setMinSize({ width: options.minWidth, height: options.minHeight });
 		}
+		if (options.titleBar === 'hidden') {
+			this.setTitleBar('hidden');
+		}
 	}
 
 	setMinSize(size: WindowSizeLimit | null): void {
 		if (this._window && !this._surfaceGone) {
 			setWindowSizeLimits(this._window, size, this._maxSize);
 		}
+	}
+
+	setTitleBar(titleBar: 'default' | 'hidden'): void {
+		if (!this._window || this._surfaceGone || (titleBar === 'hidden') === !!this._titleBar) {
+			return;
+		}
+		if (titleBar === 'hidden') {
+			const hidden = new WindowsTitleBar(this, this._window);
+			if (hidden.hide()) {
+				this._titleBar = hidden;
+				this._setTitleBarInsets(hidden.insets);
+			}
+		} else {
+			this._titleBar.restore();
+			this._titleBar = null;
+			this._setTitleBarInsets({ left: 0, right: 0, height: 0 });
+			this._updateTitleBarColors();
+		}
+	}
+
+	/**
+	 * @internal
+	 */
+	_updateTitleBarColors(): void {
+		const appearance = this.systemAppearance();
+		if (appearance) {
+			setWindowTitleBarAppearance(this._window, appearance);
+		}
+		this._titleBar?.applyColors();
 	}
 
 	/**

@@ -4,7 +4,8 @@ export * from './view-helper';
 export * from '../properties';
 export { _ensureNativeTransforms } from './native-transforms.windows';
 
-import { ViewCommon, originXProperty, originYProperty } from './view-common';
+import { ViewCommon, originXProperty, originYProperty, windowDragProperty } from './view-common';
+import { setDragView } from '../../../native-window/title-bar.windows';
 import type { CoreTypes } from '../../../core-types';
 import type { Point } from './view-interfaces';
 import { visibilityProperty, opacityProperty, backgroundInternalProperty, translateXProperty, translateYProperty, scaleXProperty, scaleYProperty, rotateProperty, rotateXProperty, rotateYProperty, perspectiveProperty, horizontalAlignmentProperty, verticalAlignmentProperty, paddingTopProperty, paddingRightProperty, paddingBottomProperty, paddingLeftProperty } from '../../styling/style-properties';
@@ -21,7 +22,7 @@ import { ImageSource } from '../../../image-source';
 import { ClipPathFunction } from '../../styling/clip-path-function';
 import { nativeChildIndex, removeNativeChild } from './native-children.windows';
 import { _ensureNativeTransforms } from './native-transforms.windows';
-type WindowsColor = Color & { windows: Windows.UI.Color, windowsArgb: number };
+type WindowsColor = Color & { windows: Windows.UI.Color; windowsArgb: number };
 
 // Windows.UI.Color is a plain {A,R,G,B} struct. Bridge reads fields directly, no WinRT call needed.
 const _defaultBackground: Windows.UI.Color = { A: 0, R: 0, G: 0, B: 0 } as unknown as Windows.UI.Color;
@@ -47,12 +48,11 @@ const _winColorCache = new Map<number, Windows.UI.Color>();
 function _argbToWinColor(argb: number): Windows.UI.Color {
 	const cached = _winColorCache.get(argb);
 	if (cached !== undefined) return cached;
-	const c = { A: (argb >>> 24) & 0xFF, R: (argb >> 16) & 0xFF, G: (argb >> 8) & 0xFF, B: argb & 0xFF } as unknown as Windows.UI.Color;
+	const c = { A: (argb >>> 24) & 0xff, R: (argb >> 16) & 0xff, G: (argb >> 8) & 0xff, B: argb & 0xff } as unknown as Windows.UI.Color;
 	if (_winColorCache.size >= 32) _winColorCache.delete(_winColorCache.keys().next().value);
 	_winColorCache.set(argb, c);
 	return c;
 }
-
 
 // Parse a CSS clip-path dimension value: "50%"→fraction of totalDip, "10px"→px/density, "10"→raw DIP.
 function _parseClipDim(val: string, totalDip: number, density: number): number {
@@ -66,7 +66,9 @@ function _parseClipDim(val: string, totalDip: number, density: number): number {
 // repeat-y, incl. the two-value 'repeat repeat'). WinUI's ImageBrush can't tile, so these go through
 // TileHelper. 'space'/'round' aren't implemented and fall through to the plain (no-repeat) path.
 function _isTilingRepeat(repeat: unknown): boolean {
-	const r = String(repeat ?? '').toLowerCase().trim();
+	const r = String(repeat ?? '')
+		.toLowerCase()
+		.trim();
 	return r === 'repeat' || r === 'repeat-x' || r === 'repeat-y' || r === 'repeat repeat';
 }
 
@@ -74,7 +76,9 @@ function _resolveToWinColor(color: any): Windows.UI.Color | null {
 	if (!color) return null;
 
 	if (typeof color.windows !== 'undefined') {
-		try { return color.windows; } catch (_e) { }
+		try {
+			return color.windows;
+		} catch (_e) {}
 	}
 
 	if (typeof color.A === 'number' && typeof color.R === 'number') {
@@ -88,36 +92,41 @@ function _resolveToWinColor(color: any): Windows.UI.Color | null {
 	if (typeof color === 'string') {
 		try {
 			return new Color(color).windows;
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 	return null;
 }
 
-
 const hidden = Symbol('[[hidden]]');
 function setVisibility(nativeView: Xaml.UIElement & { [hidden]?: boolean }, value: CoreTypes.VisibilityType) {
 	switch (value) {
-		case "collapse":
-		case "collapsed":
+		case 'collapse':
+		case 'collapsed':
 			nativeView[hidden] = true;
 			nativeView.Visibility = Xaml.Visibility.Collapsed;
-			try { (nativeView as any).IsHitTestVisible = true; } catch (_e) { } // moot while collapsed; correct once shown
+			try {
+				(nativeView as any).IsHitTestVisible = true;
+			} catch (_e) {} // moot while collapsed; correct once shown
 			break;
-		case "hidden":
+		case 'hidden':
 			// 'hidden' = invisible but STILL TAKES LAYOUT SPACE. Must stay Visibility=Visible (not
 			// Collapsed). An invisible element that still captures pointer input blocks taps on whatever
 			// it overlaps, so also disable hit-testing.
 			nativeView[hidden] = true;
 			nativeView.Opacity = 0;
 			nativeView.Visibility = Xaml.Visibility.Visible;
-			try { (nativeView as any).IsHitTestVisible = false; } catch (_e) { }
+			try {
+				(nativeView as any).IsHitTestVisible = false;
+			} catch (_e) {}
 			break;
-		case "visible":
+		case 'visible':
 			if (!nativeView[hidden]) return; // symbol unset = native default (Visible/Opacity=1/HitTest=true). Skip 4 WinRT calls
 			nativeView[hidden] = false;
 			nativeView.Opacity = 1;
 			nativeView.Visibility = Xaml.Visibility.Visible;
-			try { (nativeView as any).IsHitTestVisible = true; } catch (_e) { } // restore (in case it was 'hidden' before)
+			try {
+				(nativeView as any).IsHitTestVisible = true;
+			} catch (_e) {} // restore (in case it was 'hidden' before)
 			break;
 		default:
 	}
@@ -126,14 +135,14 @@ function setVisibility(nativeView: Xaml.UIElement & { [hidden]?: boolean }, valu
 function getVisibility(nativeView: Xaml.UIElement & { [hidden]?: boolean }): CoreTypes.VisibilityType {
 	if (nativeView[hidden]) {
 		if (nativeView.Opacity === 0) {
-			return "hidden";
+			return 'hidden';
 		} else {
 			if (nativeView.Visibility === Xaml.Visibility.Collapsed) {
-				return "collapse";
+				return 'collapse';
 			}
 		}
 	}
-	return "visible";
+	return 'visible';
 }
 
 // Box-shadow uses native Microsoft.UI.Composition DropShadow (GPU, per element). Shadow hosts are
@@ -202,10 +211,14 @@ class CompositionBorderHandler {
 			this._bottomBrush = c.CreateColorBrush();
 			this._leftBrush = c.CreateColorBrush();
 			this._rightBrush = c.CreateColorBrush();
-			this._top = c.CreateSpriteVisual(); this._top.Brush = this._topBrush;
-			this._bottom = c.CreateSpriteVisual(); this._bottom.Brush = this._bottomBrush;
-			this._left = c.CreateSpriteVisual(); this._left.Brush = this._leftBrush;
-			this._right = c.CreateSpriteVisual(); this._right.Brush = this._rightBrush;
+			this._top = c.CreateSpriteVisual();
+			this._top.Brush = this._topBrush;
+			this._bottom = c.CreateSpriteVisual();
+			this._bottom.Brush = this._bottomBrush;
+			this._left = c.CreateSpriteVisual();
+			this._left.Brush = this._leftBrush;
+			this._right = c.CreateSpriteVisual();
+			this._right.Brush = this._rightBrush;
 			this._container.Children.InsertAtTop(this._top);
 			this._container.Children.InsertAtTop(this._bottom);
 			this._container.Children.InsertAtTop(this._left);
@@ -232,7 +245,7 @@ class CompositionBorderHandler {
 			const anim = this._rootVisual.Compositor.CreateExpressionAnimation(expr);
 			anim.SetReferenceParameter('host', this._rootVisual);
 			target.StartAnimation(prop, anim);
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Four explicitly-sized SpriteVisuals (one per side) for per-side widths/colors; rounded geometric
@@ -250,7 +263,10 @@ class CompositionBorderHandler {
 		if (!this._ensureBorderSprites()) return;
 		try {
 			const N = Windows.Foundation.Numerics;
-			const tWc = Math.max(0, tW), rWc = Math.max(0, rW), bWc = Math.max(0, bW), lWc = Math.max(0, lW);
+			const tWc = Math.max(0, tW),
+				rWc = Math.max(0, rW),
+				bWc = Math.max(0, bW),
+				lWc = Math.max(0, lW);
 			const midH = Math.max(0, h - tWc - bWc);
 
 			this._top.Offset = new N.Vector3(0, 0, 0);
@@ -278,10 +294,12 @@ class CompositionBorderHandler {
 				this._clipGeometry.Size = new N.Vector2(w, h);
 				this._clipGeometry.CornerRadius = new N.Vector2(radius, radius);
 			} else if (this._clipGeometry) {
-				try { this._container.Clip = null as never; } catch (_e) { }
+				try {
+					this._container.Clip = null as never;
+				} catch (_e) {}
 				this._clipGeometry = null;
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	ClearBorder(): void {
@@ -290,12 +308,17 @@ class CompositionBorderHandler {
 		this._lastBorderUpdateSig = 'none';
 		try {
 			const z = new Windows.Foundation.Numerics.Vector2(0, 0);
-			this._top.Size = z; this._bottom.Size = z; this._left.Size = z; this._right.Size = z;
+			this._top.Size = z;
+			this._bottom.Size = z;
+			this._left.Size = z;
+			this._right.Size = z;
 			if (this._clipGeometry) {
-				try { this._container.Clip = null as never; } catch (_e) { }
+				try {
+					this._container.Clip = null as never;
+				} catch (_e) {}
 				this._clipGeometry = null;
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	UpdateBoxShadow(shadows: BoxShadow[] | BoxShadow | null, cornerRadius = 0): void {
@@ -306,7 +329,7 @@ class CompositionBorderHandler {
 			return;
 		}
 		try {
-			const list = shadows == null ? [] : (Array.isArray(shadows) ? shadows : [shadows]);
+			const list = shadows == null ? [] : Array.isArray(shadows) ? shadows : [shadows];
 
 			// No shadows → clear (only mutate tree if we currently have images).
 			if (!list.length) {
@@ -329,20 +352,21 @@ class CompositionBorderHandler {
 			// layout. Only mutate the XAML tree when the shadow config changes; when only w×h changes
 			// (size-only path) update Compositor objects in-place. Key on pure-JS `.argb`, not `.windows`
 			// (which calls ColorHelper.FromArgb() + 4 struct reads per shadow color on every call).
-			const configSig = `${cornerRadius}|` + list.map((s) => {
-				const a = (s.color as any)?.argb ?? 0;
-				return `${a}:${s.offsetX || 0},${s.offsetY || 0},${s.blurRadius || 0},${s.spreadRadius || 0}`;
-			}).join(';');
+			const configSig =
+				`${cornerRadius}|` +
+				list
+					.map((s) => {
+						const a = (s.color as any)?.argb ?? 0;
+						return `${a}:${s.offsetX || 0},${s.offsetY || 0},${s.blurRadius || 0},${s.spreadRadius || 0}`;
+					})
+					.join(';');
 			const sig = `${Math.round(w)}x${Math.round(h)}|${configSig}`;
 			if (sig === this._lastShadowSig && this._shadowImages.length > 0) {
 				return;
 			}
 
 			// Fast path: only w×h changed, same shadow config, same count → update sizes in-place.
-			const configUnchanged = configSig === this._lastShadowConfigSig
-				&& this._shadowImages.length === list.length
-				&& this._shadowEntries.length === list.length
-				&& this._shadowImages.length > 0;
+			const configUnchanged = configSig === this._lastShadowConfigSig && this._shadowImages.length === list.length && this._shadowEntries.length === list.length && this._shadowImages.length > 0;
 			this._lastShadowSig = sig;
 			// _lastShadowConfigSig is set AFTER _removeShadowImages() in the full-rebuild path so that
 			// a mid-rebuild exception can't leave a stale configSig that fools the fast path.
@@ -364,7 +388,9 @@ class CompositionBorderHandler {
 						entry.geo.Size = new N.Vector2(cw, chh);
 					}
 					return; // no tree mutation needed
-				} catch (_e) { /* fall through to full rebuild on error */ }
+				} catch (_e) {
+					/* fall through to full rebuild on error */
+				}
 			}
 
 			this._removeShadowImages();
@@ -405,7 +431,7 @@ class CompositionBorderHandler {
 					G.SetColumn(host, G.GetColumn(el));
 					G.SetRowSpan(host, G.GetRowSpan(el));
 					G.SetColumnSpan(host, G.GetColumnSpan(el));
-				} catch (_e) { }
+				} catch (_e) {}
 
 				built.push(entry);
 			}
@@ -423,10 +449,10 @@ class CompositionBorderHandler {
 					kids.InsertAt(idx, entry.host);
 				}
 			}
-			this._shadowImages = built.map(e => e.host);
-			this._shadowEntries = built.map(e => ({ layer: e.layer, shapeVisual: e.shapeVisual, geo: e.geo }));
+			this._shadowImages = built.map((e) => e.host);
+			this._shadowEntries = built.map((e) => ({ layer: e.layer, shapeVisual: e.shapeVisual, geo: e.geo }));
 			this._shadowKids = kids; // remember the exact collection for removal (el.Parent is unreliable later)
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Element-sized host carrying one DropShadow per CSS box-shadow entry. The opaque shadow caster is
@@ -455,7 +481,9 @@ class CompositionBorderHandler {
 			const host = new Xaml.Controls.Border();
 			host.Width = w;
 			host.Height = h;
-			try { (host as Xaml.UIElement).IsHitTestVisible = false; } catch (_e) { }
+			try {
+				(host as Xaml.UIElement).IsHitTestVisible = false;
+			} catch (_e) {}
 
 			const ECP = Xaml.Hosting.ElementCompositionPreview;
 			const c = ECP.GetElementVisual(host).Compositor;
@@ -512,10 +540,12 @@ class CompositionBorderHandler {
 			for (let k = 1; k <= count; k++) {
 				const idx = elIdx - k;
 				if (idx >= 0) {
-					try { kids.RemoveAt(idx); } catch (_e) { }
+					try {
+						kids.RemoveAt(idx);
+					} catch (_e) {}
 				}
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Per-side ("colorful") border drawn as a bitmap overlay on top of the element. Pass null to clear.
@@ -565,7 +595,7 @@ class CompositionBorderHandler {
 				G.SetColumn(img, G.GetColumn(el));
 				G.SetRowSpan(img, G.GetRowSpan(el));
 				G.SetColumnSpan(img, G.GetColumnSpan(el));
-			} catch (_e) { }
+			} catch (_e) {}
 			// Insert immediately AFTER the element (just above it in z-order).
 			const elIdx = nativeChildIndex(kids as never, el);
 			if (elIdx < 0 || elIdx + 1 >= kids.Size) {
@@ -575,7 +605,7 @@ class CompositionBorderHandler {
 			}
 			this._borderKids = kids;
 			this._borderOverlayActive = true;
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	private _removeBorderOverlay(): void {
@@ -597,20 +627,28 @@ class CompositionBorderHandler {
 			} else if (kids.Size > 0) {
 				kids.RemoveAt(kids.Size - 1); // was appended as last
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	Free(): void {
 		this._removeShadowImages();
 		this._removeBorderOverlay();
 		if (this._element) {
-			try { Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(this._element, null as never); } catch (_e) { }
+			try {
+				Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(this._element, null as never);
+			} catch (_e) {}
 		}
 		this._element = null;
 		this._rootVisual = null;
 		this._container = null;
-		this._top = null; this._bottom = null; this._left = null; this._right = null;
-		this._topBrush = null; this._bottomBrush = null; this._leftBrush = null; this._rightBrush = null;
+		this._top = null;
+		this._bottom = null;
+		this._left = null;
+		this._right = null;
+		this._topBrush = null;
+		this._bottomBrush = null;
+		this._leftBrush = null;
+		this._rightBrush = null;
 	}
 }
 
@@ -634,15 +672,15 @@ export class View extends ViewCommon {
 	// IMPORTANT: all sigs are value-based (not object-reference-based) because Background uses a clone pattern:
 	// every withBorderWidth/withBorderRadius/withColor call creates a new object, so reference equality
 	// is always false and would never skip anything.
-	private _lastStaticSig: string | null = null;  // skip color/gradient rebuild when color+image unchanged
-	private _lastRadiusSig: string | null = null;  // skip CornerRadius set when unchanged
-	private _lastBorderSig: string | null = null;  // skip BorderThickness/UpdateBorder when unchanged
+	private _lastStaticSig: string | null = null; // skip color/gradient rebuild when color+image unchanged
+	private _lastRadiusSig: string | null = null; // skip CornerRadius set when unchanged
+	private _lastBorderSig: string | null = null; // skip BorderThickness/UpdateBorder when unchanged
 	private _lastSizeDepSig: string | null = null; // skip ALL of Phase 2 when no size-dependent input changed (color-only rebind)
 	private _isNativeButton: boolean | null = null;
-	private _lastMarginSig: string | null = null;  // coalesce the 4 individual margin setNative calls into 1 WinRT set
+	private _lastMarginSig: string | null = null; // coalesce the 4 individual margin setNative calls into 1 WinRT set
 	private _lastPaddingSig: string | null = null; // coalesce the 4 individual padding setNative calls into 1 WinRT set
-	private _lastClipSig: string | null = null;    // skip clip-path rebuild when shape+dims unchanged
-	private _lastTileSig: string | null = null;    // skip background-repeat tile rebuild when image+repeat+size unchanged
+	private _lastClipSig: string | null = null; // skip clip-path rebuild when shape+dims unchanged
+	private _lastTileSig: string | null = null; // skip background-repeat tile rebuild when image+repeat+size unchanged
 	private _tileBytesCache = new Map<string, Windows.Storage.Streams.IBuffer>(); // url → encoded source bytes (read once)
 	_colorAnimBrush: any = null; // the current SolidColorBrush used as Background; lets animation reuse it without QI
 
@@ -703,7 +741,7 @@ export class View extends ViewCommon {
 				Xaml.Controls.Canvas.SetLeft(native, l);
 				Xaml.Controls.Canvas.SetTop(native, t);
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 
 		try {
 			if (w > 0) {
@@ -712,7 +750,7 @@ export class View extends ViewCommon {
 			if (h > 0) {
 				native.Height = h;
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	_redrawNativeBackground(value: any): void {
@@ -724,13 +762,7 @@ export class View extends ViewCommon {
 
 		// Wire size watcher for size-dependent backgrounds (border/shadow/clip/radius/image). Not wired
 		// on every view so plain views skip SizeChanged and fast scroll stays cheap.
-		const depends = !!(
-			(background.borderTopWidth || background.borderRightWidth || background.borderBottomWidth || background.borderLeftWidth) ||
-			(background.clipPath) ||
-			(background.image && background.image !== 'none') ||
-			(typeof background.hasBorderRadius === 'function' && background.hasBorderRadius()) ||
-			(typeof background.hasBoxShadows === 'function' && background.hasBoxShadows())
-		);
+		const depends = !!(background.borderTopWidth || background.borderRightWidth || background.borderBottomWidth || background.borderLeftWidth || background.clipPath || (background.image && background.image !== 'none') || (typeof background.hasBorderRadius === 'function' && background.hasBorderRadius()) || (typeof background.hasBoxShadows === 'function' && background.hasBoxShadows()));
 		if (depends) {
 			this._ensureSizeWatch();
 		}
@@ -794,7 +826,9 @@ export class View extends ViewCommon {
 					brush.MappingMode = Xaml.Media.BrushMappingMode.RelativeToBoundingBox;
 					native.Background = brush;
 					this._colorAnimBrush = null; // background is now a gradient. No reusable solid brush
-				} catch (_e) { /* fallback to solid color below */ }
+				} catch (_e) {
+					/* fallback to solid color below */
+				}
 			} else if (background.image && typeof background.image === 'string' && background.image !== 'none') {
 				// Raster background-image: url(...). A repeating background needs the element's pixel
 				// size to build the tiled bitmap, so it's deferred to the size-dependent phase below;
@@ -823,9 +857,15 @@ export class View extends ViewCommon {
 							// instance so the template binding picks up our colour. (Only for actual Buttons.
 							// Resources.Insert on a non-Button creates a useless ResourceDictionary.)
 							if (this._nativeIsButton()) {
-								try { native.Resources.Insert('ButtonBackground', brush); } catch (_re) { }
-								try { native.Resources.Insert('ButtonBackgroundPointerOver', brush); } catch (_re) { }
-								try { native.Resources.Insert('ButtonBackgroundPressed', brush); } catch (_re) { }
+								try {
+									native.Resources.Insert('ButtonBackground', brush);
+								} catch (_re) {}
+								try {
+									native.Resources.Insert('ButtonBackgroundPointerOver', brush);
+								} catch (_re) {}
+								try {
+									native.Resources.Insert('ButtonBackgroundPressed', brush);
+								} catch (_re) {}
 							}
 						}
 					} catch (bgErr) {
@@ -926,15 +966,10 @@ export class View extends ViewCommon {
 						const radiusDp = layout.toDeviceIndependentPixels(radius);
 						native.CornerRadius = Xaml.CornerRadiusHelper.FromUniformRadius(radiusDp);
 					} else {
-						native.CornerRadius = Xaml.CornerRadiusHelper.FromRadii(
-							layout.toDeviceIndependentPixels(tlr),
-							layout.toDeviceIndependentPixels(trr),
-							layout.toDeviceIndependentPixels(brr),
-							layout.toDeviceIndependentPixels(blr)
-						);
+						native.CornerRadius = Xaml.CornerRadiusHelper.FromRadii(layout.toDeviceIndependentPixels(tlr), layout.toDeviceIndependentPixels(trr), layout.toDeviceIndependentPixels(brr), layout.toDeviceIndependentPixels(blr));
 					}
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 		}
 
 		// Border rendering: XAML-native path (BorderThickness + BorderBrush) or composition path.
@@ -962,30 +997,34 @@ export class View extends ViewCommon {
 							if (anyWidth) {
 								native.BorderThickness = { Left: lW, Top: tW, Right: rW, Bottom: bW } as any;
 								// All 4 colors are equal (enforced by needsComposition → use top as canonical).
-								const borderBrush = tCArgb
-									? new Xaml.Media.SolidColorBrush(_argbToWinColor(tCArgb))
-									: null;
+								const borderBrush = tCArgb ? new Xaml.Media.SolidColorBrush(_argbToWinColor(tCArgb)) : null;
 								native.BorderBrush = borderBrush;
 								// Button VSM overrides BorderBrush via {ThemeResource ButtonBorderBrush}.
 								// Insert into the instance ResourceDictionary so the binding resolves our value.
 								if (this._nativeIsButton() && borderBrush) {
-									try { native.Resources.Insert('ButtonBorderBrush', borderBrush); } catch (_re) { }
-									try { native.Resources.Insert('ButtonBorderBrushPointerOver', borderBrush); } catch (_re) { }
-									try { native.Resources.Insert('ButtonBorderBrushPressed', borderBrush); } catch (_re) { }
+									try {
+										native.Resources.Insert('ButtonBorderBrush', borderBrush);
+									} catch (_re) {}
+									try {
+										native.Resources.Insert('ButtonBorderBrushPointerOver', borderBrush);
+									} catch (_re) {}
+									try {
+										native.Resources.Insert('ButtonBorderBrushPressed', borderBrush);
+									} catch (_re) {}
 								}
 							} else {
 								native.BorderThickness = { Left: 0, Top: 0, Right: 0, Bottom: 0 } as any;
 								native.BorderBrush = null;
 							}
 						}
-					} catch (_e) { }
+					} catch (_e) {}
 				} else {
 					// Composition path: clear native XAML border (composition draws its own).
 					try {
 						if ('BorderThickness' in native) {
 							native.BorderThickness = { Left: 0, Top: 0, Right: 0, Bottom: 0 } as any;
 						}
-					} catch (_e) { }
+					} catch (_e) {}
 					this._viewCompositionHandler?.UpdateColorfulBorder(null);
 				}
 			}
@@ -1000,7 +1039,7 @@ export class View extends ViewCommon {
 					this._viewCompositionHandler.ClearBorder();
 				}
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 
 		this._nativeBackgroundState = 'drawn';
 
@@ -1025,10 +1064,12 @@ export class View extends ViewCommon {
 					this._lastClipSig = sig;
 					this._applyClipGeometry(native, clipPath instanceof ClipPathFunction ? clipPath : null, aw, ah);
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 		} else if (this._lastClipSig !== null) {
 			this._lastClipSig = null;
-			try { NativeScript.Widgets.ClipHelper.ClearClip(native); } catch (_e) { }
+			try {
+				NativeScript.Widgets.ClipHelper.ClearClip(native);
+			} catch (_e) {}
 		}
 
 		// CSS background-repeat tiling. WinUI's ImageBrush can't tile, so the C++ TileHelper renders a
@@ -1087,13 +1128,21 @@ export class View extends ViewCommon {
 					const brush = new Media.ImageBrush();
 					brush.ImageSource = bmp;
 					// The tiled bitmap is exactly the element's pixel size, so Fill maps it 1:1.
-					try { brush.Stretch = Media.Stretch.Fill; } catch (_e) { }
+					try {
+						brush.Stretch = Media.Stretch.Fill;
+					} catch (_e) {}
 					native.Background = brush;
-					try { native.Resources.Insert('ButtonBackground', brush); } catch (_e) { }
-					try { native.Resources.Insert('ButtonBackgroundPointerOver', brush); } catch (_e) { }
-					try { native.Resources.Insert('ButtonBackgroundPressed', brush); } catch (_e) { }
+					try {
+						native.Resources.Insert('ButtonBackground', brush);
+					} catch (_e) {}
+					try {
+						native.Resources.Insert('ButtonBackgroundPointerOver', brush);
+					} catch (_e) {}
+					try {
+						native.Resources.Insert('ButtonBackgroundPressed', brush);
+					} catch (_e) {}
 				})
-				.catch(() => { });
+				.catch(() => {});
 		};
 
 		const cached = this._tileBytesCache.get(path);
@@ -1108,7 +1157,7 @@ export class View extends ViewCommon {
 				this._tileBytesCache.set(path, bytes);
 				applyTiled(bytes);
 			})
-			.catch(() => { });
+			.catch(() => {});
 	}
 
 	// Last layout size we reacted to. LayoutUpdated fires on every layout pass (including scrolling);
@@ -1254,24 +1303,18 @@ export class View extends ViewCommon {
 
 			if (shape === 'rect') {
 				const parts = rule.trim().split(/\s+/);
-				const top    = dim(parts[0] || '0', h);
-				const right  = dim(parts[1] || String(w), w);
+				const top = dim(parts[0] || '0', h);
+				const right = dim(parts[1] || String(w), w);
 				const bottom = dim(parts[2] || String(h), h);
-				const left   = dim(parts[3] || '0', w);
-				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(
-					native, left, top,
-					Math.max(0, right - left), Math.max(0, bottom - top),
-					0, 0);
+				const left = dim(parts[3] || '0', w);
+				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(native, left, top, Math.max(0, right - left), Math.max(0, bottom - top), 0, 0);
 			} else if (shape === 'inset') {
 				const parts = rule.trim().split(/\s+/);
 				const t = dim(parts[0] || '0', h);
 				const r = dim(parts.length >= 2 ? parts[1] : parts[0], w);
 				const b = dim(parts.length >= 3 ? parts[2] : parts[0], h);
-				const l = dim(parts.length >= 4 ? parts[3] : (parts.length >= 2 ? parts[1] : parts[0]), w);
-				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(
-					native, l, t,
-					Math.max(0, w - l - r), Math.max(0, h - t - b),
-					0, 0);
+				const l = dim(parts.length >= 4 ? parts[3] : parts.length >= 2 ? parts[1] : parts[0], w);
+				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(native, l, t, Math.max(0, w - l - r), Math.max(0, h - t - b), 0, 0);
 			} else if (shape === 'circle') {
 				const m = rule.trim().match(/^([^\s]+)\s+at\s+([^\s]+)\s+([^\s]+)$/i);
 				// CSS circle() percentage radius resolves against min(width,height)/2 (matches iOS/Android).
@@ -1283,12 +1326,10 @@ export class View extends ViewCommon {
 					cy = dim(m[3], h);
 				} else {
 					radius = dim(rule.trim(), radiusRef);
-					cx = w / 2; cy = h / 2;
+					cx = w / 2;
+					cy = h / 2;
 				}
-				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(
-					native, cx - radius, cy - radius,
-					radius * 2, radius * 2,
-					radius, radius);
+				NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(native, cx - radius, cy - radius, radius * 2, radius * 2, radius, radius);
 			} else if (shape === 'ellipse') {
 				const m = rule.trim().match(/^([^\s]+)\s+([^\s]+)\s+at\s+([^\s]+)\s+([^\s]+)$/i);
 				if (m) {
@@ -1296,16 +1337,13 @@ export class View extends ViewCommon {
 					const ry = dim(m[2], h);
 					const cx = dim(m[3], w);
 					const cy = dim(m[4], h);
-					NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(
-						native, cx - rx, cy - ry,
-						rx * 2, ry * 2,
-						rx, ry);
+					NativeScript.Widgets.ClipHelper.ApplyRoundedRectClip(native, cx - rx, cy - ry, rx * 2, ry * 2, rx, ry);
 				}
 			} else if (shape === 'polygon') {
 				// Direct2D path via C++ helper. No Win2D NuGet needed.
 				NativeScript.Widgets.ClipHelper.ApplyPolygonClip(native, w, h, rule, density);
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Renders CSS background-image as a native ImageBrush. Resolves NS path forms (res://, ~/, data:,
@@ -1321,7 +1359,7 @@ export class View extends ViewCommon {
 				try {
 					const winColor = background && background.color ? _resolveToWinColor(background.color) : null;
 					native.Background = winColor ? new Media.SolidColorBrush(winColor) : null;
-				} catch (_e) { }
+				} catch (_e) {}
 				return;
 			}
 			try {
@@ -1339,19 +1377,25 @@ export class View extends ViewCommon {
 					} else {
 						brush.Stretch = Media.Stretch.None;
 					}
-				} catch (_e) { }
+				} catch (_e) {}
 				// Map background-position keywords → alignment (CSS default is top-left).
 				const pos = (background.position || '').toString().toLowerCase();
 				try {
 					brush.AlignmentX = pos.includes('right') ? Media.AlignmentX.Right : pos.includes('center') ? Media.AlignmentX.Center : Media.AlignmentX.Left;
 					brush.AlignmentY = pos.includes('bottom') ? Media.AlignmentY.Bottom : pos.includes('center') ? Media.AlignmentY.Center : Media.AlignmentY.Top;
-				} catch (_e) { }
+				} catch (_e) {}
 				native.Background = brush;
 				// Buttons ignore Background in their default template (VSM); override the template brush too.
-				try { (native as any).Resources.Insert('ButtonBackground', brush); } catch (_e) { }
-				try { (native as any).Resources.Insert('ButtonBackgroundPointerOver', brush); } catch (_e) { }
-				try { (native as any).Resources.Insert('ButtonBackgroundPressed', brush); } catch (_e) { }
-			} catch (_e) { }
+				try {
+					(native as any).Resources.Insert('ButtonBackground', brush);
+				} catch (_e) {}
+				try {
+					(native as any).Resources.Insert('ButtonBackgroundPointerOver', brush);
+				} catch (_e) {}
+				try {
+					(native as any).Resources.Insert('ButtonBackgroundPressed', brush);
+				} catch (_e) {}
+			} catch (_e) {}
 		};
 
 		try {
@@ -1368,7 +1412,9 @@ export class View extends ViewCommon {
 				const is = ImageSource.fromBase64Sync(url.replace(/^data:[^,]*,/, ''));
 				apply(is && (is as any).windows);
 			} else if (/^https?:/i.test(url)) {
-				ImageSource.fromUrl(url).then((is) => apply(is && (is as any).windows)).catch(() => { });
+				ImageSource.fromUrl(url)
+					.then((is) => apply(is && (is as any).windows))
+					.catch(() => {});
 			} else if (url.startsWith('res://')) {
 				const is = ImageSource.fromResourceSync(url);
 				apply(is && (is as any).windows);
@@ -1376,7 +1422,7 @@ export class View extends ViewCommon {
 				const is = ImageSource.fromFileSync(url);
 				apply(is && (is as any).windows);
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	// Lazily wire SizeChanged via asDelegate (the only event that reliably subscribes in this host;
@@ -1396,8 +1442,14 @@ export class View extends ViewCommon {
 			// Setting Width/Height from within a SizeChanged handler mutates the layout tree
 			// mid-pass and triggers XAML's LayoutCycleException (0x80000003 fail-fast).
 			// The deferred _onSizeChanged() path calls it safely after the layout pass ends.
-			let w = NaN, h = NaN;
-			try { w = n.ActualWidth; h = n.ActualHeight; } catch (_e) { return; }
+			let w = NaN,
+				h = NaN;
+			try {
+				w = n.ActualWidth;
+				h = n.ActualHeight;
+			} catch (_e) {
+				return;
+			}
 			if (Math.abs(w - owner._lastLayoutW) < 0.5 && Math.abs(h - owner._lastLayoutH) < 0.5) {
 				return; // size unchanged (e.g. scrolling): nothing to redraw
 			}
@@ -1411,16 +1463,22 @@ export class View extends ViewCommon {
 				const o = ref.deref();
 				if (!o) return;
 				o._sizeRedrawPending = false;
-				try { o._onSizeChanged(); } catch (_e) { }
-				try { o._notifyLayoutChanged(); } catch (_e) { }
+				try {
+					o._onSizeChanged();
+				} catch (_e) {}
+				try {
+					o._notifyLayoutChanged();
+				} catch (_e) {}
 			}, 0);
 		};
 		try {
 			this._sizeChangedDelegate = NSWinRT.asDelegate(`${XAML_NS}.SizeChangedEventHandler`, onSize);
 			nv.SizeChanged = this._sizeChangedDelegate;
-		} catch (_e) { }
+		} catch (_e) {}
 		// Apply immediately + once on load (covers percent before SizeChanged fires).
-		try { this._applyPercentSizing(); } catch (_e) { }
+		try {
+			this._applyPercentSizing();
+		} catch (_e) {}
 	}
 
 	private _easeOutCubic(t: number) {
@@ -1430,7 +1488,7 @@ export class View extends ViewCommon {
 	private _animateNativeOpacity(nativeElem: any, from: number, to: number, durationMs: number, done?: () => void) {
 		try {
 			nativeElem.Opacity = from;
-		} catch (_e) { }
+		} catch (_e) {}
 
 		const start = Date.now();
 		const step = () => {
@@ -1438,7 +1496,9 @@ export class View extends ViewCommon {
 			const elapsed = now - start;
 			const t = Math.min(1, elapsed / Math.max(1, durationMs));
 			const val = from + (to - from) * this._easeOutCubic(t);
-			try { nativeElem.Opacity = val; } catch (_e) { }
+			try {
+				nativeElem.Opacity = val;
+			} catch (_e) {}
 			if (t < 1) {
 				if (typeof requestAnimationFrame === 'function') {
 					requestAnimationFrame(step as any);
@@ -1485,7 +1545,9 @@ export class View extends ViewCommon {
 			return;
 		}
 
-		try { this._applyPercentSizing(); } catch (_e) { }
+		try {
+			this._applyPercentSizing();
+		} catch (_e) {}
 
 		const background = this.style.backgroundInternal;
 		// Any border width makes the background size-dependent (composition border needs measured size).
@@ -1513,10 +1575,8 @@ export class View extends ViewCommon {
 				const location = Xaml.PointHelper.FromCoordinates(0, 0);
 				const size = Xaml.SizeHelper.FromDimensions(w, h);
 				rectGeom.Rect = Xaml.RectHelper.FromLocationAndSize(location, size);
-
 			}
-
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	/**
@@ -1543,15 +1603,15 @@ export class View extends ViewCommon {
 			// parent is 0 causes nested height="100%" views to overflow the container and cover
 			// sibling rows; LayoutUpdated fires again once the parent is properly sized.
 			if (this._percentWidth != null && parentWidth > 0) {
-				const w = parentWidth * (this._percentWidth);
+				const w = parentWidth * this._percentWidth;
 				nativeView.Width = isFinite(w) ? w : NaN;
 			}
 
 			if (this._percentHeight != null && parentHeight > 0) {
-				const h = parentHeight * (this._percentHeight);
+				const h = parentHeight * this._percentHeight;
 				nativeView.Height = isFinite(h) ? h : NaN;
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	[backgroundInternalProperty.getDefault](): any {
@@ -1586,15 +1646,15 @@ export class View extends ViewCommon {
 				// a Stretch child the remaining bounded extent; Grid Stretch fills the cell).
 				(this.nativeViewProtected as any).HorizontalAlignment = 3; // Stretch
 			} else {
-				try { this._applyPercentSizing(); } catch (_e) { }
+				try {
+					this._applyPercentSizing();
+				} catch (_e) {}
 			}
 			// Feed FlexBasisPercent so the C++ FlexboxLayout panel's MeasureOverride sets
 			// item.MainSize = containerWidth * pct, which triggers a line break on flexWrap:wrap.
 			// pct is stored as a 0..1 fraction; the C++ property expects 0..100.
 			try {
-				(NativeScript as any).Widgets.FlexboxLayout.SetFlexBasisPercent(
-					this.nativeViewProtected as any, pct * 100
-				);
+				(NativeScript as any).Widgets.FlexboxLayout.SetFlexBasisPercent(this.nativeViewProtected as any, pct * 100);
 			} catch (_e) {}
 			return;
 		}
@@ -1603,9 +1663,7 @@ export class View extends ViewCommon {
 		if (this.parent instanceof View) this.parent._setChildPercentSize(this, true, null);
 		// Clear any previously set flex-basis so the C++ widget falls back to DesiredSize.
 		try {
-			(NativeScript as any).Widgets.FlexboxLayout.SetFlexBasisPercent(
-				this.nativeViewProtected as any, -1
-			);
+			(NativeScript as any).Widgets.FlexboxLayout.SetFlexBasisPercent(this.nativeViewProtected as any, -1);
 		} catch (_e) {}
 		this.nativeViewProtected.Width = toXamlLength(value);
 	}
@@ -1632,9 +1690,13 @@ export class View extends ViewCommon {
 				(this.nativeViewProtected as any).VerticalAlignment = 3; // Stretch
 				// VerticalAlignment is ARRANGE-only; changing it doesn't re-run MeasureOverride.
 				// Force a re-measure so the panel re-evaluates this child as a fill child.
-				try { this.nativeViewProtected.InvalidateMeasure(); } catch (_e) { }
+				try {
+					this.nativeViewProtected.InvalidateMeasure();
+				} catch (_e) {}
 			} else {
-				try { this._applyPercentSizing(); } catch (_e) { }
+				try {
+					this._applyPercentSizing();
+				} catch (_e) {}
 			}
 			return;
 		}
@@ -1666,7 +1728,6 @@ export class View extends ViewCommon {
 		}
 	}
 
-
 	[hiddenProperty.getDefault](): boolean {
 		return getVisibility(this.nativeViewProtected as any) !== 'visible';
 	}
@@ -1674,7 +1735,6 @@ export class View extends ViewCommon {
 	[hiddenProperty.setNative](value: boolean) {
 		setVisibility(this.nativeViewProtected as any, value ? 'hidden' : 'visible');
 	}
-
 
 	[visibilityProperty.setNative](value: CoreTypes.VisibilityType) {
 		if (this.nativeViewProtected) {
@@ -1721,17 +1781,25 @@ export class View extends ViewCommon {
 			// object via the bridge's append_struct_object_bytes path (same as Windows.UI.Color).
 			// Saves the ThicknessHelper.FromLengths WinRT static call on every margin change.
 			(this.nativeViewProtected as any).Margin = { Left: l, Top: t, Right: r, Bottom: b } as any;
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	//@ts-ignore
-	[paddingTopProperty.setNative](_value: CoreTypes.LengthType) { this._applyPadding(); }
+	[paddingTopProperty.setNative](_value: CoreTypes.LengthType) {
+		this._applyPadding();
+	}
 	//@ts-ignore
-	[paddingRightProperty.setNative](_value: CoreTypes.LengthType) { this._applyPadding(); }
+	[paddingRightProperty.setNative](_value: CoreTypes.LengthType) {
+		this._applyPadding();
+	}
 	//@ts-ignore
-	[paddingBottomProperty.setNative](_value: CoreTypes.LengthType) { this._applyPadding(); }
+	[paddingBottomProperty.setNative](_value: CoreTypes.LengthType) {
+		this._applyPadding();
+	}
 	//@ts-ignore
-	[paddingLeftProperty.setNative](_value: CoreTypes.LengthType) { this._applyPadding(); }
+	[paddingLeftProperty.setNative](_value: CoreTypes.LengthType) {
+		this._applyPadding();
+	}
 
 	private _applyPadding(): void {
 		const native = this.nativeViewProtected as any;
@@ -1748,7 +1816,7 @@ export class View extends ViewCommon {
 			// XAML default Padding is {0,0,0,0}. Skip the WinRT call on the first zero-padding set.
 			if (l === 0 && t === 0 && r === 0 && b === 0 && prev === null) return;
 			native.Padding = { Left: l, Top: t, Right: r, Bottom: b } as any;
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	//@ts-ignore
@@ -1757,10 +1825,18 @@ export class View extends ViewCommon {
 		if (!native) return;
 		// WinUI HorizontalAlignment: Left=0, Center=1, Right=2, Stretch=3
 		switch (value) {
-			case 'left': native.HorizontalAlignment = 0; break;
-			case 'center': native.HorizontalAlignment = 1; break;
-			case 'right': native.HorizontalAlignment = 2; break;
-			case 'stretch': native.HorizontalAlignment = 3; break;
+			case 'left':
+				native.HorizontalAlignment = 0;
+				break;
+			case 'center':
+				native.HorizontalAlignment = 1;
+				break;
+			case 'right':
+				native.HorizontalAlignment = 2;
+				break;
+			case 'stretch':
+				native.HorizontalAlignment = 3;
+				break;
 		}
 	}
 
@@ -1770,11 +1846,21 @@ export class View extends ViewCommon {
 		if (!native) return;
 		// WinUI VerticalAlignment: Top=0, Center=1, Bottom=2, Stretch=3
 		switch (value as string) {
-			case 'top': native.VerticalAlignment = 0; break;
-			case 'middle': native.VerticalAlignment = 1; break;
-			case 'center': native.VerticalAlignment = 1; break;
-			case 'bottom': native.VerticalAlignment = 2; break;
-			case 'stretch': native.VerticalAlignment = 3; break;
+			case 'top':
+				native.VerticalAlignment = 0;
+				break;
+			case 'middle':
+				native.VerticalAlignment = 1;
+				break;
+			case 'center':
+				native.VerticalAlignment = 1;
+				break;
+			case 'bottom':
+				native.VerticalAlignment = 2;
+				break;
+			case 'stretch':
+				native.VerticalAlignment = 3;
+				break;
 		}
 	}
 
@@ -1783,11 +1869,15 @@ export class View extends ViewCommon {
 		if (!native) return 0.5;
 		try {
 			const origin = native.RenderTransformOrigin;
-			return origin ? origin.X ?? 0.5 : 0.5;
+			return origin ? (origin.X ?? 0.5) : 0.5;
 		} catch (_e) {
 			return 0.5;
 		}
 	}
+	[windowDragProperty.setNative](value: boolean) {
+		setDragView(this as unknown as View, value === true);
+	}
+
 	[originXProperty.setNative](value: number) {
 		try {
 			const native = this.nativeViewProtected as any;
@@ -1795,7 +1885,7 @@ export class View extends ViewCommon {
 			if (native && typeof Windows !== 'undefined' && Windows.UI && Xaml && Xaml.PointHelper) {
 				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(value, y);
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	[originYProperty.getDefault](): number {
@@ -1803,7 +1893,7 @@ export class View extends ViewCommon {
 		if (!native) return 0.5;
 		try {
 			const origin = native.RenderTransformOrigin;
-			return origin ? origin.Y ?? 0.5 : 0.5;
+			return origin ? (origin.Y ?? 0.5) : 0.5;
 		} catch (_e) {
 			return 0.5;
 		}
@@ -1815,7 +1905,7 @@ export class View extends ViewCommon {
 			if (native && typeof Windows !== 'undefined' && Windows.UI && Xaml && Xaml.PointHelper) {
 				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(x, value);
 			}
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 
 	[rotateProperty.getDefault](): number {
@@ -1896,8 +1986,8 @@ export class View extends ViewCommon {
 				const ox = this.originX ?? 0.5;
 				const oy = this.originY ?? 0.5;
 				native.RenderTransformOrigin = Xaml.PointHelper.FromCoordinates(ox, oy);
-			} catch (_e) { }
-		} catch (_e) { }
+			} catch (_e) {}
+		} catch (_e) {}
 	}
 
 	// Modal implemented as a Popup overlay (ContentDialog callbacks never reach V8).
@@ -1939,10 +2029,12 @@ export class View extends ViewCommon {
 					overlay.Width = bounds.Width;
 					overlay.Height = bounds.Height;
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 
 			const showAnimated = options && options.animated === undefined ? true : !!options.animated;
-			try { overlay.Opacity = showAnimated ? 0 : 1; } catch (_e) { }
+			try {
+				overlay.Opacity = showAnimated ? 0 : 1;
+			} catch (_e) {}
 
 			try {
 				try {
@@ -1955,8 +2047,8 @@ export class View extends ViewCommon {
 						this._modalPrevNativeVerticalAlignment = (this.nativeViewProtected as any).VerticalAlignment;
 						this._modalPrevNativeWidth = (this.nativeViewProtected as any).Width;
 						this._modalPrevNativeHeight = (this.nativeViewProtected as any).Height;
-					} catch (_e) { }
-				} catch (_e) { }
+					} catch (_e) {}
+				} catch (_e) {}
 
 				const isStretch = options && (options.fullscreen || options.stretched);
 
@@ -1974,44 +2066,51 @@ export class View extends ViewCommon {
 								(this.nativeViewProtected as any).Width = bounds.Width;
 								(this.nativeViewProtected as any).Height = bounds.Height;
 							}
-						} catch (_e) { }
-					} catch (_e) { }
+						} catch (_e) {}
+					} catch (_e) {}
 				} else {
 					this.horizontalAlignment = 'center';
 					this.verticalAlignment = 'middle';
 					try {
 						(this.nativeViewProtected as any).HorizontalAlignment = 1; // Center
 						(this.nativeViewProtected as any).VerticalAlignment = 1; // Center
-					} catch (_e) { }
+					} catch (_e) {}
 
 					try {
 						const w = options && typeof options.width === 'number' ? options.width : options && options.ios && typeof options.ios.width === 'number' ? options.ios.width : undefined;
 						const h = options && typeof options.height === 'number' ? options.height : options && options.ios && typeof options.ios.height === 'number' ? options.ios.height : undefined;
 						if (typeof w === 'number' && w > 0) {
 							this.width = w;
-							try { (this.nativeViewProtected as any).Width = w; } catch (_e) { }
+							try {
+								(this.nativeViewProtected as any).Width = w;
+							} catch (_e) {}
 						} else {
 							this.width = unsetValue;
-							try { (this.nativeViewProtected as any).Width = NaN; } catch (_e) { }
+							try {
+								(this.nativeViewProtected as any).Width = NaN;
+							} catch (_e) {}
 						}
 						if (typeof h === 'number' && h > 0) {
 							this.height = h;
-							try { (this.nativeViewProtected as any).Height = h; } catch (_e) { }
+							try {
+								(this.nativeViewProtected as any).Height = h;
+							} catch (_e) {}
 						} else {
 							this.height = unsetValue;
-							try { (this.nativeViewProtected as any).Height = NaN; } catch (_e) { }
+							try {
+								(this.nativeViewProtected as any).Height = NaN;
+							} catch (_e) {}
 						}
-					} catch (_e) { }
+					} catch (_e) {}
 				}
 
 				overlay.Children.Append(this.nativeViewProtected);
-			} catch (_e) { }
+			} catch (_e) {}
 
 			popup.Child = overlay;
 			popup.IsLightDismissEnabled = options && options.cancelable !== undefined ? !!options.cancelable : true;
 			this._modalPopup = popup;
 			this._modalOverlay = overlay;
-
 
 			// Closed handler forwards light-dismiss to modal close logic.
 			try {
@@ -2025,25 +2124,22 @@ export class View extends ViewCommon {
 				};
 				// Popup.Closed is a plain event, not a routed one, so it can't go through AddHandler.
 				popup.Closed = this._modalPopupClosedHandler as never;
-
-			} catch (_e) { }
+			} catch (_e) {}
 
 			// A Popup with no XamlRoot throws E_UNEXPECTED (0x8000FFFF) on open. Anchor to the XamlRoot
 			// of an element already in the live tree (the modal element isn't attached yet).
 			try {
-				const xamlRoot = (parent as any)?.nativeViewProtected?.XamlRoot
-					|| ((hostWindow?.Content ?? getCurrentWindowContent()) as any)?.XamlRoot
-					|| (this.nativeViewProtected as any)?.XamlRoot;
+				const xamlRoot = (parent as any)?.nativeViewProtected?.XamlRoot || ((hostWindow?.Content ?? getCurrentWindowContent()) as any)?.XamlRoot || (this.nativeViewProtected as any)?.XamlRoot;
 				if (xamlRoot && typeof (popup as any).XamlRoot !== 'undefined') {
 					(popup as any).XamlRoot = xamlRoot;
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 
 			popup.IsOpen = true;
 
 			try {
 				this.callLoaded();
-			} catch (_e) { }
+			} catch (_e) {}
 
 			const animated = showAnimated;
 			if (!this._modalAnimatedOptions) {
@@ -2055,7 +2151,7 @@ export class View extends ViewCommon {
 				if (showAnimated && this._modalOverlay) {
 					this._animateNativeOpacity(this._modalOverlay, 0, 1, 240);
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 		} catch (e) {
 			console.error('[View._showNativeModalView] failed to open popup modal:', e);
 		}
@@ -2072,7 +2168,7 @@ export class View extends ViewCommon {
 				if (this._modalPopup && this._modalPopupClosedHandler) {
 					this._modalPopup.Closed = null;
 				}
-			} catch (_e) { }
+			} catch (_e) {}
 
 			const animated = this._modalAnimatedOptions && this._modalAnimatedOptions.length ? !!this._modalAnimatedOptions.pop() : true;
 
@@ -2103,8 +2199,8 @@ export class View extends ViewCommon {
 						if (this._modalPrevNativeHeight !== undefined) {
 							(this.nativeViewProtected as any).Height = this._modalPrevNativeHeight;
 						}
-					} catch (_e) { }
-				} catch (_e) { }
+					} catch (_e) {}
+				} catch (_e) {}
 
 				try {
 					if (this._modalPopup) {
@@ -2116,7 +2212,7 @@ export class View extends ViewCommon {
 						this._modalOverlay.Children.Clear();
 						this._modalOverlay = null;
 					}
-				} catch (_e) { }
+				} catch (_e) {}
 
 				this._isModalClosing = false;
 
@@ -2133,19 +2229,17 @@ export class View extends ViewCommon {
 			} else {
 				finalize();
 			}
-
-		} catch (_e) { }
+		} catch (_e) {}
 	}
 }
 
 try {
 	(View.prototype as any)._nativeBackgroundState = 'unset';
-} catch (_e) { }
+} catch (_e) {}
 
-export class ContainerView extends View { }
+export class ContainerView extends View {}
 
 export class CustomLayoutView extends ContainerView {
-
 	createNativeView() {
 		// Grid (single default cell), not StackPanel: a StackPanel measures its child with INFINITE
 		// extent along its orientation, so a scrollable child (ListView/ScrollView) never gets a bounded

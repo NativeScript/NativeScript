@@ -39,6 +39,8 @@ export const NativeWindowEvents = {
 	systemAppearanceChanged: 'systemAppearanceChanged',
 	/** Fired when the layout direction of this window changes between ltr and rtl. */
 	layoutDirectionChanged: 'layoutDirectionChanged',
+	/** Fired when the space the window buttons take changes (Windows and Linux only). */
+	titleBarInsetsChanged: 'titleBarInsetsChanged',
 
 	// iOS scene lifecycle events
 	/** Fired when the scene is about to connect (iOS only). */
@@ -169,6 +171,17 @@ export interface PrimaryWindowChangedEventData extends EventData {
 export interface WindowSizeLimit {
 	width?: number;
 	height?: number;
+}
+
+/**
+ * The space the window buttons take at the top of a window with a hidden title bar, in logical
+ * pixels. All 0 while the system draws the title bar.
+ */
+export interface TitleBarInsets {
+	readonly left: number;
+	readonly right: number;
+	/** The height of the row that moves the window. */
+	readonly height: number;
 }
 
 /**

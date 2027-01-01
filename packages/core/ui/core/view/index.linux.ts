@@ -251,6 +251,7 @@ export class View extends ViewCommon {
 		} finally {
 			inLayoutPass--;
 		}
+		(this._nativeWindow as any)?._onRootLayout();
 	}
 
 	/** @internal NativeScript size of a hosted view, for the GTK widget hosting it. */
