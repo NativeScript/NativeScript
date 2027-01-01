@@ -1,5 +1,5 @@
 import { extname, relative, resolve } from 'path';
-import { ContextExclusionPlugin, HotModuleReplacementPlugin } from 'webpack';
+import { ContextExclusionPlugin } from 'webpack';
 import Config from 'webpack-chain';
 import { satisfies } from 'semver';
 import { isVersionGteConsideringPrerelease } from '../helpers/dependencies';
@@ -21,6 +21,7 @@ import { addCopyRule, applyCopyRules } from '../helpers/copyRules';
 import { WatchStatePlugin } from '../plugins/WatchStatePlugin';
 import { NativeScriptBuiltinModulesPlugin } from '../plugins/NativeScriptBuiltinModulesPlugin';
 import { CompatDefinePlugin } from '../plugins/CompatDefinePlugin';
+import { CompatHotModuleReplacementPlugin } from '../plugins/CompatHotModuleReplacementPlugin';
 import { applyDotEnvPlugin } from '../helpers/dotEnv';
 import { env as _env, IWebpackEnv } from '../index';
 import { getValue } from '../helpers/config';
@@ -784,7 +785,9 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	config.plugin('WatchStatePlugin').use(WatchStatePlugin);
 
 	config.when(env.hmr, (config) => {
-		config.plugin('HotModuleReplacementPlugin').use(HotModuleReplacementPlugin);
+		config
+			.plugin('HotModuleReplacementPlugin')
+			.use(CompatHotModuleReplacementPlugin);
 	});
 
 	config.when(env.report, (config) => {
