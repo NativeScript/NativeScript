@@ -7,7 +7,8 @@
 // modules (ios/ns-native exists). Errors in the usage files fail the check. Errors inside
 // declaration files are listed by code but do not: consumers build with skipLibCheck, and the
 // generator's output has known ones. interop-global.d.ts stands in for the global `interop`
-// namespace the package's hand-kept interop.d.ts declares.
+// namespace the package's hand-kept interop.d.ts declares. The modules are also checked with
+// matter.d.ts, which stands in for the Matter typings an app adds to the package's.
 import ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,20 +37,23 @@ const rootNames = [...dts(runtimeTypes), ...dts(path.join(runtimeTypes, 'ios')),
 if (modules) {
 	rootNames.push(...dts(nativeDir), path.join(fixtures, 'usage-modules.ts'));
 }
-const program = ts.createProgram({
-	rootNames,
-	options: {
-		noEmit: true,
-		strict: true,
-		skipLibCheck: false,
-		noResolve: true,
-		types: [],
-		lib: ['lib.es2022.d.ts'],
-		module: ts.ModuleKind.ESNext,
-		moduleResolution: ts.ModuleResolutionKind.Bundler,
-	},
-});
+const options = {
+	noEmit: true,
+	strict: true,
+	skipLibCheck: false,
+	noResolve: true,
+	types: [],
+	lib: ['lib.es2022.d.ts'],
+	module: ts.ModuleKind.ESNext,
+	moduleResolution: ts.ModuleResolutionKind.Bundler,
+};
+const program = ts.createProgram({ rootNames, options });
 const diagnostics = [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics(), ...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()];
+if (modules) {
+	const matterFiles = [path.join(fixtures, 'matter.d.ts'), path.join(fixtures, 'usage-matter.ts')];
+	const withMatter = ts.createProgram({ rootNames: [...rootNames, ...matterFiles], options, oldProgram: program });
+	for (const file of matterFiles) diagnostics.push(...withMatter.getSemanticDiagnostics(withMatter.getSourceFile(file)));
+}
 const inDeclarations = diagnostics.filter((d) => d.file?.isDeclarationFile);
 const fatal = diagnostics.filter((d) => !d.file?.isDeclarationFile);
 for (const d of fatal.slice(0, 30)) console.log(`${where(d)}: TS${d.code}: ${message(d)}`);

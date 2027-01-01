@@ -123,6 +123,29 @@ done
 # ns!<Module> files, which index.d.ts and other modules reference.
 PRUNED="libunwind libxml2 rpc _Builtin_intrinsics _Builtin_stdatomic libkern unwind xlocale"
 
+# Matter is left out: it is about a fifth of the typings and few apps use it.
+# HomeKit's matterPayload is the only use of its types elsewhere. In the module
+# form it reads as MTRSetupPayload once an app adds the Matter module, which
+# registers itself in NativeModules, and as NSObject, its base class, until then.
+# The global form has nothing to detect Matter by: globalThis omits classes.
+MATTER_PAYLOAD_MODULES='(NativeModules extends { "ns:native/ios/Matter": { MTRSetupPayload: { prototype: infer T } } } ? T : NSObject)'
+MATTER_PAYLOAD_GLOBAL='NSObject'
+drop_matter() {
+    local dir=$1 payload=$2
+    echo "Removing the Matter typings..."
+    rm -f "$dir"/*'!Matter.d.ts'
+    PAYLOAD=$payload find "$dir" -name '*!HomeKit.d.ts' -exec \
+        perl -pi -e 's{^import \{ MTRSetupPayload \} from "ns:native/ios/Matter";$}{import type { NativeModules } from "ns:native";}; s/^(\s*matterPayload: )MTRSetupPayload\b/$1$ENV{PAYLOAD}/' {} +
+    find "$dir" -name '*.d.ts' -exec \
+        perl -ni -e 'print unless m{^/// <reference path="\./(?:ns|global)!Matter\.d\.ts" />$}' {} +
+    # Consumers' skipLibCheck turns a type left dangling here into any.
+    if grep -nE '\bMTR[A-Z]|ns:native/ios/Matter\b|!Matter\.d\.ts' "$dir"/*.d.ts | grep -vF "matterPayload: $payload | null;"
+    then
+        echo "error: the lines above still reference the Matter typings"
+        exit 3
+    fi
+}
+
 pushd packages/types-ios/src/lib/ios
 
 echo "Deleting old ios typings (ios/objc-x86_64, ios/ns-native)..."
@@ -133,6 +156,8 @@ if $GLOBAL_ONLY
 then
     echo "Moving generated typings to ios/objc-x86_64..."
     cp "$TYPINGS"/x86_64/*.d.ts objc-x86_64/
+
+    drop_matter objc-x86_64 "$MATTER_PAYLOAD_GLOBAL"
 
     echo "Pruning C shim typings nothing else references..."
     for module in $PRUNED
@@ -147,6 +172,8 @@ else
     echo "Moving generated modules to ios/ns-native..."
     mkdir ns-native
     cp "$TYPINGS"/x86_64-modules/*.d.ts ns-native/
+
+    drop_matter ns-native "$MATTER_PAYLOAD_MODULES"
 
     echo "Pruning the globals of C shim typings nothing else references..."
     for module in $PRUNED
