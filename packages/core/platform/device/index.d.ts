@@ -34,9 +34,9 @@ export interface IDevice {
 
 	/**
 	 * Gets the type of the current device.
-	 * Available values: "Phone", "Tablet".
+	 * Available values: "Phone", "Tablet", "TV" (Xbox).
 	 */
-	deviceType: 'Phone' | 'Tablet';
+	deviceType: 'Phone' | 'Tablet' | 'TV';
 
 	/**
 	 * Gets the uuid.

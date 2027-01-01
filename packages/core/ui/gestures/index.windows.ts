@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './gestures-common';
 export * from './gestures-types';
 export * from './touch-manager';
@@ -17,7 +18,7 @@ let _routedEvents: RoutedEvents | null | undefined;
 function routedEvents(): RoutedEvents | null {
 	if (_routedEvents === undefined) {
 		try {
-			const UIElement = Microsoft.UI.Xaml.UIElement;
+			const UIElement = Xaml.UIElement;
 			const events = {
 				pressed: UIElement.PointerPressedEvent,
 				moved: UIElement.PointerMovedEvent,
@@ -107,11 +108,11 @@ const LONG_PRESS_TIMEOUT = 500;
 const TAP_SLOP = 20; // pixels
 
 function _wrapPointerHandler(fn: (s: any, e: any) => void): any {
-	return NSWinRT.asDelegate('Microsoft.UI.Xaml.Input.PointerEventHandler', fn);
+	return NSWinRT.asDelegate(`${XAML_NS}.Input.PointerEventHandler`, fn);
 }
 
 function _wrapRightTappedHandler(fn: (s: any, e: any) => void): any {
-	return NSWinRT.asDelegate('Microsoft.UI.Xaml.Input.RightTappedEventHandler', fn);
+	return NSWinRT.asDelegate(`${XAML_NS}.Input.RightTappedEventHandler`, fn);
 }
 
 function _assignPointerHandler(native: any, prop: string, del: any): void {
@@ -313,7 +314,7 @@ export class GesturesObserver extends GesturesObserverBase {
 			_assignPointerHandler(native, 'PointerReleased', this._pointerReleasedDelegate);
 		}
 		if (native.Background === null) {
-			native.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush({ A: 0, R: 0, G: 0, B: 0 } as any);
+			native.Background = new Xaml.Media.SolidColorBrush({ A: 0, R: 0, G: 0, B: 0 } as any);
 		}
 
 		// RightTapped (mouse right-click) fires longPress for mouse/touchpad users.

@@ -5,8 +5,8 @@
 namespace winrt::NativeScript::Widgets::implementation
 {
     int32_t PanelHelper::IndexOf(
-        winrt::Microsoft::UI::Xaml::Controls::UIElementCollection const& children,
-        winrt::Microsoft::UI::Xaml::UIElement const& child)
+        winrt::xaml::Controls::UIElementCollection const& children,
+        winrt::xaml::UIElement const& child)
     {
         if (!children || !child) return -1;
         uint32_t index = 0;
@@ -14,8 +14,8 @@ namespace winrt::NativeScript::Widgets::implementation
     }
 
     bool PanelHelper::Remove(
-        winrt::Microsoft::UI::Xaml::Controls::UIElementCollection const& children,
-        winrt::Microsoft::UI::Xaml::UIElement const& child)
+        winrt::xaml::Controls::UIElementCollection const& children,
+        winrt::xaml::UIElement const& child)
     {
         if (!children || !child) return false;
         uint32_t index = 0;

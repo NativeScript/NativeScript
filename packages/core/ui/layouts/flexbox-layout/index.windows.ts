@@ -1,3 +1,4 @@
+import { Xaml } from '../../winui';
 export * from './flexbox-layout-common';
 
 import {
@@ -76,9 +77,9 @@ const alignSelfMap: Record<AlignSelf, number> = {
 
 const FlexboxWidget = NativeScript.Widgets.FlexboxLayout;
 
-function makeNativeSetter<T>(setter: (native: Microsoft.UI.Xaml.UIElement, value: T) => void) {
+function makeNativeSetter<T>(setter: (native: Xaml.UIElement, value: T) => void) {
     return function (this: View, value: T) {
-        const nativeView = this.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+        const nativeView = this.nativeViewProtected as Xaml.UIElement;
         if (nativeView) {
             setter(nativeView, value);
         }
@@ -178,7 +179,7 @@ export class FlexboxLayout extends FlexboxLayoutBase {
         this._setChildMinWidthNative(child, child.minWidth);
         this._setChildMinHeightNative(child, child.minHeight);
 
-        const nativeView = child.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+        const nativeView = child.nativeViewProtected as Xaml.UIElement;
         if (!nativeView) {
             return;
         }

@@ -1,3 +1,4 @@
+import { Xaml } from '../../winui';
 export * from './grid-layout-common';
 
 import { GridLayoutBase, ItemSpec as ItemSpecBase, rowProperty, columnProperty, rowSpanProperty, columnSpanProperty, GridUnitType } from './grid-layout-common';
@@ -5,36 +6,36 @@ import { View } from '../../core/view';
 import { layout } from '../../../utils';
 
 (View.prototype as any)[rowProperty.setNative] = function (value: number) {
-    const native = this.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+    const native = this.nativeViewProtected as Xaml.FrameworkElement;
     if (native) {
-        Microsoft.UI.Xaml.Controls.Grid.SetRow(native, value);
+        Xaml.Controls.Grid.SetRow(native, value);
     }
 };
 
 (View.prototype as any)[columnProperty.setNative] = function (value: number) {
-    const native = this.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+    const native = this.nativeViewProtected as Xaml.FrameworkElement;
     if (native) {
-        Microsoft.UI.Xaml.Controls.Grid.SetColumn(native, value);
+        Xaml.Controls.Grid.SetColumn(native, value);
     }
 };
 
 (View.prototype as any)[rowSpanProperty.setNative] = function (value: number) {
-    const native = this.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+    const native = this.nativeViewProtected as Xaml.FrameworkElement;
     if (native) {
-        Microsoft.UI.Xaml.Controls.Grid.SetRowSpan(native, value);
+        Xaml.Controls.Grid.SetRowSpan(native, value);
     }
 };
 
 (View.prototype as any)[columnSpanProperty.setNative] = function (value: number) {
-    const native = this.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+    const native = this.nativeViewProtected as Xaml.FrameworkElement;
     if (native) {
-        Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(native, value);
+        Xaml.Controls.Grid.SetColumnSpan(native, value);
     }
 };
 
 export class GridLayout extends GridLayoutBase {
-    nativeViewProtected: Microsoft.UI.Xaml.Controls.Grid;
-    private _windows: Microsoft.UI.Xaml.Controls.Grid;
+    nativeViewProtected: Xaml.Controls.Grid;
+    private _windows: Xaml.Controls.Grid;
 
     constructor() {
         super();
@@ -42,7 +43,7 @@ export class GridLayout extends GridLayoutBase {
     }
 
     public createNativeView() {
-        this._windows = new Microsoft.UI.Xaml.Controls.Grid();
+        this._windows = new Xaml.Controls.Grid();
         return this._windows;
     }
 
@@ -64,7 +65,7 @@ export class GridLayout extends GridLayoutBase {
     // technique as Windows.UI.Color / Thickness. Skips the GridLengthHelper static WinRT
     // call that was previously required (constructing GridLength via `new` silently fails).
     // WinUI GridUnitType enum: Auto=0, Pixel=1, Star=2.
-    private _toGridLength(itemSpec: ItemSpecBase): Microsoft.UI.Xaml.GridLength {
+    private _toGridLength(itemSpec: ItemSpecBase): Xaml.GridLength {
         if (itemSpec.gridUnitType === GridUnitType.AUTO) {
             return { Value: 1, GridUnitType: 0 } as any;
         } else if (itemSpec.gridUnitType === GridUnitType.STAR) {
@@ -73,14 +74,14 @@ export class GridLayout extends GridLayoutBase {
         return { Value: layout.toDeviceIndependentPixels(itemSpec.value), GridUnitType: 1 } as any;
     }
 
-    private _createRowDefinition(itemSpec: ItemSpecBase): Microsoft.UI.Xaml.Controls.RowDefinition {
-        const rd = new Microsoft.UI.Xaml.Controls.RowDefinition();
+    private _createRowDefinition(itemSpec: ItemSpecBase): Xaml.Controls.RowDefinition {
+        const rd = new Xaml.Controls.RowDefinition();
         rd.Height = this._toGridLength(itemSpec);
         return rd;
     }
 
-    private _createColumnDefinition(itemSpec: ItemSpecBase): Microsoft.UI.Xaml.Controls.ColumnDefinition {
-        const cd = new Microsoft.UI.Xaml.Controls.ColumnDefinition();
+    private _createColumnDefinition(itemSpec: ItemSpecBase): Xaml.Controls.ColumnDefinition {
+        const cd = new Xaml.Controls.ColumnDefinition();
         cd.Width = this._toGridLength(itemSpec);
         return cd;
     }
@@ -89,7 +90,7 @@ export class GridLayout extends GridLayoutBase {
         const native = this._windows;
         if (!native) return;
 
-        const rowDefs: Microsoft.UI.Xaml.Controls.RowDefinition[] = [];
+        const rowDefs: Xaml.Controls.RowDefinition[] = [];
         for (let i = 0; i < this.rowsInternal.length; i++) {
             rowDefs.push(this._createRowDefinition(this.rowsInternal[i]));
         }
@@ -104,7 +105,7 @@ export class GridLayout extends GridLayoutBase {
             }
         }
 
-        const colDefs: Microsoft.UI.Xaml.Controls.ColumnDefinition[] = [];
+        const colDefs: Xaml.Controls.ColumnDefinition[] = [];
         for (let i = 0; i < this.columnsInternal.length; i++) {
             colDefs.push(this._createColumnDefinition(this.columnsInternal[i]));
         }
@@ -137,12 +138,12 @@ export class GridLayout extends GridLayoutBase {
     public _addViewToNativeVisualTree(child: View, atIndex: number = Number.MAX_SAFE_INTEGER): boolean {
         const res = super._addViewToNativeVisualTree(child, atIndex);
 
-        const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+        const nativeChild = child.nativeViewProtected as Xaml.FrameworkElement;
         if (res && nativeChild && this._windows) {
-            Microsoft.UI.Xaml.Controls.Grid.SetRow(nativeChild, GridLayout.getRow(child));
-            Microsoft.UI.Xaml.Controls.Grid.SetColumn(nativeChild, GridLayout.getColumn(child));
-            Microsoft.UI.Xaml.Controls.Grid.SetRowSpan(nativeChild, GridLayout.getRowSpan(child));
-            Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(nativeChild, GridLayout.getColumnSpan(child));
+            Xaml.Controls.Grid.SetRow(nativeChild, GridLayout.getRow(child));
+            Xaml.Controls.Grid.SetColumn(nativeChild, GridLayout.getColumn(child));
+            Xaml.Controls.Grid.SetRowSpan(nativeChild, GridLayout.getRowSpan(child));
+            Xaml.Controls.Grid.SetColumnSpan(nativeChild, GridLayout.getColumnSpan(child));
         }
 
         return res;

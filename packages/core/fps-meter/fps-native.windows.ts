@@ -1,3 +1,4 @@
+import { Xaml } from '../ui/winui';
 export class FPSCallback {
 	public running: boolean = false;
 	private onFrame: (currentTimeMillis: number) => void;
@@ -22,7 +23,7 @@ export class FPSCallback {
 					this.onFrame(Date.now());
 				}
 			});
-			Microsoft.UI.Xaml.Media.CompositionTarget.Rendering = this._delegate;
+			Xaml.Media.CompositionTarget.Rendering = this._delegate;
 		} catch {
 		}
 	}
@@ -34,7 +35,7 @@ export class FPSCallback {
 		this.running = false;
 		if (this._delegate) {
 			try {
-				Microsoft.UI.Xaml.Media.CompositionTarget.Rendering = null;
+				Xaml.Media.CompositionTarget.Rendering = null;
 			} catch {}
 			this._delegate = null;
 		}

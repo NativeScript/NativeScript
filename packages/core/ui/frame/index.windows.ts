@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 import type { BackstackEntry } from './frame-common';
 import { FrameBase, NavigationType } from './frame-common';
 import { profile } from '../../profiling';
@@ -13,40 +14,40 @@ export * from './frame-common';
 
 // GC guard: hold running Storyboards until Completed fires (an unheld local sb can be collected,
 // dropping the Completed callback that restores the final transform/opacity).
-const _activeTransitions = new Set<Microsoft.UI.Xaml.Media.Animation.Storyboard>();
+const _activeTransitions = new Set<Xaml.Media.Animation.Storyboard>();
 
 function lookupResource<T>(key: string): T | null {
 	try {
-		return Microsoft.UI.Xaml.Application.Current.Resources.Lookup(key) as T;
+		return Xaml.Application.Current.Resources.Lookup(key) as T;
 	} catch (_e) {
 		return null;
 	}
 }
 
 export class Frame extends FrameBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.Grid; // container
+	declare nativeViewProtected: Xaml.Controls.Grid; // container
 	// Single-cell Grid hosting the current page; Grid.Children.Append() avoids template/binding issues.
-	private _pageHost: Microsoft.UI.Xaml.Controls.Grid;
+	private _pageHost: Xaml.Controls.Grid;
 	// Backward-compat alias so _navigateCore and _goBackCore work unchanged.
-	private get _windows(): Microsoft.UI.Xaml.Controls.Grid { return this._pageHost; }
+	private get _windows(): Xaml.Controls.Grid { return this._pageHost; }
 	// Plain Grid (not CommandBar): CommandBar constrains its Content to the left side via its
 	// template's ContentPresenter, preventing the title's Star column from actually filling the bar.
-	private _topBar: Microsoft.UI.Xaml.Controls.Grid | null = null;
-	private _backButton: Microsoft.UI.Xaml.Controls.Button | null = null;
-	private _titleBlock: Microsoft.UI.Xaml.Controls.TextBlock | null = null;
+	private _topBar: Xaml.Controls.Grid | null = null;
+	private _backButton: Xaml.Controls.Button | null = null;
+	private _titleBlock: Xaml.Controls.TextBlock | null = null;
 	// Grid container for the title area. We swap its single child between _titleBlock (string
 	// title) and the titleView's nativeViewProtected (custom View child of ActionBar).
-	private _titleArea: Microsoft.UI.Xaml.Controls.Grid | null = null;
+	private _titleArea: Xaml.Controls.Grid | null = null;
 	// The native element currently shown in _titleArea (null when showing _titleBlock).
-	private _titleViewNative: Microsoft.UI.Xaml.UIElement | null = null;
+	private _titleViewNative: Xaml.UIElement | null = null;
 	// StackPanel in column 2 of _topBar; holds Button elements for ActionItems.
-	private _actionArea: Microsoft.UI.Xaml.Controls.StackPanel | null = null;
+	private _actionArea: Xaml.Controls.StackPanel | null = null;
 	private _backButtonDelegate: any = null;
-	private _backButtonStyle: Microsoft.UI.Xaml.Style | null = null;
+	private _backButtonStyle: Xaml.Style | null = null;
 	// GC guard: delegates held only by btn.Click can be collected before the user taps.
 	private _actionItemDelegates: any[] = [];
 	// ActionBar `color` brush for the current page; applied to title, back button and action items.
-	private _abFgBrush: Microsoft.UI.Xaml.Media.SolidColorBrush | null = null;
+	private _abFgBrush: Xaml.Media.SolidColorBrush | null = null;
 	// LRU native-view cache. Keeps the last N pages' XAML trees alive so navigating
 	// back (or forward) to a previously-visited page skips the entire view-creation +
 	// applyAllNativeSetters pipeline. This mirrors what iOS UINavigationController and
@@ -57,7 +58,7 @@ export class Frame extends FrameBase {
 
 	constructor() {
 		super();
-		this._pageHost = new Microsoft.UI.Xaml.Controls.Grid();
+		this._pageHost = new Xaml.Controls.Grid();
 	}
 
 	public createNativeView(): any {
@@ -71,42 +72,42 @@ export class Frame extends FrameBase {
 			// Plain Grid instead of CommandBar: CommandBar's template ContentPresenter is left-aligned,
 			// so setting Content = grid doesn't let the Star column expand to fill the bar width.
 			// A bare Grid gives us full-width layout control directly.
-			this._topBar = new Microsoft.UI.Xaml.Controls.Grid();
+			this._topBar = new Xaml.Controls.Grid();
 			this._topBar.HorizontalAlignment = 3; // Stretch
 			this._topBar.Height = 48;
 			// Spacing from WinUI's TitleBar template: 2px padding column, back button margin 2, 14px header column, title right margin 8.
 			this._topBar.Padding = { Left: 2, Top: 0, Right: 0, Bottom: 0 };
 
-			const colBack = new Microsoft.UI.Xaml.Controls.ColumnDefinition();
-			colBack.Width = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(1, Microsoft.UI.Xaml.GridUnitType.Auto);
-			const colTitle = new Microsoft.UI.Xaml.Controls.ColumnDefinition();
-			colTitle.Width = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(1, Microsoft.UI.Xaml.GridUnitType.Star);
-			const colActions = new Microsoft.UI.Xaml.Controls.ColumnDefinition();
-			colActions.Width = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(1, Microsoft.UI.Xaml.GridUnitType.Auto);
+			const colBack = new Xaml.Controls.ColumnDefinition();
+			colBack.Width = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Auto);
+			const colTitle = new Xaml.Controls.ColumnDefinition();
+			colTitle.Width = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Star);
+			const colActions = new Xaml.Controls.ColumnDefinition();
+			colActions.Width = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Auto);
 			this._topBar.ColumnDefinitions.Append(colBack);
 			this._topBar.ColumnDefinitions.Append(colTitle);
 			this._topBar.ColumnDefinitions.Append(colActions);
 
-			this._backButton = new Microsoft.UI.Xaml.Controls.Button();
-			this._backButtonStyle = lookupResource<Microsoft.UI.Xaml.Style>('TitleBarBackButtonStyle') ?? lookupResource<Microsoft.UI.Xaml.Style>('NavigationBackButtonNormalStyle');
+			this._backButton = new Xaml.Controls.Button();
+			this._backButtonStyle = lookupResource<Xaml.Style>('TitleBarBackButtonStyle') ?? lookupResource<Xaml.Style>('NavigationBackButtonNormalStyle');
 			this._backButton.Margin = { Left: 2, Top: 2, Right: 2, Bottom: 2 };
-			Microsoft.UI.Xaml.Controls.Grid.SetColumn(this._backButton, 0);
+			Xaml.Controls.Grid.SetColumn(this._backButton, 0);
 			this._topBar.Children.Append(this._backButton);
 
-			this._titleBlock = new Microsoft.UI.Xaml.Controls.TextBlock();
+			this._titleBlock = new Xaml.Controls.TextBlock();
 			this._titleBlock.VerticalAlignment = 1; // Center
 
-			this._titleArea = new Microsoft.UI.Xaml.Controls.Grid();
+			this._titleArea = new Xaml.Controls.Grid();
 			this._titleArea.VerticalAlignment = 1; // Center
 			this._titleArea.Margin = { Left: 14, Top: 0, Right: 8, Bottom: 0 };
 			this._titleArea.Children.Append(this._titleBlock);
-			Microsoft.UI.Xaml.Controls.Grid.SetColumn(this._titleArea, 1);
+			Xaml.Controls.Grid.SetColumn(this._titleArea, 1);
 			this._topBar.Children.Append(this._titleArea);
 
-			this._actionArea = new Microsoft.UI.Xaml.Controls.StackPanel();
-			this._actionArea.Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal;
+			this._actionArea = new Xaml.Controls.StackPanel();
+			this._actionArea.Orientation = Xaml.Controls.Orientation.Horizontal;
 			this._actionArea.VerticalAlignment = 1; // Center
-			Microsoft.UI.Xaml.Controls.Grid.SetColumn(this._actionArea, 2);
+			Xaml.Controls.Grid.SetColumn(this._actionArea, 2);
 			this._topBar.Children.Append(this._actionArea);
 
 			this._topBar.Visibility = 1; // Collapsed
@@ -125,21 +126,21 @@ export class Frame extends FrameBase {
 		// Two-row Grid: row 0 (Auto) for CommandBar, row 1 (*) for page content.
 		// WinRT collection mutations can throw; on failure fall back to the bare page host.
 		try {
-			const outerGrid = new Microsoft.UI.Xaml.Controls.Grid();
+			const outerGrid = new Xaml.Controls.Grid();
 
-			const autoRow = new Microsoft.UI.Xaml.Controls.RowDefinition();
-			autoRow.Height = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(1, Microsoft.UI.Xaml.GridUnitType.Auto);
-			const starRow = new Microsoft.UI.Xaml.Controls.RowDefinition();
-			starRow.Height = Microsoft.UI.Xaml.GridLengthHelper.FromValueAndType(1, Microsoft.UI.Xaml.GridUnitType.Star);
+			const autoRow = new Xaml.Controls.RowDefinition();
+			autoRow.Height = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Auto);
+			const starRow = new Xaml.Controls.RowDefinition();
+			starRow.Height = Xaml.GridLengthHelper.FromValueAndType(1, Xaml.GridUnitType.Star);
 			outerGrid.RowDefinitions.Append(autoRow);
 			outerGrid.RowDefinitions.Append(starRow);
 
 			this._topBar.HorizontalAlignment = 3; // Stretch
-			Microsoft.UI.Xaml.Controls.Grid.SetRow(this._topBar, 0);
+			Xaml.Controls.Grid.SetRow(this._topBar, 0);
 			outerGrid.Children.Append(this._topBar);
 
 			this._pageHost.HorizontalAlignment = 3; // Stretch
-			Microsoft.UI.Xaml.Controls.Grid.SetRow(this._pageHost, 1);
+			Xaml.Controls.Grid.SetRow(this._pageHost, 1);
 			outerGrid.Children.Append(this._pageHost);
 
 			return outerGrid;
@@ -173,11 +174,11 @@ export class Frame extends FrameBase {
 		const that = new WeakRef(this);
 		const addAccel = (key: number, modifiers: number) => {
 			try {
-				const accel = new Microsoft.UI.Xaml.Input.KeyboardAccelerator();
+				const accel = new Xaml.Input.KeyboardAccelerator();
 				(accel as any).Key = key;
 				(accel as any).Modifiers = modifiers;
 				const handler = NSWinRT.asDelegate(
-					'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Input.KeyboardAccelerator,Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs>',
+					`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Input.KeyboardAccelerator,${XAML_NS}.Input.KeyboardAcceleratorInvokedEventArgs>`,
 					(_s: any, e: any) => {
 						const owner = that.deref();
 						if (owner?.canGoBack()) {
@@ -199,7 +200,7 @@ export class Frame extends FrameBase {
 	private _setupBackButton(): void {
 		if (!this._backButton) return;
 		const that = new WeakRef(this);
-		this._backButtonDelegate = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => {
+		this._backButtonDelegate = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => {
 			const owner = that.deref();
 			if (owner?.canGoBack()) owner.goBack();
 		});
@@ -354,7 +355,7 @@ export class Frame extends FrameBase {
 			const state = SharedTransition.getState(transitionInst.id);
 			if (!state) return false;
 
-			const toNative = toPage.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+			const toNative = toPage.nativeViewProtected as Xaml.UIElement;
 			if (!toNative) return false;
 
 			state.page = fromPage;
@@ -431,7 +432,7 @@ export class Frame extends FrameBase {
 		} catch (_e) { }
 	}
 
-	private _setPageContent(nativePageView: Microsoft.UI.Xaml.UIElement): void {
+	private _setPageContent(nativePageView: Xaml.UIElement): void {
 		const children = this._pageHost.Children;
 		if (!children) return;
 		const count = children.Size ?? 0;
@@ -443,13 +444,13 @@ export class Frame extends FrameBase {
 
 	// WinUI Duration: { TimeSpan: { Duration: <100ns ticks> }, Type: 1 (DurationType.TimeSpan) }.
 	// The runtime now marshals nested structs correctly; plain object replaces the old ArrayBuffer hack.
-	private _duration(ms: number): Microsoft.UI.Xaml.Duration {
+	private _duration(ms: number): Xaml.Duration {
 		return { TimeSpan: { Duration: Math.max(1, Math.round(ms)) * 10000 }, Type: 1 } as never;
 	}
 
 	// Page transitions run as native Storyboards (compositor-driven). The previous
 	// requestAnimationFrame/setTimeout interpolation was effectively instant in this host.
-	private _runStoryboard(sb: Microsoft.UI.Xaml.Media.Animation.Storyboard, onDone: () => void): void {
+	private _runStoryboard(sb: Xaml.Media.Animation.Storyboard, onDone: () => void): void {
 		_activeTransitions.add(sb);
 		let done = false;
 		const finish = () => {
@@ -464,20 +465,20 @@ export class Frame extends FrameBase {
 		setTimeout(finish, 400);
 	}
 
-	private _fadeIn(native: Microsoft.UI.Xaml.UIElement, durationMs: number): void {
+	private _fadeIn(native: Xaml.UIElement, durationMs: number): void {
 		if (durationMs <= 0) {
 			try { native.Opacity = 1; } catch (_e) { }
 			return;
 		}
 		try {
 			native.Opacity = 0;
-			const sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-			const da = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation();
+			const sb = new Xaml.Media.Animation.Storyboard();
+			const da = new Xaml.Media.Animation.DoubleAnimation();
 			da.From = 0;
 			da.To = 1;
 			da.Duration = this._duration(durationMs) as never;
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(da, native);
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(da, 'Opacity');
+			Xaml.Media.Animation.Storyboard.SetTarget(da, native);
+			Xaml.Media.Animation.Storyboard.SetTargetProperty(da, 'Opacity');
 			sb.Children.Append(da);
 			this._runStoryboard(sb, () => { native.Opacity = 1; });
 		} catch (_e) {
@@ -487,35 +488,35 @@ export class Frame extends FrameBase {
 
 	// Slides in from right (forward) or left (back). Uses TranslateTransform.X: CompositeTransform.TranslateX
 	// did not animate reliably in this host.
-	private _slideIn(native: Microsoft.UI.Xaml.UIElement, fromRight: boolean, durationMs: number): void {
+	private _slideIn(native: Xaml.UIElement, fromRight: boolean, durationMs: number): void {
 		if (durationMs <= 0) {
 			try { native.Opacity = 1; } catch (_e) { }
 			return;
 		}
 		try {
 			const startX = fromRight ? 380 : -380;
-			const tt = new Microsoft.UI.Xaml.Media.TranslateTransform();
+			const tt = new Xaml.Media.TranslateTransform();
 			tt.X = startX;
 			native.RenderTransform = tt;
 			native.Opacity = 0;
-			const sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-			const slide = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation();
+			const sb = new Xaml.Media.Animation.Storyboard();
+			const slide = new Xaml.Media.Animation.DoubleAnimation();
 			slide.From = startX;
 			slide.To = 0;
 			slide.Duration = this._duration(durationMs) as never;
-			const ease = new Microsoft.UI.Xaml.Media.Animation.CubicEase();
-			ease.EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut;
+			const ease = new Xaml.Media.Animation.CubicEase();
+			ease.EasingMode = Xaml.Media.Animation.EasingMode.EaseOut;
 			slide.EasingFunction = ease;
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(slide, tt);
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(slide, 'X');
+			Xaml.Media.Animation.Storyboard.SetTarget(slide, tt);
+			Xaml.Media.Animation.Storyboard.SetTargetProperty(slide, 'X');
 			sb.Children.Append(slide);
 			// Fade in alongside the slide to avoid a flash at the gap.
-			const fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation();
+			const fade = new Xaml.Media.Animation.DoubleAnimation();
 			fade.From = 0;
 			fade.To = 1;
 			fade.Duration = this._duration(Math.min(durationMs, 160)) as never;
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, native);
-			Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, 'Opacity');
+			Xaml.Media.Animation.Storyboard.SetTarget(fade, native);
+			Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, 'Opacity');
 			sb.Children.Append(fade);
 			this._runStoryboard(sb, () => { try { tt.X = 0; } catch (_e) { } native.Opacity = 1; });
 		} catch (_e) {
@@ -576,18 +577,18 @@ export class Frame extends FrameBase {
 		const pageActionBar = (page as any).actionBar;
 		try {
 			const bg = pageActionBar?.style?.backgroundColor;
-			this._topBar.Background = bg?.windows ? new Microsoft.UI.Xaml.Media.SolidColorBrush(bg.windows) : (null as never);
+			this._topBar.Background = bg?.windows ? new Xaml.Media.SolidColorBrush(bg.windows) : (null as never);
 		} catch (_e) {}
 		try {
 			const fg = pageActionBar?.style?.color;
-			this._abFgBrush = fg?.windows ? new Microsoft.UI.Xaml.Media.SolidColorBrush(fg.windows) : null;
+			this._abFgBrush = fg?.windows ? new Xaml.Media.SolidColorBrush(fg.windows) : null;
 			if (this._titleBlock) {
 				if (this._abFgBrush) this._titleBlock.Foreground = this._abFgBrush;
-				else this._titleBlock.ClearValue(Microsoft.UI.Xaml.Controls.TextBlock.ForegroundProperty);
+				else this._titleBlock.ClearValue(Xaml.Controls.TextBlock.ForegroundProperty);
 			}
 			if (this._backButton) {
 				if (this._abFgBrush) this._backButton.Foreground = this._abFgBrush;
-				else this._backButton.ClearValue(Microsoft.UI.Xaml.Controls.Control.ForegroundProperty);
+				else this._backButton.ClearValue(Xaml.Controls.Control.ForegroundProperty);
 			}
 		} catch (_e) {}
 
@@ -602,7 +603,7 @@ export class Frame extends FrameBase {
 		if (this._titleArea) {
 			const actionBar = (page as any).actionBar;
 			const titleView = actionBar?.titleView;
-			const newNative: Microsoft.UI.Xaml.UIElement | null = titleView?.nativeViewProtected ?? null;
+			const newNative: Xaml.UIElement | null = titleView?.nativeViewProtected ?? null;
 			if (newNative !== this._titleViewNative) {
 				// Swap the child in the title Grid: remove the old one, add the new one.
 				try {
@@ -664,8 +665,8 @@ export class Frame extends FrameBase {
 		const items: any[] = (page as any).actionBar?.actionItems?.getVisibleItems() ?? [];
 		for (const item of items) {
 			try {
-				const btn = new Microsoft.UI.Xaml.Controls.Button();
-				const del = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', () => item._raiseTap());
+				const btn = new Xaml.Controls.Button();
+				const del = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, () => item._raiseTap());
 				this._actionItemDelegates.push(del); // keep alive until next rebuild
 				btn.Click = del as never;
 				if (this._abFgBrush) {
@@ -693,26 +694,26 @@ export class Frame extends FrameBase {
 		}
 	}
 
-	private _applyBackButtonContent(icon: Microsoft.UI.Xaml.UIElement | null, text: string | undefined): void {
+	private _applyBackButtonContent(icon: Xaml.UIElement | null, text: string | undefined): void {
 		const button = this._backButton;
 		const custom = icon ?? (text || null);
 		if (custom === null && this._backButtonStyle) {
 			button.Style = this._backButtonStyle;
-			button.ClearValue(Microsoft.UI.Xaml.Controls.ContentControl.ContentProperty);
+			button.ClearValue(Xaml.Controls.ContentControl.ContentProperty);
 			return;
 		}
-		button.ClearValue(Microsoft.UI.Xaml.FrameworkElement.StyleProperty);
+		button.ClearValue(Xaml.FrameworkElement.StyleProperty);
 		button.Content = (custom ?? '←') as never;
 	}
 
 	// Resolves an ActionItem icon URI to a XAML element: font:// → glyph TextBlock, res://|~/|file →
 	// Image. Returns null if unresolved (caller falls back to text/marker).
-	private _createActionItemIcon(iconSrc: string, item: any): Microsoft.UI.Xaml.UIElement | null {
+	private _createActionItemIcon(iconSrc: string, item: any): Xaml.UIElement | null {
 		try {
 			if (isFontIconURI(iconSrc)) {
 				const glyph = iconSrc.split('//')[1];
 				if (!glyph) return null;
-				const tb = new Microsoft.UI.Xaml.Controls.TextBlock();
+				const tb = new Xaml.Controls.TextBlock();
 				tb.Text = glyph;
 				tb.VerticalAlignment = 1; // Center
 				const itemStyle = item.style;
@@ -723,14 +724,14 @@ export class Frame extends FrameBase {
 				}
 				if (font?.fontSize) tb.FontSize = font.fontSize;
 				const color = itemStyle?.color;
-				if (color?.windows) tb.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(color.windows);
+				if (color?.windows) tb.Foreground = new Xaml.Media.SolidColorBrush(color.windows);
 				else if (this._abFgBrush) tb.Foreground = this._abFgBrush;
 				return tb;
 			}
 			const is = ImageSource.fromFileOrResourceSync(iconSrc);
 			const bmp = is?.windows;
 			if (bmp && !(bmp instanceof ArrayBuffer) && !(bmp instanceof Uint8Array)) {
-				const img = new Microsoft.UI.Xaml.Controls.Image();
+				const img = new Xaml.Controls.Image();
 				img.Width = 24; img.Height = 24;
 				img.Stretch = 2 as never; // Uniform
 				img.Source = bmp as never;

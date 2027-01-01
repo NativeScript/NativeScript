@@ -1,3 +1,4 @@
+import { Xaml } from '../../winui';
 export * from './stack-layout-common';
 
 import { StackLayoutBase, orientationProperty } from './stack-layout-common';
@@ -7,8 +8,8 @@ import { removeNativeChild } from '../../core/view/native-children.windows';
 export class StackLayout extends StackLayoutBase {
     // Border wrapper carries Padding; the inner NativeScript.Widgets.StackLayout (C++/WinRT, no DotNetBridge)
     // does the actual measure/arrange. The Border can be dropped once the native panel handles padding.
-    nativeViewProtected!: Microsoft.UI.Xaml.Controls.Border;
-    private _border!: Microsoft.UI.Xaml.Controls.Border;
+    nativeViewProtected!: Xaml.Controls.Border;
+    private _border!: Xaml.Controls.Border;
     private _panel!: NativeScript.Widgets.StackLayout;
 
     constructor() {
@@ -16,14 +17,14 @@ export class StackLayout extends StackLayoutBase {
         // WinRT deferred to createNativeView(): keeps constructor pure-JS.
     }
 
-    public createNativeView(): Microsoft.UI.Xaml.Controls.Border {
-        this._border = new Microsoft.UI.Xaml.Controls.Border();
+    public createNativeView(): Xaml.Controls.Border {
+        this._border = new Xaml.Controls.Border();
         this._panel = new NativeScript.Widgets.StackLayout();
         this._panel.Orientation = 0; // 0 = Vertical
-        this._border.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-        this._border.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Stretch;
-        this._panel.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-        this._panel.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top;
+        this._border.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+        this._border.VerticalAlignment = Xaml.VerticalAlignment.Stretch;
+        this._panel.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+        this._panel.VerticalAlignment = Xaml.VerticalAlignment.Top;
         this._border.Child = this._panel;
         return this._border;
     }
@@ -31,12 +32,12 @@ export class StackLayout extends StackLayoutBase {
     // Children go into the inner panel, not the Border.
     public _addViewToNativeVisualTree(child: ViewCommon, atIndex: number = Number.MAX_SAFE_INTEGER): boolean {
         super._addViewToNativeVisualTree(child, atIndex);
-        const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.FrameworkElement;
+        const nativeChild = child.nativeViewProtected as Xaml.FrameworkElement;
         if (!nativeChild) return false;
         const children = this._panel.Children;
         if (!children) return false;
-        nativeChild.HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
-        nativeChild.VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top;
+        nativeChild.HorizontalAlignment = Xaml.HorizontalAlignment.Stretch;
+        nativeChild.VerticalAlignment = Xaml.VerticalAlignment.Top;
         // InsertAt/Append cross the WinRT collection projection and can throw.
         try {
             const size: number = children.Size;
@@ -52,7 +53,7 @@ export class StackLayout extends StackLayoutBase {
     }
 
     public _removeViewFromNativeVisualTree(child: ViewCommon): void {
-        const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+        const nativeChild = child.nativeViewProtected as Xaml.UIElement;
         const children = this._panel.Children;
         if (nativeChild && children) {
             removeNativeChild(children, nativeChild);

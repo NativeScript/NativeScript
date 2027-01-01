@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 export * from './text-view-common';
 
 import { TextViewBase } from './text-view-common';
@@ -16,10 +17,10 @@ const KEYBOARD_SCOPE: Record<string, number> = {
 };
 
 export class TextView extends TextViewBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.TextBox;
+	declare nativeViewProtected: Xaml.Controls.TextBox;
 
-	createNativeView(): Microsoft.UI.Xaml.Controls.TextBox {
-		const textBox = new Microsoft.UI.Xaml.Controls.TextBox();
+	createNativeView(): Xaml.Controls.TextBox {
+		const textBox = new Xaml.Controls.TextBox();
 		textBox.AcceptsReturn = true;
 		textBox.TextWrapping = 2 as never; // Wrap=2
 		(textBox as any).VerticalScrollBarVisibility = 1; // Auto
@@ -32,12 +33,12 @@ export class TextView extends TextViewBase {
 		if (!nativeView) return;
 		const scopeValue = KEYBOARD_SCOPE[value];
 		if (scopeValue === undefined) return;
-		const scope = new Microsoft.UI.Xaml.Input.InputScope();
-		const scopeName = new Microsoft.UI.Xaml.Input.InputScopeName(scopeValue);
+		const scope = new Xaml.Input.InputScope();
+		const scopeName = new Xaml.Input.InputScopeName(scopeValue);
 		// Names is typed as `IVector | array`; the runtime hands back the IVector, so
 		// building the collection can throw across the bridge. Keep this guarded.
 		try {
-			(scope.Names as Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.Input.InputScopeName>).Append(scopeName);
+			(scope.Names as Windows.Foundation.Collections.IVector<Xaml.Input.InputScopeName>).Append(scopeName);
 			nativeView.InputScope = scope;
 		} catch (_e) {}
 	}
@@ -45,7 +46,7 @@ export class TextView extends TextViewBase {
 	//@ts-ignore
 	[colorProperty.setNative](value: Color | null) {
 		if (this.nativeViewProtected && value instanceof Color) {
-			this.nativeViewProtected.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(value.windows);
+			this.nativeViewProtected.Foreground = new Xaml.Media.SolidColorBrush(value.windows);
 		}
 	}
 }

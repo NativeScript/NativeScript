@@ -194,6 +194,7 @@ export namespace CoreTypes {
 	export namespace DeviceType {
 		export const Phone: string = 'Phone';
 		export const Tablet: string = 'Tablet';
+		export const TV: string = 'TV';
 	}
 
 	export type UpdateTextTriggerType = 'focusLost' | 'textChanged';

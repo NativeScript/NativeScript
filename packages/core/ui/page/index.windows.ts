@@ -1,14 +1,15 @@
+import { Xaml } from '../winui';
 export * from './page-common';
 
 import { PageBase } from './page-common';
 import type { View } from '../core/view';
 
 export class Page extends PageBase {
-	declare nativeViewProtected: Microsoft.UI.Xaml.Controls.Grid;
-	private _grid: Microsoft.UI.Xaml.Controls.Grid;
+	declare nativeViewProtected: Xaml.Controls.Grid;
+	private _grid: Xaml.Controls.Grid;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.Grid {
-		this._grid = new Microsoft.UI.Xaml.Controls.Grid();
+	public createNativeView(): Xaml.Controls.Grid {
+		this._grid = new Xaml.Controls.Grid();
 		return this._grid;
 	}
 
@@ -17,7 +18,7 @@ export class Page extends PageBase {
 		super.disposeNativeView();
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.Grid {
+	get windows(): Xaml.Controls.Grid {
 		return this._grid;
 	}
 
@@ -26,7 +27,7 @@ export class Page extends PageBase {
 			return true;
 		}
 
-		const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+		const nativeChild = child.nativeViewProtected as Xaml.UIElement;
 		if (this._grid && nativeChild) {
 			this._grid.Children.Append(nativeChild);
 			return true;

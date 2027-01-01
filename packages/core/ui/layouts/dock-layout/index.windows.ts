@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../../winui';
 export * from './dock-layout-common';
 
 import { DockLayoutBase, stretchLastChildProperty } from './dock-layout-common';
@@ -6,8 +7,8 @@ import { removeNativeChild } from '../../core/view/native-children.windows';
 import type { CoreTypes } from '../../../core-types';
 
 export class DockLayout extends DockLayoutBase {
-	nativeViewProtected!: Microsoft.UI.Xaml.Controls.Canvas;
-	private _canvas!: Microsoft.UI.Xaml.Controls.Canvas;
+	nativeViewProtected!: Xaml.Controls.Canvas;
+	private _canvas!: Xaml.Controls.Canvas;
 	private _layoutBusy = false;
 
 	constructor() {
@@ -15,22 +16,22 @@ export class DockLayout extends DockLayoutBase {
 		// WinRT deferred to createNativeView(): keeps constructor pure-JS.
 	}
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.Canvas {
-		this._canvas = new Microsoft.UI.Xaml.Controls.Canvas();
+	public createNativeView(): Xaml.Controls.Canvas {
+		this._canvas = new Xaml.Controls.Canvas();
 		return this._canvas;
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
-		const canvas = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const canvas = this.nativeViewProtected as Xaml.Controls.Canvas;
 		const ref = new WeakRef(this);
-		canvas.SizeChanged = NSWinRT.asDelegate('Microsoft.UI.Xaml.SizeChangedEventHandler', () => {
+		canvas.SizeChanged = NSWinRT.asDelegate(`${XAML_NS}.SizeChangedEventHandler`, () => {
 			ref.deref()?._runDockLayout();
 		});
 	}
 
 	public disposeNativeView(): void {
-		const native = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const native = this.nativeViewProtected as Xaml.Controls.Canvas;
 		if (native) {
 			native.SizeChanged = null;
 			native.LayoutUpdated = null;
@@ -53,7 +54,7 @@ export class DockLayout extends DockLayoutBase {
 
 	public _addViewToNativeVisualTree(child: View, atIndex: number = Number.MAX_SAFE_INTEGER): boolean {
 		super._addViewToNativeVisualTree(child, atIndex);
-		const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+		const nativeChild = child.nativeViewProtected as Xaml.UIElement;
 		const children = this._canvas?.Children;
 		if (!nativeChild || !children) {
 			return false;
@@ -74,7 +75,7 @@ export class DockLayout extends DockLayoutBase {
 	}
 
 	public _removeViewFromNativeVisualTree(child: View): void {
-		const nativeChild = child.nativeViewProtected as Microsoft.UI.Xaml.UIElement;
+		const nativeChild = child.nativeViewProtected as Xaml.UIElement;
 		const children = this._canvas?.Children;
 		if (nativeChild && children) {
 			removeNativeChild(children, nativeChild);
@@ -88,7 +89,7 @@ export class DockLayout extends DockLayoutBase {
 		if (this._layoutBusy) {
 			return;
 		}
-		const canvas = this.nativeViewProtected as Microsoft.UI.Xaml.Controls.Canvas;
+		const canvas = this.nativeViewProtected as Xaml.Controls.Canvas;
 		if (!canvas) {
 			return;
 		}
@@ -116,15 +117,15 @@ export class DockLayout extends DockLayoutBase {
 
 			const visibleIndices: number[] = [];
 			for (let i = 0; i < count; i++) {
-				const nc = children.GetAt(i) as Microsoft.UI.Xaml.FrameworkElement;
-				if (nc.Visibility !== Microsoft.UI.Xaml.Visibility.Collapsed) {
+				const nc = children.GetAt(i) as Xaml.FrameworkElement;
+				if (nc.Visibility !== Xaml.Visibility.Collapsed) {
 					visibleIndices.push(i);
 				}
 			}
 
 			for (let vi = 0; vi < visibleIndices.length; vi++) {
 				const i = visibleIndices[vi];
-				const nc = children.GetAt(i) as Microsoft.UI.Xaml.FrameworkElement;
+				const nc = children.GetAt(i) as Xaml.FrameworkElement;
 				const childView = (nc as any).__ns_view as View;
 				const dock = childView ? DockLayout.getDock(childView) : 'left';
 				const stretch = this.stretchLastChild && vi === visibleIndices.length - 1;
@@ -144,7 +145,7 @@ export class DockLayout extends DockLayoutBase {
 						measureH = availH > 0 ? availH : Number.POSITIVE_INFINITY;
 					}
 					try {
-						nc.Measure(Microsoft.UI.Xaml.SizeHelper.FromDimensions(measureW, measureH));
+						nc.Measure(Xaml.SizeHelper.FromDimensions(measureW, measureH));
 						const d = nc.DesiredSize;
 						childW = d.Width;
 						childH = d.Height;
@@ -190,8 +191,8 @@ export class DockLayout extends DockLayoutBase {
 				}
 
 				try {
-					Microsoft.UI.Xaml.Controls.Canvas.SetLeft(nc, left);
-					Microsoft.UI.Xaml.Controls.Canvas.SetTop(nc, top);
+					Xaml.Controls.Canvas.SetLeft(nc, left);
+					Xaml.Controls.Canvas.SetTop(nc, top);
 					if (width > 0) {
 						nc.Width = width;
 					}

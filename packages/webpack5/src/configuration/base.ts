@@ -27,6 +27,8 @@ import { getValue } from '../helpers/config';
 import { getIPS } from '../helpers/host';
 import {
 	getAvailablePlatforms,
+	getPlatformFallbacks,
+	isWindowsPlatform,
 	getAbsoluteDistPath,
 	getPlatformName,
 	getEntryDirPath,
@@ -123,6 +125,9 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		} else if (platform === 'linux') {
 			// both Linux engines load CommonJS bundles
 			env.commonjs = true;
+		} else if (platform === 'xbox') {
+			// the Xbox host runs the same runtime as @nativescript/windows 9+
+			useSourceMapFiles();
 		} else if (platform === 'windows') {
 			const windowsResolved =
 				getResolvedDependencyVersionForCheck(
@@ -398,19 +403,14 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		.add(getProjectFilePath('node_modules'))
 		.add('node_modules');
 
-	config.resolve.extensions
-		.add(`.${platform}.ts`)
-		.add('.ts')
-		.add(`.${platform}.js`)
-		.add('.js')
-		.add(`.${platform}.mjs`)
-		.add('.mjs')
-		.add(`.${platform}.css`)
-		.add('.css')
-		.add(`.${platform}.scss`)
-		.add('.scss')
-		.add(`.${platform}.json`)
-		.add('.json');
+	// x.<platform>.ext first (Xbox: x.xbox.ext, then x.windows.ext), then x.ext
+	const platformFallbacks = getPlatformFallbacks(platform);
+	for (const ext of ['ts', 'js', 'mjs', 'css', 'scss', 'json']) {
+		for (const p of platformFallbacks) {
+			config.resolve.extensions.add(`.${p}.${ext}`);
+		}
+		config.resolve.extensions.add(`.${ext}`);
+	}
 
 	if (platform === 'visionos' || platform === 'tvos') {
 		// visionOS / tvOS allow for both .ios and .visionos / .tvos extensions
@@ -691,7 +691,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 	// another platform (ie .android.ts when building for ios)
 	// (.ios files are still valid for the platforms that fall back to them)
 	const otherPlatformsRE = getAvailablePlatforms()
-		.filter((platform) => platform !== getPlatformName())
+		.filter((platform) => !getPlatformFallbacks().includes(platform))
 		.filter((platform) => !(iosFallback && platform === 'ios'))
 		.join('|');
 
@@ -737,14 +737,15 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				__TVOS__: platform === 'tvos',
 				__APPLE__:
 					platform === 'ios' || platform === 'visionos' || platform === 'tvos',
-				__WINDOWS__: platform === 'windows',
+				__WINDOWS__: isWindowsPlatform(platform),
+				__XBOX__: platform === 'xbox',
 				__LINUX__: platform === 'linux',
 				/* for compat only */ 'global.isAndroid': platform === 'android',
 				/* for compat only */ 'global.isIOS':
 					platform === 'ios' || platform === 'visionos' || platform === 'tvos',
 				/* for compat only */ 'global.isVisionOS': platform === 'visionos',
 				/* for compat only */ 'global.isTvOS': platform === 'tvos',
-				/* for compat only */ 'global.isWindows': platform === 'windows',
+				/* for compat only */ 'global.isWindows': isWindowsPlatform(platform),
 				/* for compat only */ 'global.isLinux': platform === 'linux',
 				process: 'global.process',
 			},
@@ -796,10 +797,10 @@ function shouldIncludeInspectorModules(): boolean {
 		return (
 			platform === 'ios' ||
 			platform === 'android' ||
-			platform === 'windows' ||
+			isWindowsPlatform(platform) ||
 			platform === 'linux'
 		);
 	}
 
-	return platform === 'ios' || platform === 'windows';
+	return platform === 'ios' || isWindowsPlatform(platform);
 }

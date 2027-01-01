@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './segmented-bar-common';
 
 import { SegmentedBarBase, SegmentedBarItemBase, selectedIndexProperty, itemsProperty, selectedBackgroundColorProperty, selectedTextColorProperty } from './segmented-bar-common';
@@ -11,16 +12,16 @@ export class SegmentedBarItem extends SegmentedBarItemBase {
 
 // WinUI3 has no built-in segmented control. Built as a horizontal row of ToggleButtons.
 export class SegmentedBar extends SegmentedBarBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.StackPanel;
-	private _buttons: Microsoft.UI.Xaml.Controls.Primitives.ToggleButton[] = [];
+	nativeViewProtected: Xaml.Controls.StackPanel;
+	private _buttons: Xaml.Controls.Primitives.ToggleButton[] = [];
 	private _clickDelegates: any[] = [];
 	private _suppress = false;
 
-	private _windows: Microsoft.UI.Xaml.Controls.StackPanel;
+	private _windows: Xaml.Controls.StackPanel;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.StackPanel {
-		this._windows = new Microsoft.UI.Xaml.Controls.StackPanel();
-		this._windows.Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal;
+	public createNativeView(): Xaml.Controls.StackPanel {
+		this._windows = new Xaml.Controls.StackPanel();
+		this._windows.Orientation = Xaml.Controls.Orientation.Horizontal;
 		return this._windows;
 	}
 
@@ -32,9 +33,9 @@ export class SegmentedBar extends SegmentedBarBase {
 		this._clickDelegates = [];
 		const items = this.items || [];
 		items.forEach((item, i) => {
-			let btn: Microsoft.UI.Xaml.Controls.Primitives.ToggleButton;
+			let btn: Xaml.Controls.Primitives.ToggleButton;
 			try {
-				btn = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton();
+				btn = new Xaml.Controls.Primitives.ToggleButton();
 			} catch (_e) {
 				return;
 			}
@@ -51,7 +52,7 @@ export class SegmentedBar extends SegmentedBarBase {
 						this._applySelection(i);
 					}
 				};
-				const del = NSWinRT.asDelegate('Microsoft.UI.Xaml.RoutedEventHandler', cb);
+				const del = NSWinRT.asDelegate(`${XAML_NS}.RoutedEventHandler`, cb);
 				btn.Click = del;
 				this._clickDelegates.push(del);
 			} catch (_e) {}
@@ -73,13 +74,13 @@ export class SegmentedBar extends SegmentedBarBase {
 		}
 	}
 
-	private _styleButton(btn: Microsoft.UI.Xaml.Controls.Primitives.ToggleButton, checked: boolean): void {
-		const Control = Microsoft.UI.Xaml.Controls.Control;
+	private _styleButton(btn: Xaml.Controls.Primitives.ToggleButton, checked: boolean): void {
+		const Control = Xaml.Controls.Control;
 		if (checked) {
 			const bg = this.selectedBackgroundColor;
 			const fg = this.selectedTextColor;
-			if (bg) btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(bg.windows);
-			if (fg) btn.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(fg.windows);
+			if (bg) btn.Background = new Xaml.Media.SolidColorBrush(bg.windows);
+			if (fg) btn.Foreground = new Xaml.Media.SolidColorBrush(fg.windows);
 		} else {
 			try { btn.ClearValue((Control as any).BackgroundProperty); } catch (_e) {}
 			try { btn.ClearValue((Control as any).ForegroundProperty); } catch (_e) {}

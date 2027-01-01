@@ -1,3 +1,4 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './web-view-common';
 
 import { WebViewBase } from './web-view-common';
@@ -5,22 +6,22 @@ import { WebViewBase } from './web-view-common';
 // WebView2 is not WinRT-activatable in this WinAppSDK build: `new WebView2()` throws E_NOTIMPL.
 // Create via XamlReader instead; attempt `new` only until first failure, then go straight to XamlReader.
 let _webView2Activatable: boolean | undefined;
-function createWebView2(): Microsoft.UI.Xaml.Controls.WebView2 {
+function createWebView2(): Xaml.Controls.WebView2 {
 	if (_webView2Activatable !== false) {
 		try {
-			const wv = new Microsoft.UI.Xaml.Controls.WebView2();
+			const wv = new Xaml.Controls.WebView2();
 			_webView2Activatable = true;
 			return wv;
 		} catch (_e) {
 			_webView2Activatable = false;
 		}
 	}
-	return Microsoft.UI.Xaml.Markup.XamlReader.Load('<WebView2 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />') as Microsoft.UI.Xaml.Controls.WebView2;
+	return Xaml.Markup.XamlReader.Load('<WebView2 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />') as Xaml.Controls.WebView2;
 }
 
 export class WebView extends WebViewBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.WebView2;
-	private _windows: Microsoft.UI.Xaml.Controls.WebView2;
+	nativeViewProtected: Xaml.Controls.WebView2;
+	private _windows: Xaml.Controls.WebView2;
 
 	// Nav APIs are unusable until EnsureCoreWebView2Async() resolves; queue ops until then.
 	private _ready = false;
@@ -42,7 +43,7 @@ export class WebView extends WebViewBase {
 		const nativeView = this.nativeViewProtected as any;
 
 		nativeView.NavigationStarting = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.WebView2,Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.WebView2,Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs>`,
 			(_sender: any, args: any) => {
 				const url = args?.Uri ?? this._currentUrl;
 				this._currentUrl = url;
@@ -51,7 +52,7 @@ export class WebView extends WebViewBase {
 		);
 
 		nativeView.NavigationCompleted = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.WebView2,Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.WebView2,Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs>`,
 			(_sender: any, args: any) => {
 				const success = args?.IsSuccess !== false;
 				this._onLoadFinished(this._currentUrl, success ? undefined : String(args?.WebErrorStatus ?? 'navigation failed'));
@@ -78,7 +79,7 @@ export class WebView extends WebViewBase {
 		super.disposeNativeView();
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.WebView2 {
+	get windows(): Xaml.Controls.WebView2 {
 		return this._windows;
 	}
 

@@ -296,7 +296,7 @@ exports[`base configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos|windows|linux).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -315,6 +315,7 @@ exports[`base configuration for android 1`] = `
         __TVOS__: false,
         __APPLE__: false,
         __WINDOWS__: false,
+        __XBOX__: false,
         __LINUX__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
@@ -676,7 +677,7 @@ exports[`base configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos|windows|linux).(w+)$/
+      /.(android|visionos|tvos|windows|linux|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -695,6 +696,7 @@ exports[`base configuration for ios 1`] = `
         __TVOS__: false,
         __APPLE__: true,
         __WINDOWS__: false,
+        __XBOX__: false,
         __LINUX__: false,
         'global.isAndroid': false,
         'global.isIOS': true,

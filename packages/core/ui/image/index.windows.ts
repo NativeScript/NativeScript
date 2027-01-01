@@ -1,3 +1,4 @@
+import { Xaml } from '../winui';
 export * from './image-common';
 
 import { ImageBase, stretchProperty, imageSourceProperty, srcProperty } from './image-common';
@@ -13,13 +14,13 @@ const STRETCH_MAP: Record<string, number> = {
 	aspectFill: 3,   // Stretch.UniformToFill
 };
 
-function bitmapFromBytesAsync(bytes: Uint8Array): Promise<Microsoft.UI.Xaml.Media.Imaging.BitmapImage> {
+function bitmapFromBytesAsync(bytes: Uint8Array): Promise<Xaml.Media.Imaging.BitmapImage> {
 	return new Promise((resolve, reject) => {
 		const createOnUIThread = (stream: Windows.Storage.Streams.InMemoryRandomAccessStream) => {
 			const create = () => {
 				try {
 					stream.Seek(0);
-					const bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+					const bmp = new Xaml.Media.Imaging.BitmapImage();
 					NSWinRT.toPromise(bmp.SetSourceAsync(stream)).then(
 						() => resolve(bmp),
 						(err: any) => reject(err)
@@ -51,9 +52,9 @@ function bitmapFromBytesAsync(bytes: Uint8Array): Promise<Microsoft.UI.Xaml.Medi
 }
 
 export class Image extends ImageBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.Border;
-	private _image!: Microsoft.UI.Xaml.Controls.Image;
-	private _border!: Microsoft.UI.Xaml.Controls.Border;
+	nativeViewProtected: Xaml.Controls.Border;
+	private _image!: Xaml.Controls.Image;
+	private _border!: Xaml.Controls.Border;
 
 	constructor() {
 		super();
@@ -61,13 +62,13 @@ export class Image extends ImageBase {
 	}
 
 	public createNativeView() {
-		this._image = new Microsoft.UI.Xaml.Controls.Image();
-		this._border = new Microsoft.UI.Xaml.Controls.Border();
+		this._image = new Xaml.Controls.Image();
+		this._border = new Xaml.Controls.Border();
 		this._border.Child = this._image;
 		return this._border;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.Image {
+	get windows(): Xaml.Controls.Image {
 		return this._image;
 	}
 

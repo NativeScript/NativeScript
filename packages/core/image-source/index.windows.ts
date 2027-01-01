@@ -1,3 +1,4 @@
+import { Xaml } from '../ui/winui';
 import type { ImageSource as ImageSourceDefinition } from '.';
 import { ImageAsset } from '../image-asset';
 import { path as fsPath, knownFolders } from '../file-system';
@@ -20,10 +21,10 @@ function resolveAppPath(filePath: string): string {
 }
 
 function makeBitmapImage() {
-	return new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+	return new Xaml.Media.Imaging.BitmapImage();
 }
 
-function bitmapFromUriAsync(uriStr: string): Promise<Microsoft.UI.Xaml.Media.Imaging.BitmapImage> {
+function bitmapFromUriAsync(uriStr: string): Promise<Xaml.Media.Imaging.BitmapImage> {
 	return new Promise((resolve, reject) => {
 		try {
 			const bmp = makeBitmapImage();

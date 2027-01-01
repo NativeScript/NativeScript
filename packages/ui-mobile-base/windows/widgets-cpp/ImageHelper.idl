@@ -1,10 +1,11 @@
+#include "XamlNamespace.h"
 namespace NativeScript.Widgets
 {
     // Result of an image load/resize: a WinUI3 BitmapImage (UI-thread object) plus the raw encoded
     // bytes and pixel dimensions. Created internally by ImageHelper (no public constructor).
     runtimeclass ImageResult
     {
-        Microsoft.UI.Xaml.Media.Imaging.BitmapImage Bitmap{ get; };
+        XAML_NAMESPACE.Media.Imaging.BitmapImage Bitmap{ get; };
         Windows.Storage.Streams.IBuffer RawBuffer{ get; };
         Int32 Width{ get; };
         Int32 Height{ get; };

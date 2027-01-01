@@ -80,7 +80,8 @@
 			"tvos",
 			"android",
 			"windows",
-			"linux"
+			"linux",
+			"xbox"
 		],
 		"devServerFile": [
 			"ios",
@@ -88,7 +89,8 @@
 			"tvos",
 			"android",
 			"windows",
-			"linux"
+			"linux",
+			"xbox"
 		]
 	},
 	"keywords": [

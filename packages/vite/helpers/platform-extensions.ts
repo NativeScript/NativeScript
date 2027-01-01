@@ -14,6 +14,8 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 			return ['tvos', 'ios'];
 		case 'windows':
 			return ['windows'];
+		case 'xbox':
+			return ['xbox', 'windows'];
 		case 'linux':
 			return ['linux'];
 		default:
@@ -24,7 +26,8 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 /**
  * `resolve.extensions` for `platform`: every platform variant ahead of every
  * generic file, so `index.ios.js` wins over a sibling `index.ts`. On visionOS
- * and tvOS every `.visionos` / `.tvos` variant precedes every `.ios` one.
+ * and tvOS every `.visionos` / `.tvos` variant precedes every `.ios` one, and on
+ * Xbox every `.xbox` variant precedes every `.windows` one.
  */
 export function getPlatformExtensions(platform: string): string[] {
 	const base = ['.tsx', '.jsx', '.ts', '.js'];

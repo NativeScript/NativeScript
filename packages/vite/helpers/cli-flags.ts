@@ -24,6 +24,8 @@ export function getCliFlags() {
 function pickPlatform(src: Record<string, unknown> | null | undefined): Platform | undefined {
 	if (!src) return undefined;
 	if (src.android) return 'android';
+	// Xbox before Windows: an Xbox build is a Windows-family build and may carry both flags.
+	if (src.xbox) return 'xbox';
 	if (src.windows) return 'windows';
 	if (src.linux) return 'linux';
 	if (src.visionos) return 'visionos';

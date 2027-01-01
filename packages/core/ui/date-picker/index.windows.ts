@@ -1,27 +1,28 @@
+import { Xaml, XAML_NS } from '../winui';
 export * from './date-picker-common';
 
 import { DatePickerBase, dateProperty, yearProperty, monthProperty, dayProperty, minDateProperty, maxDateProperty } from './date-picker-common';
 
 export class DatePicker extends DatePickerBase {
-	nativeViewProtected: Microsoft.UI.Xaml.Controls.DatePicker;
-	private _windows: Microsoft.UI.Xaml.Controls.DatePicker;
+	nativeViewProtected: Xaml.Controls.DatePicker;
+	private _windows: Xaml.Controls.DatePicker;
 	private _dateChangedHandler: any = null;
 	// Guards the SelectedDateChanged feedback loop when we set the value programmatically.
 	private _suppressChange = false;
 
-	public createNativeView(): Microsoft.UI.Xaml.Controls.DatePicker {
-		this._windows = new Microsoft.UI.Xaml.Controls.DatePicker();
+	public createNativeView(): Xaml.Controls.DatePicker {
+		this._windows = new Xaml.Controls.DatePicker();
 		return this._windows;
 	}
 
-	get windows(): Microsoft.UI.Xaml.Controls.DatePicker {
+	get windows(): Xaml.Controls.DatePicker {
 		return this._windows;
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
 		const that = new WeakRef(this);
-		const handler = (_sender: Microsoft.UI.Xaml.Controls.DatePicker, args: Microsoft.UI.Xaml.Controls.DatePickerSelectedValueChangedEventArgs) => {
+		const handler = (_sender: Xaml.Controls.DatePicker, args: Xaml.Controls.DatePickerSelectedValueChangedEventArgs) => {
 			const owner = that.deref();
 			if (!owner || owner._suppressChange) return;
 			const raw = args.NewDate as any; // IReference<DateTime>
@@ -38,7 +39,7 @@ export class DatePicker extends DatePickerBase {
 			});
 		};
 		this._dateChangedHandler = NSWinRT.asDelegate(
-			'Windows.Foundation.TypedEventHandler`2<Microsoft.UI.Xaml.Controls.DatePicker,Microsoft.UI.Xaml.Controls.DatePickerSelectedValueChangedEventArgs>',
+			`Windows.Foundation.TypedEventHandler\`2<${XAML_NS}.Controls.DatePicker,${XAML_NS}.Controls.DatePickerSelectedValueChangedEventArgs>`,
 			handler
 		);
 		this._windows.SelectedDateChanged = this._dateChangedHandler;

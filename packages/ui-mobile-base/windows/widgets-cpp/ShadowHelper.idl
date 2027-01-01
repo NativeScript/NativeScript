@@ -1,10 +1,11 @@
+#include "XamlNamespace.h"
 namespace NativeScript.Widgets
 {
     // Result of a shadow/border render: a ready-to-place WinUI3 Image plus positioning metrics.
     // The Image is `Overhang` DIPs larger than the element on every side (blur bleed + spread).
     runtimeclass ShadowImageResult
     {
-        Microsoft.UI.Xaml.Controls.Image Image{ get; };
+        XAML_NAMESPACE.Controls.Image Image{ get; };
         Double Width{ get; };
         Double Height{ get; };
         Double Overhang{ get; };
