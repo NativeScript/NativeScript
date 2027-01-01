@@ -19,7 +19,10 @@ declare namespace interop {
 	var escapeException: typeof import('ns:runtime').escapeException;
 	var setExternalSize: typeof import('ns:runtime').setExternalSize;
 	var getExternalSize: typeof import('ns:runtime').getExternalSize;
-	var types: typeof import('ns:interop').types & typeof import('ns:interop/ios').types;
+	var types: typeof import('ns:interop').types & typeof import('ns:interop/ios').types & PlatformTypes;
+
+	/** The typings of a runtime with more types (`pointer` on Linux and HarmonyOS) add them here. */
+	interface PlatformTypes {}
 
 	// The modules' types, which the SDK typings' global form names through the global.
 	type Pointer = import('ns:interop').Pointer;
