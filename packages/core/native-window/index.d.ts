@@ -81,6 +81,11 @@ export abstract class WindowBase extends Observable {
 	readonly linux?: { readonly window: interop.Pointer };
 
 	/**
+	 * The ArkTS `window.Window` backing this window on HarmonyOS, or `undefined` elsewhere or once closed.
+	 */
+	readonly harmonyos?: { readonly window: any };
+
+	/**
 	 * Closes this window.
 	 *
 	 * Ends the window session: the native surface is dismissed, `close` is raised and the

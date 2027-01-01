@@ -195,9 +195,9 @@ function generateBootCode(opts: BootCodeOptions): string {
 	}
 
 	// ---- HMR bootstrap prerequisites ----
-	// The Windows and Linux runtimes provide WebSocket natively; the polyfill has
+	// The Windows, Linux and HarmonyOS runtimes provide WebSocket natively; the polyfill has
 	// no implementation for them and would fail to resolve.
-	if (opts.hmrActive && !isWindowsPlatform(opts.platform) && opts.platform !== 'linux') {
+	if (opts.hmrActive && !isWindowsPlatform(opts.platform) && opts.platform !== 'linux' && opts.platform !== 'harmonyos') {
 		// WebSocket polyfill needed for dev hot reload messaging
 		imports += "import '@valor/nativescript-websockets';\n";
 		if (opts.verbose) {

@@ -1187,7 +1187,7 @@ fontInternalProperty.register(Style);
 export const fontFamilyProperty = new InheritedCssProperty<Style, string>({
 	name: 'fontFamily',
 	cssName: 'font-family',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 	valueChanged: (target, oldValue, newValue) => {
 		const currentFont = target.fontInternal || Font.default;
 		if (currentFont.fontFamily !== newValue) {
@@ -1213,7 +1213,7 @@ function parseFontSize(value: string): number {
 export const fontSizeProperty = new InheritedCssProperty<Style, number>({
 	name: 'fontSize',
 	cssName: 'font-size',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 	valueChanged: (target, oldValue, newValue) => {
 		if (target.viewRef['handleFontSize'] === true) {
 			return;
@@ -1231,7 +1231,7 @@ fontSizeProperty.register(Style);
 export const fontStyleProperty = new InheritedCssProperty<Style, FontStyleType>({
 	name: 'fontStyle',
 	cssName: 'font-style',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 	defaultValue: FontStyle.NORMAL,
 	valueConverter: FontStyle.parse,
 	valueChanged: (target, oldValue, newValue) => {
@@ -1247,7 +1247,7 @@ fontStyleProperty.register(Style);
 export const fontWeightProperty = new InheritedCssProperty<Style, FontWeightType>({
 	name: 'fontWeight',
 	cssName: 'font-weight',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 	defaultValue: FontWeight.NORMAL,
 	valueConverter: FontWeight.parse,
 	valueChanged: (target, oldValue, newValue) => {
@@ -1292,7 +1292,7 @@ fontProperty.register(Style);
 export const fontVariationSettingsProperty = new InheritedCssProperty<Style, FontVariationSettingsType[]>({
 	name: 'fontVariationSettings',
 	cssName: 'font-variation-settings',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 	valueChanged: (target, oldValue, newValue) => {
 		const currentFont = target.fontInternal || Font.default;
 		if (currentFont.fontVariationSettings !== newValue) {

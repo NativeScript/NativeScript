@@ -9,6 +9,7 @@ export const platformNames = {
 	apple: 'apple',
 	windows: 'Windows',
 	linux: 'Linux',
+	harmonyos: 'HarmonyOS',
 };
 
 export const isAndroid = !!__ANDROID__;
@@ -18,3 +19,4 @@ export const isVisionOS = !!__VISIONOS__;
 export const isApple = !!__APPLE__;
 export const isWindows = typeof __WINDOWS__ !== 'undefined' && !!__WINDOWS__;
 export const isLinux = typeof __LINUX__ !== 'undefined' && !!__LINUX__;
+export const isHarmonyOS = typeof __HARMONYOS__ !== 'undefined' && !!__HARMONYOS__;

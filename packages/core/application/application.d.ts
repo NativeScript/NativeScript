@@ -409,6 +409,26 @@ export class LinuxApplication extends ApplicationCommon {
 	setAppearance(mode: 'system' | 'light' | 'dark'): void;
 }
 
+/**
+ * The HarmonyOS application.
+ */
+export class HarmonyOSApplication extends ApplicationCommon {
+	/** The back gesture or button. Set `cancel` to handle it. */
+	readonly backPressedEvent: 'backPressed';
+
+	/** The app was opened by a link: `url`. */
+	readonly openURLEvent: 'openURL';
+
+	getRootView(): View;
+
+	run(entry?: string | NavigationEntry): void;
+
+	/**
+	 * The ArkTS `UIAbility`.
+	 */
+	getNativeApplication(): any;
+}
+
 export const VALID_FONT_SCALES: number[];
 export function getCurrentFontScale(): number;
 export function getAndroidAccessibilityManager(): android.view.accessibility.AccessibilityManager | null;

@@ -104,3 +104,7 @@ export class ContentView extends CustomLayoutView implements AddChildFromBuilder
 }
 
 ContentView.prototype.recycleNativeView = 'auto';
+
+if (__HARMONYOS__) {
+	(ContentView as any)._useNativeLayout();
+}

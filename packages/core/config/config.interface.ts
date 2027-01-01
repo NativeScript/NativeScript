@@ -147,6 +147,8 @@ interface IConfigAndroid extends IConfigPlatform {
 	enableMultithreadedJavascript?: boolean;
 }
 
+interface IConfigHarmonyOS extends IConfigPlatform {}
+
 interface IConfigLinux extends IConfigPlatform {
 	/**
 	 * V8 flags set before the runtime starts, e.g. '--expose_gc'.
@@ -450,6 +452,10 @@ export interface NativeScriptConfig {
 	 * Linux specific configurations.
 	 */
 	linux?: IConfigLinux;
+	/**
+	 * HarmonyOS specific configurations.
+	 */
+	harmonyos?: IConfigHarmonyOS;
 	/**
 	 * Enable profiling for the application. Default: no profiling
 	 * In most cases when profiling, you will want to use "timeline"

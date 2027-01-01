@@ -1098,6 +1098,22 @@ export abstract class View extends ViewCommon {
 	 * @private
 	 */
 	_goToVisualState(state: string);
+	/** @internal HarmonyOS */
+	_widget?: any;
+	/** @internal */
+	_layoutKind?: number;
+	/** @internal */
+	_windowHost?: any;
+	/** @internal */
+	_setLayoutPass?(pass: (() => void) | null): void;
+	/** @internal */
+	_syncEnabled?(): void;
+	/** @internal */
+	_syncTranslation?(): void;
+	/** @internal */
+	_onWidgetLayoutChanged?(): void;
+	/** @internal */
+	_isInTabContent?: boolean;
 	/**
 	 * @private
 	 */

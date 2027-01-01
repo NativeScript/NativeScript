@@ -22,7 +22,7 @@ SearchBarBase.prototype.recycleNativeView = 'auto';
 export const textProperty = new Property<SearchBarBase, string>({
 	name: 'text',
 	defaultValue: '',
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __HARMONYOS__,
 });
 textProperty.register(SearchBarBase);
 

@@ -11,6 +11,7 @@ import visionOSPlatform from '../platforms/visionos';
 import tvOSPlatform from '../platforms/tvos';
 import WindowsPlatform from '../platforms/windows';
 import LinuxPlatform from '../platforms/linux';
+import HarmonyOSPlatform from '../platforms/harmonyos';
 import XboxPlatform from '../platforms/xbox';
 
 export interface INativeScriptPlatform {
@@ -30,6 +31,7 @@ const platforms: {
 	tvos: tvOSPlatform,
 	windows: WindowsPlatform,
 	linux: LinuxPlatform,
+	harmonyos: HarmonyOSPlatform,
 	xbox: XboxPlatform,
 };
 
@@ -88,6 +90,10 @@ export function getPlatformName(): Platform {
 
 	if (env?.linux) {
 		return 'linux';
+	}
+
+	if (env?.harmonyos) {
+		return 'harmonyos';
 	}
 
 	// support custom platforms

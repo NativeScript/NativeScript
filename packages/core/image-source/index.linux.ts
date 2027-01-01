@@ -46,6 +46,7 @@ export class ImageSource implements ImageSourceDefinition {
 	public android: any;
 	public ios: any;
 	public windows: any;
+	public harmonyos: any;
 	private _linux: any = null;
 
 	/** The GdkTexture. */

@@ -18,6 +18,8 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 			return ['xbox', 'windows'];
 		case 'linux':
 			return ['linux'];
+		case 'harmonyos':
+			return ['harmonyos'];
 		default:
 			return [];
 	}

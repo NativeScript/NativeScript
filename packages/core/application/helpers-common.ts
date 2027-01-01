@@ -31,7 +31,7 @@ declare namespace com {
 function isEmbedded(): boolean {
 	if (__APPLE__) {
 		return !!NativeScriptEmbedder.sharedInstance().delegate;
-	} else if (__WINDOWS__ || __LINUX__) {
+	} else if (__WINDOWS__ || __LINUX__ || __HARMONYOS__) {
 		return false;
 	} else {
 		// @ts-ignore

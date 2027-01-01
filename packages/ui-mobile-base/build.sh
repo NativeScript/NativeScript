@@ -23,6 +23,14 @@ else
   echo "Skipping Windows build (powershell.exe not available)"
 fi
 
+# HarmonyOS widgets go straight into core's platform files: requires the HarmonyOS native SDK.
+if [ -n "$OHOS_NDK_HOME" ] || [ -d /Applications/DevEco-Studio.app ]; then
+  echo "Build HarmonyOS widgets"
+  ./build.harmonyos.sh
+else
+  echo "Skipping HarmonyOS build (OHOS_NDK_HOME not set)"
+fi
+
 echo "Copy NPM artifacts"
 cp .npmignore README.md package.json dist/package
 cp ../../LICENSE dist/package

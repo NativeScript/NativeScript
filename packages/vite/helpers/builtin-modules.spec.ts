@@ -14,6 +14,9 @@ describe('builtin modules', () => {
 			expect(isBuiltinModuleId('ns:util')).toBe(true);
 			expect(isBuiltinModuleId('ns:some_future_module')).toBe(true);
 			expect(isBuiltinModuleId('node:module')).toBe(true);
+			expect(isBuiltinModuleId('@kit.ArkUI')).toBe(true);
+			expect(isBuiltinModuleId('@ohos.window')).toBe(true);
+			expect(isBuiltinModuleId('@ohos/axios')).toBe(false);
 			expect(isBuiltinModuleId('module')).toBe(false);
 			expect(isBuiltinModuleId('node:worker_threads')).toBe(false);
 			expect(isBuiltinModuleId('worker_threads')).toBe(false);

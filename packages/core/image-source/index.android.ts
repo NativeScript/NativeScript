@@ -19,6 +19,7 @@ export class ImageSource implements ImageSourceDefinition {
 	public ios: UIImage;
 	public windows: any;
 	public linux: any;
+	public harmonyos: any;
 
 	public get height(): number {
 		if (this.android) {

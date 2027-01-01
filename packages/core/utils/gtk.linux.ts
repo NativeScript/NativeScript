@@ -5,8 +5,7 @@
 /** A GObject / GtkWidget pointer (C returns are always interop.Pointer at runtime). */
 export type GPointer = any;
 
-/** `interop.types.pointer` (not in the shared interop typings). */
-export const pointerType: interop.Type<any> = (interop.types as any).pointer;
+export const pointerType: interop.Type<any> = interop.types.pointer;
 
 /** Storage for a `T**` out parameter. */
 export function outPointer(): interop.Reference<any> {

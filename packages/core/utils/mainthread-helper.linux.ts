@@ -1,10 +1,15 @@
-// JS runs on the GTK main thread; queue to keep the async contract of the other platforms.
-export function dispatchToMainThread(func: () => void): void {
-	setTimeout(func, 0);
-}
+// only a worker's global scope has it
+const mainThread = typeof (globalThis as any).postMessage !== 'function';
 
 export function isMainThread(): boolean {
-	return true;
+	return mainThread;
+}
+
+export function dispatchToMainThread(func: () => void): void {
+	if (!mainThread) {
+		throw new Error("A worker's function can't run on the main thread: use postMessage.");
+	}
+	setTimeout(func, 0);
 }
 
 export function dispatchToUIThread(func: () => void): void {

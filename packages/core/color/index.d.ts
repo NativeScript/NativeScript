@@ -63,6 +63,11 @@ export declare class Color {
 	linux: string;
 
 	/**
+	 * 0xAARRGGBB, as ArkUI takes it (HarmonyOS).
+	 */
+	harmonyos: number;
+
+	/**
 	 * Specifies whether this Color is equal to the Color parameter.
 	 * @param value The Color to test.
 	 */

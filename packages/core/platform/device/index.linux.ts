@@ -64,7 +64,7 @@ class DeviceRef {
 
 	private get locale(): string {
 		const names = g_get_language_names();
-		const first: any = names && new interop.Reference((interop.types as any).pointer, names).value;
+		const first: any = names && new interop.Reference(interop.types.pointer, names).value;
 		return (first && interop.stringFromCString(first)) || 'en';
 	}
 
