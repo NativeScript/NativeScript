@@ -128,7 +128,11 @@
 	},
 	"overrides": {
 		"form-data": ">=4.0.4",
-		"vite": "^8.4.3"
+		"glob@14": "^14.0.9",
+		"minimatch@11": "^11.0.25",
+		"tar@8": "^8.2.1",
+		"vite": "^8.4.3",
+		"ws@8": "^8.23.4"
 	},
 	"lint-staged": {
 		"**/*.{js,ts,css,scss,json,html}": [
