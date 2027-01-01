@@ -27,7 +27,7 @@ export class ContentView extends CustomLayoutView implements AddChildFromBuilder
 		}
 
 		this._onContentChanged(oldView, value);
-		if ((__APPLE__ || __LINUX__) && oldView !== value) {
+		if ((__APPLE__ || __LINUX__ || __TIZEN__) && oldView !== value) {
 			this.requestLayout();
 		}
 	}

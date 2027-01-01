@@ -20,6 +20,7 @@ export class ImageSource implements ImageSourceDefinition {
 	public windows: any;
 	public linux: any;
 	public harmonyos: any;
+	public tizen: any;
 
 	public get height(): number {
 		if (this.android) {

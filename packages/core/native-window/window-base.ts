@@ -107,6 +107,10 @@ export abstract class WindowBase extends Observable {
 		return undefined;
 	}
 
+	get tizen(): { readonly window: any } | undefined {
+		return undefined;
+	}
+
 	/**
 	 * Close this window.
 	 */

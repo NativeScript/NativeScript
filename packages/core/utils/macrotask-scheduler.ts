@@ -22,7 +22,7 @@ export function queueMacrotask(task: () => void): void {
 	macroTaskQueue.push(task);
 	if (!scheduled) {
 		scheduled = true;
-		if ((__LINUX__ || __HARMONYOS__) && !isMainThread()) {
+		if ((__LINUX__ || __HARMONYOS__ || __TIZEN__) && !isMainThread()) {
 			setTimeout(drainMacrotaskQueue, 0);
 		} else {
 			dispatchToMainThread(drainMacrotaskQueue);

@@ -47,6 +47,11 @@ export class ImageSource {
 	harmonyos: any;
 
 	/**
+	 * The path of the image file, which NUI decodes (Tizen). Undefined on other platforms.
+	 */
+	tizen: any;
+
+	/**
 	 * Loads this instance from the specified asset asynchronously.
 	 * @param asset The ImageAsset instance used to create ImageSource.
 	 */
