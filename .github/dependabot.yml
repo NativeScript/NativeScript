@@ -4,213 +4,41 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
 
+  # Security updates only: routine version bumps are done by hand. The limit
+  # does not apply to security updates.
   - package-ecosystem: npm
-    directory: /apps/automated
+    directories:
+      - /
+      - /apps/automated
+      - /apps/automated/src/pages
+      - /apps/automated/src/ui/lifecycle
+      - /apps/automated/src/ui/root-view/mymodule
+      - /apps/automated/src/xml-declaration
+      - /apps/automated/src/xml-declaration/mymodulewithxml
+      - /apps/toolbox
+      - /apps/ui
+      - /packages/core
+      - /packages/core/css
+      - /packages/core/css-value
+      - /packages/core/js-libs/easysax
+      - /packages/devtools
+      - /packages/types
+      - /packages/types-android
+      - /packages/types-ios
+      - /packages/ui-mobile-base
+      - /packages/vite
+      - /packages/webpack5
+      - /packages/winter-tc
+      - /tools/workspace-plugin
     schedule:
       interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/automated/src/pages
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/automated/src/ui/lifecycle
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/automated/src/ui/root-view/mymodule
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/automated/src/xml-declaration/mymodulewithxml
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/automated/src/xml-declaration
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/toolbox
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /apps/ui
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/core/css-value
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/core/css
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/core/js-libs/easysax
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/core
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/devtools
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/types-android
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/types-ios
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/types
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/ui-mobile-base
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/webpack5
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /packages/winter-tc
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: npm
-    directory: /tools/workspace-plugin
-    schedule:
-      interval: monthly
-      time: "23:00"
-    open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+      time: '23:00'
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
