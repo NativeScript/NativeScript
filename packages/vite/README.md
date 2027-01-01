@@ -452,6 +452,7 @@ For a runtime that has Unicode data, turn both off with `typescriptConfig({ mode
 A build (release, or a `--no-hmr` run) writes these files at the app root:
 
 - `bundle.mjs`, the entry.
+- In development builds, `tns_modules/inspector_modules.mjs`, core's DevTools support. Only debuggable apps load it, before `bundle.mjs`.
 - Chunks as flat `<name>-<hash>.mjs` files next to `bundle.mjs`.
 - Workers, emitted the same way as chunks.
 - On Android, custom `Activity` and `Application` components as `<name>.mjs`.

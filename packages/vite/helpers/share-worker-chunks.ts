@@ -3,6 +3,7 @@ import path from 'node:path';
 import MagicString from 'magic-string';
 import { parseAst, Visitor, type Plugin, type UserConfig } from 'vite';
 import { getCliFlags } from './cli-flags.js';
+import { keepSharedCodeOutOfEntries, runEachEntryInImportOrder, turnsCodeSplittingOff } from './separate-entries.js';
 import { getWorkerUrl } from './workers.js';
 
 export interface ShareWorkerChunksOptions {
@@ -37,7 +38,7 @@ function findChangedOptions(defaults: unknown, value: unknown, at: string): stri
 
 /** Why a worker can't be one more entry of a build with these output options, if it can't. */
 function findSharingConflict(output: Record<string, any>): string | undefined {
-	if (output.codeSplitting === false || output.inlineDynamicImports) return 'turns code splitting off';
+	if (turnsCodeSplittingOff(output)) return 'turns code splitting off';
 	const splitting = output.codeSplitting ?? output.advancedChunks;
 	// A group's chunk otherwise holds every match, whichever entry uses it.
 	const entriesAware = (group: any) => group.entriesAware && !group.entriesAwareMergeThreshold;
@@ -114,17 +115,8 @@ export function shareWorkerChunksPlugin(getWorkerDefaults: () => UserConfig['wor
 				self,
 			);
 		},
-		options(options) {
-			if (!enabled) return null;
-			const { chunkOptimization } = options.experimental ?? {};
-			if (chunkOptimization === false) return null;
-			// Merging moves shared code into an entry, which other workers then load.
-			return { ...options, experimental: { ...options.experimental, chunkOptimization: { ...(typeof chunkOptimization === 'object' ? chunkOptimization : {}), mergeCommonChunks: false } } };
-		},
-		outputOptions(options) {
-			// Shared chunks would otherwise run before the app's polyfills.
-			return enabled ? { ...options, strictExecutionOrder: true } : null;
-		},
+		options: (options) => (enabled ? keepSharedCodeOutOfEntries(options) : null),
+		outputOptions: (options) => (enabled ? runEachEntryInImportOrder(options) : null),
 		buildStart() {
 			references.clear();
 		},

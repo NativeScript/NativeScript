@@ -21,6 +21,7 @@ import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js'
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
 import { mainEntryPlugin, mainEntrySideEffectsPlugin } from '../helpers/main-entry.js';
+import { inspectorEntryPlugin } from '../helpers/inspector-entry.js';
 import { createUiRegistrationPlugin } from '../helpers/ui-registration.js';
 import { getProjectFlavor, setProjectFlavor } from '../helpers/flavor.js';
 import { optimizeDepsPlatformResolver } from '../helpers/esbuild-platform-resolver.js';
@@ -314,6 +315,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, s
 			// Ensure globals and Android activity are included early via virtual entry
 			mainEntrySideEffectsPlugin(),
 			mainEntryPlugin({ platform, isDevMode, verbose, hmrActive, flavor, supportsCssLayers: coreSupportsCssLayers(NS_CORE_ROOT) }),
+			// The runtime never loads the offline fallback build's.
+			...(isDevMode && !hmrActive && !offlineFallbackBuild ? [inspectorEntryPlugin()] : []),
 			// Handle custom Android Activity/Application components (auto-detected or configured)
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),

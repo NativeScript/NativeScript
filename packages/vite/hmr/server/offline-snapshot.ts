@@ -25,6 +25,8 @@ export interface OfflineSnapshotModule {
 	code: string;
 	/** Graph URLs it imports statically. */
 	staticImports: string[];
+	/** Graph URLs it imports dynamically that a device loaded. */
+	servedDynamicImports: string[];
 	/** Graph URLs it imports dynamically that no device loaded yet, left as dev server URLs. */
 	unservedDynamicImports: string[];
 }
@@ -55,6 +57,7 @@ export async function rewriteForSnapshot(code: string, source: Pick<OfflineSnaps
 	initSync();
 	const [imports] = parse(code);
 	const staticImports: string[] = [];
+	const servedDynamicImports: string[] = [];
 	const unservedDynamicImports: string[] = [];
 	let out = '';
 	let last = 0;
@@ -71,11 +74,11 @@ export async function rewriteForSnapshot(code: string, source: Pick<OfflineSnaps
 			unservedDynamicImports.push(url);
 			continue;
 		}
-		if (!dynamic) staticImports.push(url);
+		(dynamic ? servedDynamicImports : staticImports).push(url);
 		out += code.slice(last, start) + `./${offlineFileName(url)}`;
 		last = end;
 	}
-	return { code: last === 0 ? code : out + code.slice(last), staticImports, unservedDynamicImports };
+	return { code: last === 0 ? code : out + code.slice(last), staticImports, servedDynamicImports, unservedDynamicImports };
 }
 
 export interface OfflineSnapshotWriterOptions {
@@ -165,7 +168,7 @@ export function createOfflineSnapshotWriter(options: OfflineSnapshotWriterOption
 					rewritten.set(loaded.result, entry);
 				}
 				modules.set(url, entry);
-				for (const next of entry.staticImports) if (!modules.has(next)) queue.push(next);
+				for (const next of [...entry.staticImports, ...entry.servedDynamicImports]) if (!modules.has(next)) queue.push(next);
 			}
 
 			const changed: string[] = [];

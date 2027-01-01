@@ -5,6 +5,7 @@ import { getFrameworkServerStrategy } from '../hmr/framework-flavors.js';
 import { collectImportMapSpecifiers } from '../hmr/server/import-map.js';
 import { createNsDevClientModuleCode } from '../hmr/server/vite-plugin.js';
 import { listBundlerContextCodeFiles, shouldExcludePlatformFile, walkAppFiles } from './bundler-context.js';
+import { INSPECTOR_MODULE } from './inspector-entry.js';
 import { generateDevBootCode } from './main-entry.js';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE } from './optimize-deps.js';
@@ -185,7 +186,8 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 	const pkg = getPackageJson();
 	const bootImports = staticImportSpecifiers(generateDevBootCode({ platform, verbose: !!opts.verbose, flavor }));
 	const clientImports = staticImportSpecifiers(createNsDevClientModuleCode({}));
-	const bootBare = bootImports.filter(isBareSpecifier);
+	// The boot module imports the inspector modules dynamically, through a virtual module.
+	const bootBare = [...bootImports.filter(isBareSpecifier), INSPECTOR_MODULE];
 
 	const declared = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].flatMap((section) => Object.keys(pkg[section] ?? {}));
 	const servedPackages = [...new Set([...getLinkedDependencyNames(projectRoot), ...getPlatformMainPackageNames(new Set([...declared, ...bootBare.map(packageNameOf)]), projectRoot, platform), ...(flavor === 'solid' ? getSolidJsxPackageNames(declared, projectRoot) : [])])];
