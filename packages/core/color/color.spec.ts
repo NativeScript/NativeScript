@@ -46,4 +46,11 @@ describe('Color', () => {
 		expect(Color.isValid('color-mix(in srgb, red, blue)')).toBe(true);
 		expect(Color.isValid('nope(1)')).toBe(false);
 	});
+
+	it('limits hsl percentages to 0-100%', () => {
+		expect(new Color('hsl(0, 0%, 103.8235294118%)').hex.toLowerCase()).toBe('#ffffff');
+		expect(new Color('hsl(199.4202898551, 100%, 109.4117647059%)').hex.toLowerCase()).toBe('#ffffff');
+		expect(new Color('hsl(0, 0%, -5%)').hex.toLowerCase()).toBe('#000000');
+		expect(new Color('hsl(120, 130%, 50%)').hex.toLowerCase()).toBe('#00ff00');
+	});
 });
