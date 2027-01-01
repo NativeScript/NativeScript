@@ -1,3 +1,18 @@
+## 9.2.2 (2027-01-01)
+
+### 🚀 Features
+
+- **types-ios:** drop the Matter framework typings ([#11859](https://github.com/NativeScript/NativeScript/pull/11859))
+
+### ⚠️ Upgrade Notes
+
+- Code that uses Matter types (`MTRDevice`, `MTRSetupPayload`, `ns:native/ios/Matter`, …) no longer type-checks. Nothing changes at runtime. Apps that need the types can generate them with `ns typings ios --format moduleGlobalCompat`; see [#11859](https://github.com/NativeScript/NativeScript/pull/11859) for the steps.
+- `HMAccessorySetupRequest.matterPayload` is typed as `NSObject` unless the app adds the Matter module typings, in which case it is `MTRSetupPayload`.
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.1 (2026-12-21)
 
 ### 🚀 Features

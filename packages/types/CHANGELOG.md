@@ -1,3 +1,13 @@
+## 9.2.2 (2027-01-01)
+
+### 🧱 Updated Dependencies
+
+- Updated types-ios to 9.2.2
+
+### ❤️ Thank You
+
+- Eduardo Speroni @edusperoni
+
 ## 9.2.1 (2026-12-21)
 
 ### 🧱 Updated Dependencies
