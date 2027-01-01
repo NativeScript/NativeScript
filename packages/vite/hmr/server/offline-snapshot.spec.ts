@@ -214,5 +214,6 @@ describe('createOfflineSnapshotWriter', () => {
 		served.add('/src/lazy.ts');
 		await snapshot.write();
 		expect(read(offlineFileName('/src/main.ts'))).toBe(`import('${file('/src/lazy.ts')}');`);
+		expect(read(offlineFileName('/src/lazy.ts'))).toBe('lazy');
 	});
 });

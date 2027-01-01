@@ -16,6 +16,8 @@ export interface NativeScriptDevGlobals {
 	bootComplete?: boolean;
 	/** The dev overlay installed at boot and driven by the HMR client. */
 	overlay?: HmrOverlayApi;
+	/** Set when the runtime loaded its inspector entry, before the app: the boot code then loads core's inspector modules. */
+	inspector?: boolean;
 }
 
 /** The dev globals object, created on first access. */

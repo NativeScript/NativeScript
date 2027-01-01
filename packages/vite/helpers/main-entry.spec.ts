@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./project.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./project.js')>()), getPackageJson: () => ({ main: 'src/app.ts' }) }));
 
 import { generateDevBootCode, isStrictGlobalRequireEnabled, mainEntryPlugin, mainEntrySideEffectsPlugin } from './main-entry.js';
+import { INSPECTOR_STUB } from './inspector-entry.js';
+import { nsDev } from '../hmr/shared/runtime/dev-globals.js';
 import { registerFrameworkFlavor, type FrameworkBootContext } from '../hmr/framework-flavors.js';
 
 const STRICT_IMPORT = "import '@nativescript/vite/runtime/strict-global-require.js';";
@@ -40,6 +42,26 @@ describe('dev boot module', () => {
 		expect(code).toContain('export function bootDevSession(server) {\n\treturn startBrowserRuntimeSession({ ...server, ...{"sessionPath":"/__ns_dev__/session.mjs","importMapPath":"/__ns_dev__/import-map.mjs"} }, __nsVerboseLog);\n}\n');
 		expect(code).not.toMatch(/https?:\/\//);
 		expect(code).not.toMatch(/placeholder|token/i);
+	});
+
+	it('loads the inspector modules only when the runtime loaded their stub', async () => {
+		const plugin = mainEntryPlugin({ platform: 'ios', isDevMode: true, verbose: false, hmrActive: true, flavor: 'typescript' });
+		const line = generateDevBootCode({ platform: 'ios', verbose: false, flavor: 'typescript' })
+			.split('\n')
+			.find((line) => line.includes('inspector'))!;
+		const load = vi.fn(async () => ({}));
+		const boot = new Function('load', `return (async () => { ${line.replace('import(', 'load(')} })()`);
+		await boot(load);
+		expect(load).not.toHaveBeenCalled();
+
+		new Function(INSPECTOR_STUB.replace('export {};', ''))();
+		try {
+			await boot(load);
+		} finally {
+			delete nsDev().inspector;
+		}
+		expect(load).toHaveBeenCalledExactlyOnceWith('virtual:ns-dev-inspector');
+		expect((await plugin.load(plugin.resolveId('virtual:ns-dev-inspector') as string))!.code).toBe('import "@nativescript/core/inspector_modules";\n');
 	});
 });
 

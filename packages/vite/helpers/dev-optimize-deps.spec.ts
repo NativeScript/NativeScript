@@ -217,6 +217,18 @@ describe('getDevOptimizeDeps', () => {
 		}
 	});
 
+	it("pre-bundles the inspector modules with an installed core, though the boot module's import of them is not static", async () => {
+		const root = makeRoot();
+		pkg(root, { name: 'app', main: 'src/main.ts' });
+		write(path.join(root, 'src/main.ts'));
+		pkg(path.join(root, 'node_modules/@nativescript/core'), { name: '@nativescript/core', main: 'index' });
+
+		process.chdir(root);
+		vi.resetModules();
+		const { getDevOptimizeDeps } = await import('./dev-optimize-deps.js');
+		expect(getDevOptimizeDeps({ projectRoot: root, flavor: 'typescript', platform: 'ios', extensions: EXTENSIONS }).include).toContain('@nativescript/core/inspector_modules');
+	});
+
 	it('pre-bundles packages whose extensionless main resolves to a platform file, CommonJS or ESM', async () => {
 		const root = makeRoot();
 		const nm = path.join(root, 'node_modules');

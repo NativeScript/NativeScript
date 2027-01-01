@@ -11,6 +11,7 @@ import { toStaticImportSpecifier } from './import-specifier.js';
 import { rewritePlatformCssImports } from './css-platform-plugin.js';
 import { BUNDLE_CSS_AST_SENTINEL, inlineBundleCss } from './bundle-css.js';
 import { DEV_BOOT_RESOLVED, DEV_BOOT_VIRTUAL_ID } from './dev-boot-bundle.js';
+import { bundlesInspectorEntry, DEV_INSPECTOR_RESOLVED, DEV_INSPECTOR_VIRTUAL_ID, INSPECTOR_MODULE, inspectorImportCode } from './inspector-entry.js';
 import type { Platform } from './platform-types.js';
 import { IMPORT_MAP_PATH, NS_DEV_SESSION_PATH } from '../hmr/server/dev-routes.js';
 interface ProjectEntry {
@@ -101,7 +102,7 @@ export function isStrictGlobalRequireEnabled(env: NodeJS.ProcessEnv = process.en
 	return ['1', 'true', 'on', 'yes'].includes(raw);
 }
 
-type BootCodeOptions = { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string };
+type BootCodeOptions = { platform: Platform; isDevMode: boolean; verbose: boolean; hmrActive: boolean; flavor: string; inspectorEntry?: boolean };
 
 // appComponentsPlugin emits these as separate .mjs entry points; the Android
 // runtime needs their classes registered before it instantiates them.
@@ -246,12 +247,12 @@ function generateBootCode(opts: BootCodeOptions): string {
 		imports += `import ${JSON.stringify(mainEntryImportSpecifier)};\n`;
 	}
 
-	if (opts.isDevMode) {
-		// debug tools support
-		imports += `import ${JSON.stringify(coreSpec('inspector_modules'))};\n`;
-		if (opts.verbose) {
-			imports += "console.info('[ns-entry] inspector modules imported');\n";
-		}
+	// ---- Debug tools, unless the runtime loads them from an entry of their own ----
+	if (opts.hmrActive) {
+		// Awaited so that they observe the app from its start.
+		imports += `await (${inspectorImportCode(DEV_INSPECTOR_VIRTUAL_ID)});\n`;
+	} else if (opts.isDevMode && !opts.inspectorEntry) {
+		imports += `${inspectorImportCode(INSPECTOR_MODULE)};\n`;
 	}
 
 	if (opts.verbose) {
@@ -301,6 +302,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 		name: 'main-entry',
 		configResolved(config: ResolvedConfig) {
 			resolvedConfig = config;
+			bootOptions.inspectorEntry = bundlesInspectorEntry(config);
 		},
 		// Fill the `virtual:ns-bundle-css` sentinel with the extracted CSS and drop
 		// the orphan asset (non-HMR builds only; HMR delivers this CSS at runtime).
@@ -322,6 +324,7 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 			if (id === BUNDLE_CSS_VIRTUAL_ID) return BUNDLE_CSS_RESOLVED;
 			if (id === XHR_POLYFILL_VIRTUAL_ID) return XHR_POLYFILL_RESOLVED;
 			if (opts.hmrActive && (id === DEV_BOOT_VIRTUAL_ID || id === DEV_BOOT_RESOLVED)) return DEV_BOOT_RESOLVED;
+			if (opts.hmrActive && (id === DEV_INSPECTOR_VIRTUAL_ID || id === DEV_INSPECTOR_RESOLVED)) return DEV_INSPECTOR_RESOLVED;
 			return null;
 		},
 		async load(id: string) {
@@ -384,6 +387,9 @@ export function mainEntryPlugin(opts: { platform: Platform; isDevMode: boolean; 
 			}
 			if (id === DEV_BOOT_RESOLVED) {
 				return { code: generateBootCode(bootOptions), moduleType: 'js' };
+			}
+			if (id === DEV_INSPECTOR_RESOLVED) {
+				return { code: `import ${JSON.stringify(INSPECTOR_MODULE)};\n`, moduleType: 'js' };
 			}
 			if (id !== RESOLVED) return null;
 			return { code: generateBootCode(bootOptions), moduleType: 'js' };

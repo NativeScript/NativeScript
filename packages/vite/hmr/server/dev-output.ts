@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composeDevBootBundle, devBootLoaderOptions } from '../../helpers/dev-boot-bundle.js';
+import { INSPECTOR_ENTRY_FILE, INSPECTOR_STUB } from '../../helpers/inspector-entry.js';
 import { BOOT_BUNDLE_FILE, cliBuildMessage, type CliBuildMessage } from '../../helpers/ns-cli-plugins.js';
 import { nsConfigToJson } from '../../helpers/utils.js';
 import { getApplicationAppComponent } from '../../helpers/app-components.js';
@@ -216,7 +217,7 @@ const DEV_BOOT_LOADER_FILE = fileURLToPath(new URL('../../runtime/dev-boot-loade
 
 /**
  * Writes the files the CLI copies into the app (`bundle.mjs`, `package.json`,
- * what the config's static copies write, and on Android a custom
+ * the inspector entry, what the config's static copies write, and on Android a custom
  * `Application` chunk) once the server listens and its boot graph is warm,
  * keeps them current, and sends the CLI a build's messages, so `vite serve`
  * alone runs a dev session. The only builds the process runs are that
@@ -270,6 +271,7 @@ export function startDevOutput(server: ViteDevServer, options: DevOutputOptions 
 		copies: () => staticCopy.files(),
 		files: () => ({
 			[BOOT_BUNDLE_FILE]: composeDevBootBundle(fs.readFileSync(DEV_BOOT_LOADER_FILE, 'utf8'), devBootLoaderOptions(!!options.verbose)),
+			[INSPECTOR_ENTRY_FILE]: INSPECTOR_STUB,
 			'package.json': JSON.stringify(nsConfigToJson(), null, 2),
 			...application?.files(),
 		}),

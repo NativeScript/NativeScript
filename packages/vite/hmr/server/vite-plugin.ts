@@ -8,6 +8,7 @@ import { NS_DEV_SESSION_PATH } from './dev-routes.js';
 import { registerDevBootRoutes } from './dev-boot-routes.js';
 import { createDeviceRequestMiddleware, useFirst } from './device-requests.js';
 import { DEV_BOOT_RESOLVED } from '../../helpers/dev-boot-bundle.js';
+import { DEV_INSPECTOR_RESOLVED } from '../../helpers/inspector-entry.js';
 import { startDevOutput, type DevOutputOptions } from './dev-output.js';
 import { startOfflineSnapshot } from './offline-snapshot.js';
 import { removeOfflineFallback, startOfflineFallbackBuild } from './offline-fallback-build.js';
@@ -294,7 +295,7 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 			});
 			const bootRoutes = registerDevBootRoutes(server, {
 				// Ids as Vite's transform middleware passes them on (`/@id/__x00__` unwrapped).
-				bootGraphUrls: () => [DEV_BOOT_RESOLVED, NS_DEV_CLIENT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
+				bootGraphUrls: () => [DEV_BOOT_RESOLVED, DEV_INSPECTOR_RESOLVED, NS_DEV_CLIENT_RESOLVED, resolveProjectMainEntryPath(server.config.root)],
 			});
 			if (opts.devOutput) {
 				startDevOutput(server, { ...opts.devOutput, verbose: opts.verbose }, bootRoutes.warmedUp);
