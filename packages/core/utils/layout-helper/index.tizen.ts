@@ -1,4 +1,5 @@
 import * as layoutCommon from './layout-helper-common';
+import { Op, unpack } from '../nui.tizen';
 import { getWindowSize } from '../../application/window-helper.tizen';
 
 // A TV is 960x540 DIPs, as on Android TV, so sizes meant for a phone are readable from a sofa.
@@ -59,13 +60,11 @@ export namespace layout {
 		if (!nativeView || (widthMode === EXACTLY && heightMode === EXACTLY)) {
 			return { width: nativeView ? width : 0, height: nativeView ? height : 0 };
 		}
-		const natural = nativeView.NaturalSize;
-		const measuredWidth = widthMode === EXACTLY ? width : widthMode === AT_MOST ? Math.min(Math.ceil(natural.Width), width) : Math.ceil(natural.Width);
-		if (heightMode === EXACTLY) {
-			return { width: measuredWidth, height };
-		}
-		const naturalHeight = Math.ceil(measuredWidth < natural.Width ? nativeView.GetHeightForWidth(measuredWidth) : natural.Height);
-		return { width: measuredWidth, height: heightMode === AT_MOST ? Math.min(naturalHeight, height) : naturalHeight };
+		const size = unpack(nativeView.call(Op.Measure, widthMode === UNSPECIFIED ? 0 : width));
+		return {
+			width: widthMode === EXACTLY ? width : size.width,
+			height: heightMode === EXACTLY ? height : heightMode === AT_MOST ? Math.min(size.height, height) : size.height,
+		};
 	}
 
 	export function measureSpecToString(measureSpec: number) {

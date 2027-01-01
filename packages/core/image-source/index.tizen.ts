@@ -4,6 +4,7 @@ import { Font } from '../ui/styling/font';
 import { Color } from '../color';
 import { path as fsPath, knownFolders, File } from '../file-system';
 import { isFileOrResourcePath, RESOURCE_PREFIX } from '../utils';
+import { callWindow, Op, unpack } from '../utils/nui.tizen';
 
 export { isFileOrResourcePath };
 
@@ -38,8 +39,8 @@ export class ImageSource implements ImageSourceDefinition {
 
 	private get size(): { width: number; height: number } {
 		if (!this._size) {
-			const size = this.tizen && (Tizen.NUI.ImageLoader ?? Tizen.NUI.ImageLoading).GetOriginalImageSize(this.tizen, true);
-			this._size = size ? { width: size.Width, height: size.Height } : { width: NaN, height: NaN };
+			const size = this.tizen ? unpack(callWindow(Op.ImageSize, this.tizen)) : null;
+			this._size = size?.width ? size : { width: NaN, height: NaN };
 		}
 		return this._size;
 	}

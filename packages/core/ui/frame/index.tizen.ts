@@ -4,8 +4,7 @@ import { profile } from '../../profiling';
 import type { Page } from '../page';
 import { View } from '../core/view';
 import { layout } from '../../utils';
-import { focusFirst } from '../core/view/index.tizen';
-import { focusedView, setNavigateBack } from '../../application/window-helper.tizen';
+import { focusedView, focusFirst, setNavigateBack } from '../../application/window-helper.tizen';
 
 export * from './frame-common';
 
@@ -54,15 +53,16 @@ export class Frame extends FrameBase {
 		if (!host || !native) {
 			return;
 		}
+		this._resolvedPage = page;
 		const previous = this._attachedPage;
 		if (previous && previous !== page) {
 			this._saveFocus(previous);
 			if (previous.nativeViewProtected) {
-				host.Remove(previous.nativeViewProtected);
+				host.remove(previous.nativeViewProtected);
 			}
 		}
 		if (previous !== page) {
-			host.Add(native);
+			host.add(native);
 		}
 		this._attachedPage = page;
 		// A page returning from the back stack was unloaded when it left and is still a child.

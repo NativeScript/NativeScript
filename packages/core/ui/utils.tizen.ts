@@ -10,7 +10,7 @@ export namespace ios {
 
 export namespace tizen {
 	export function getActualHeight(view: any): number {
-		return view?.SizeHeight ?? 0;
+		return view?.getMeasuredHeight?.() ?? 0;
 	}
 }
 

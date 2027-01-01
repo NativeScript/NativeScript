@@ -1,6 +1,18 @@
 export * from './text-field-common';
 
-import { TextFieldBase } from './text-field-common';
+import { TextFieldBase, secureProperty } from './text-field-common';
+import { Op } from '../../utils/nui.tizen';
 
-// TODO: show a NUI control; until then it's an empty view
-export class TextField extends TextFieldBase {}
+export class TextField extends TextFieldBase {
+	protected get _isMultiline(): boolean {
+		return false;
+	}
+
+	protected _done(): void {
+		this.notify({ eventName: TextField.returnPressEvent, object: this });
+	}
+
+	[secureProperty.setNative](value: boolean) {
+		(this as any)._input.field.call(Op.Secure, value);
+	}
+}

@@ -4,27 +4,24 @@ import { ImageAsset } from '../../image-asset';
 import { Color } from '../../color';
 import { Trace } from '../../trace';
 import { layout } from '../../utils';
+import { argb, Kind, NUINode, Op } from '../../utils/nui.tizen';
 
 export * from './image-common';
 
-const { FittingModeType } = Tizen.NUI;
-const FITTING: Record<string, any> = { none: FittingModeType.Center, aspectFit: FittingModeType.ShrinkToFit, aspectFill: FittingModeType.ScaleToFill, fill: FittingModeType.Fill };
+/** FittingModeType */
+const FITTING: Record<string, number> = { aspectFit: 0, aspectFill: 1, none: 4, fill: 5 };
 
 /** NUI loads files and links itself, off the UI thread. */
 export class Image extends ImageBase {
 	private _imageSourceAffectsLayout = true;
 
 	public createNativeView() {
-		return new Tizen.NUI.BaseComponents.ImageView();
+		return new NUINode(Kind.Image);
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
-		this.nativeViewProtected.FittingMode = FITTING[this.stretch] ?? FittingModeType.ShrinkToFit;
-	}
-
-	get tizen(): any {
-		return this.nativeViewProtected;
+		this.nativeViewProtected.call(Op.Fitting, FITTING[this.stretch] ?? FITTING.aspectFit);
 	}
 
 	public disposeImageSource() {
@@ -33,7 +30,7 @@ export class Image extends ImageBase {
 
 	public _setNativeImage(url: string | null) {
 		if (this.nativeViewProtected) {
-			this.nativeViewProtected.ResourceUrl = url ?? '';
+			this.nativeViewProtected.call(Op.Image, url ?? '');
 		}
 		if (this._imageSourceAffectsLayout) {
 			this.requestLayout();
@@ -109,7 +106,7 @@ export class Image extends ImageBase {
 	}
 
 	[stretchProperty.setNative](value: 'none' | 'aspectFill' | 'aspectFit' | 'fill') {
-		this.nativeViewProtected.FittingMode = FITTING[value] ?? FittingModeType.ShrinkToFit;
+		this.nativeViewProtected.call(Op.Fitting, FITTING[value] ?? FITTING.aspectFit);
 		this.requestLayout();
 	}
 
@@ -122,6 +119,6 @@ export class Image extends ImageBase {
 	}
 
 	[tintColorProperty.setNative](value: Color) {
-		this.nativeViewProtected.ImageColor = value ? (value as any).tizen : Tizen.NUI.Color.White;
+		this.nativeViewProtected.call(Op.Tint, value ? argb(value) : 0xffffffff);
 	}
 }

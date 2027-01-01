@@ -2,20 +2,21 @@ import type { View } from '../ui/core/view';
 import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import { CoreTypes } from '../core-types';
 import type { MediaQueryContext } from '../media-query-list';
-import { addRoot, getWindowOrientation, getWindowSize, removeRoot } from '../application/window-helper.tizen';
+import { addRoot, getWindow, getWindowOrientation, getWindowSize, removeRoot } from '../application/window-helper.tizen';
 import { layout } from '../utils/layout-helper';
+import { callWindow, Op } from '../utils/nui.tizen';
 import { NativeWindow } from './native-window-common';
 
 /** The window of a Tizen app, which has only one. */
 export class TizenNativeWindow extends NativeWindow {
 	private _contentView: View;
 
-	constructor(private _window: any) {
+	constructor() {
 		super(undefined, true);
 	}
 
 	get tizen() {
-		return this._window ? { window: this._window } : undefined;
+		return { window: getWindow() };
 	}
 
 	/** @internal */
@@ -62,7 +63,7 @@ export class TizenNativeWindow extends NativeWindow {
 	}
 
 	close(): void {
-		Tizen.Applications.Application.Current.Exit();
+		callWindow(Op.Exit);
 	}
 
 	protected _getOrientation(): 'portrait' | 'landscape' | 'unknown' {
@@ -81,6 +82,5 @@ export class TizenNativeWindow extends NativeWindow {
 	protected _onDestroy(): void {
 		super._onDestroy();
 		this._contentView = null;
-		this._window = null;
 	}
 }

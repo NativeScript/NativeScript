@@ -1,10 +1,9 @@
 import { ColorBase } from './color-common';
 import type { IColor } from './color-types';
-import { nuiColor } from '../utils/nui.tizen';
 
 export class Color extends ColorBase implements IColor {
 	/** The `Tizen.NUI.Color`. */
 	get tizen(): any {
-		return nuiColor(this as any);
+		return new Tizen.NUI.Color(this.r / 255, this.g / 255, this.b / 255, this.a / 255);
 	}
 }

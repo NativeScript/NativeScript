@@ -1,5 +1,6 @@
 import { Color } from '../../../color';
 import { View } from '../../core/view';
+import { Op } from '../../../utils/nui.tizen';
 import { RootLayoutBase, defaultShadeCoverOptions } from './root-layout-common';
 import { TransitionAnimation, ShadeCoverOptions } from '.';
 
@@ -7,7 +8,7 @@ export * from './root-layout-common';
 
 export class RootLayout extends RootLayoutBase {
 	protected _bringToFront(view: View) {
-		view.nativeViewProtected?.RaiseToTop();
+		view.nativeViewProtected?.call(Op.Raise);
 	}
 
 	protected _initShadeCover(view: View, shadeOptions: ShadeCoverOptions): void {

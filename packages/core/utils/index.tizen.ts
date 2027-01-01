@@ -1,4 +1,5 @@
 import { Trace } from '../trace';
+import { callWindow, Op } from './nui.tizen';
 import { debounce, throttle } from './shared';
 
 export { clearInterval, clearTimeout, setInterval, setTimeout } from '../timer';
@@ -54,7 +55,7 @@ export function openFile(filePath: string, _title?: string): boolean {
 }
 
 export function dismissSoftInput(_nativeView?: any): void {
-	Tizen.NUI.FocusManager.Instance.ClearFocus();
+	callWindow(Op.Focus);
 }
 
 export function dismissKeyboard(): void {

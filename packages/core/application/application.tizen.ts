@@ -3,13 +3,17 @@ import type { NavigationEntry } from '../ui/frame/frame-interfaces';
 import type { View } from '../ui/core/view';
 import { getAppMainEntry, setAppMainEntry, setApplicationPropertiesCallback, setRootView, setToggleApplicationEventListenersCallback } from './helpers-common';
 import { CoreTypes } from '../core-types';
-import { focusedView, getWindow, getWindowOrientation, goBack, relayoutRoots, resetWindowSize, topRoot } from './window-helper.tizen';
+import { focusedView, focusFirst, OK_KEY, getWindowOrientation, goBack, relayoutRoots, resetWindowSize, topRoot } from './window-helper.tizen';
+import { callWindow, EventKind, Op, setWindowEventHandler } from '../utils/nui.tizen';
 import type { NativeWindow, NativeWindowEventData } from '../native-window';
 import { NativeWindowEvents } from '../native-window/native-window-interfaces';
 import { TizenNativeWindow } from '../native-window/native-window.tizen';
 
+const BLACK = 0xff000000;
+const ARROW = /^(Up|Down|Left|Right)$/;
+/** LowMemoryStatus.SoftWarning, which HardWarning is above */
+const LOW_MEMORY = 2;
 const BACK = /^(XF86Back|Back|Escape|BackSpace)$/;
-const OK = /^(Return|Select|KP_Enter)$/;
 
 export class TizenApplication extends ApplicationCommon {
 	/** Back on the remote. Set `cancel` to handle it. */
@@ -38,18 +42,25 @@ export class TizenApplication extends ApplicationCommon {
 		this.started = true;
 		setAppMainEntry(typeof entry === 'string' ? { moduleName: entry } : entry);
 
-		const window = getWindow();
-		window.BackgroundColor = Tizen.NUI.Color.Black;
-		const focusManager = Tizen.NUI.FocusManager.Instance;
-		// arrow keys go to the nearest focusable view in that direction
-		focusManager.EnableDefaultAlgorithm(true);
-		focusManager.FocusIndicator = newFocusIndicator();
-		window.add_KeyEvent((_sender: any, args: any) => this._onKey(args.Key));
-		window.add_VisibilityChanged?.((_sender: any, args: any) => this._setForeground(!!args.Visibility));
+		callWindow(Op.WindowStart);
+		callWindow(Op.WindowColor, BLACK);
 		this.notifyReady();
 
-		const primaryWindow = new TizenNativeWindow(window);
-		window.add_Resized((_sender: any, _args: any) => this._resized(primaryWindow));
+		const primaryWindow = new TizenNativeWindow();
+		setWindowEventHandler((kind, value, text) => {
+			if (kind === EventKind.Key) {
+				return this._onKey(text, !!value);
+			} else if (kind === EventKind.Resized) {
+				this._resized(primaryWindow);
+			} else if (kind === EventKind.Visibility) {
+				this._setForeground(!!value);
+			}
+		});
+		this.getNativeApplication().add_LowMemory((_sender: any, event: any) => {
+			if (event.LowMemoryStatus >= LOW_MEMORY) {
+				this.notify({ eventName: this.lowMemoryEvent, object: this, tizen: this } as any);
+			}
+		});
 		this._registerWindow(primaryWindow);
 		primaryWindow._notifyEvent(NativeWindowEvents.attached);
 		primaryWindow.on(NativeWindowEvents.contentLoaded, (data: NativeWindowEventData) => this._adoptRootView(data.window.rootView, primaryWindow));
@@ -69,15 +80,35 @@ export class TizenApplication extends ApplicationCommon {
 		this.primaryWindow?.setContent(this.createRootView());
 	}
 
-	private _onKey(nativeKey: any): void {
-		const key: string = nativeKey.KeyPressedName;
-		const pressed = nativeKey.State === Tizen.NUI.Key.StateType.Down;
-		this.notify({ eventName: this.remoteKeyEvent, object: this, tizen: nativeKey, key, pressed } as any);
-		if (OK.test(key)) {
-			focusedView()?._onOkKey(pressed);
-		} else if (pressed && BACK.test(key)) {
-			this._back();
+	/** Returns whether NUI shouldn't see the key. */
+	private _onKey(key: string, pressed: boolean): boolean {
+		this.notify({ eventName: this.remoteKeyEvent, object: this, tizen: this, key, pressed } as any);
+		const focused = focusedView() as any;
+		for (let view = focused; view; view = view.parent) {
+			if (view._onRemoteKey?.(key, pressed)) {
+				return true;
+			}
 		}
+		if (focused?._takesText()) {
+			return false;
+		}
+		// for OK on release: if the press moved the focus, the release would tap the new view
+		if (!focused && (pressed ? ARROW : OK_KEY).test(key) && topRoot() && focusFirst(topRoot())) {
+			return true;
+		}
+		if (OK_KEY.test(key)) {
+			if (focused?.isEnabled) {
+				focused._onOkKey(pressed);
+			}
+			return !!focused;
+		}
+		if (BACK.test(key)) {
+			if (pressed) {
+				this._back();
+			}
+			return true;
+		}
+		return false;
 	}
 
 	private _back(): void {
@@ -93,7 +124,7 @@ export class TizenApplication extends ApplicationCommon {
 		}
 		if (!goBack()) {
 			this.notifyExit();
-			this.getNativeApplication().Exit();
+			callWindow(Op.Exit);
 		}
 	}
 
@@ -129,11 +160,6 @@ export class TizenApplication extends ApplicationCommon {
 	protected getLayoutDirection(): CoreTypes.LayoutDirectionType | null {
 		return CoreTypes.LayoutDirection.ltr;
 	}
-}
-
-/** Nothing: views show focus themselves, with the `focus` state or the default of `View`. */
-function newFocusIndicator(): any {
-	return new Tizen.NUI.BaseComponents.View();
 }
 
 export const Application: TizenApplication = new TizenApplication();

@@ -10,18 +10,12 @@ import { Length } from '../styling/length-shared';
 import { isString, isNullOrUndefined } from '../../utils/types';
 import { layout } from '../../utils';
 import { CoreTypes } from '../../core-types';
-import { nuiColor, propertyMap } from '../../utils/nui.tizen';
+import { FONT_SIZE, TEXT } from '../styling/theme.tizen';
+import { Align, argb, callWindow, Kind, NUINode, Op } from '../../utils/nui.tizen';
 
 export * from './text-base-common';
 
-const NUI = Tizen.NUI;
-const DEFAULT_FONT_SIZE = 16;
-const DEFAULT_COLOR = new Color('white');
-const WEIGHTS = ['thin', 'extraLight', 'light', 'normal', 'medium', 'semiBold', 'bold', 'extraBold', 'black'];
-
-function weightName(font: Font): string {
-	return WEIGHTS[Math.min(8, Math.max(0, Math.round(getNumericFontWeight(font.fontWeight) / 100) - 1))];
-}
+let pointsPerPixel = 0;
 
 function escapeMarkup(text: string): string {
 	return text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -35,23 +29,24 @@ export class TextBase extends TextBaseCommon {
 	// @ts-ignore
 	nativeViewProtected: any;
 
-	private _pointsPerPixel = 0;
-
 	public createNativeView(): any {
-		return new NUI.BaseComponents.TextLabel('');
+		return new NUINode(Kind.Label);
 	}
 
 	public initNativeView(): void {
 		super.initNativeView();
 		const label = this.nativeTextViewProtected;
-		label.PixelSize = layout.toDevicePixels(DEFAULT_FONT_SIZE);
-		label.TextColor = nuiColor(DEFAULT_COLOR);
-		label.VerticalAlignment = NUI.VerticalAlignment.Center;
+		// otherwise it's set from there
+		if (!fontInternalProperty.isSet(this.style)) {
+			label.call(Op.Font, layout.toDevicePixels(FONT_SIZE), 400, false, '');
+		}
+		label.call(Op.TextColor, TEXT);
+		this._alignText('initial');
 		this._applyWrapping();
 	}
 
-	/** The `TextLabel` showing the text: the native view, or one inside it. */
-	get nativeTextViewProtected(): any {
+	/** The label showing the text: the native view, or one inside it. */
+	get nativeTextViewProtected(): NUINode {
 		return this.nativeViewProtected;
 	}
 
@@ -67,10 +62,7 @@ export class TextBase extends TextBaseCommon {
 		const heightMode = layout.getMeasureSpecMode(heightMeasureSpec);
 		const { horizontal, vertical } = this._textInsets();
 		const size = layout.measureNativeView(this.nativeTextViewProtected, Math.max(0, width - horizontal), widthMode, Math.max(0, height - vertical), heightMode);
-		const measureWidth = Math.min(Math.max(size.width + horizontal, this.effectiveMinWidth), this.effectiveMaxWidth);
-		const measureHeight = Math.min(Math.max(size.height + vertical, this.effectiveMinHeight), this.effectiveMaxHeight);
-		const resolve = (this.constructor as any).resolveSizeAndState;
-		this.setMeasuredDimension(resolve(measureWidth, width, widthMode, 0), resolve(measureHeight, height, heightMode, 0));
+		(this as any)._setNaturalSize(widthMeasureSpec, heightMeasureSpec, size.width + horizontal, size.height + vertical);
 	}
 
 	[textProperty.getDefault](): number | symbol {
@@ -97,10 +89,7 @@ export class TextBase extends TextBaseCommon {
 			return;
 		}
 		const formatted = !reset && this.formattedText;
-		if (formatted) {
-			label.EnableMarkup = true;
-		}
-		label.Text = reset ? '' : formatted ? this._markup(formatted) : getTransformedText(isNullOrUndefined(this.text) ? '' : `${this.text}`, this.textTransform);
+		label.call(Op.Text, !!formatted, reset ? '' : formatted ? this._markup(formatted) : getTransformedText(isNullOrUndefined(this.text) ? '' : `${this.text}`, this.textTransform));
 	}
 
 	private _markup(formattedString: FormattedString): string {
@@ -118,7 +107,7 @@ export class TextBase extends TextBaseCommon {
 		const font = [];
 		if (style.fontFamily) font.push(` family='${style.fontFamily}'`);
 		// markup takes points only
-		if (style.fontSize) font.push(` size='${(layout.toDevicePixels(style.fontSize) * (this._pointsPerPixel ||= 72 / NUI.Window.Instance.Dpi.X)).toFixed(1)}'`);
+		if (style.fontSize) font.push(` size='${(layout.toDevicePixels(style.fontSize) * (pointsPerPixel ||= 72 / callWindow(Op.Dpi))).toFixed(1)}'`);
 		if (font.length) wrap('font', font.join(''));
 		if (style.color) wrap('color', ` value='${hex(style.color)}'`);
 		if (style.backgroundColor) wrap('background', ` color='${hex(style.backgroundColor as Color)}'`);
@@ -130,24 +119,24 @@ export class TextBase extends TextBaseCommon {
 	}
 
 	[colorProperty.setNative](value: Color) {
-		this.nativeTextViewProtected.TextColor = nuiColor(value instanceof Color ? value : DEFAULT_COLOR);
+		this.nativeTextViewProtected.call(Op.TextColor, value instanceof Color ? argb(value) : TEXT);
 	}
 
 	[fontInternalProperty.setNative](value: Font) {
-		const label = this.nativeTextViewProtected;
-		label.PixelSize = layout.toDevicePixels((value?.fontSize || DEFAULT_FONT_SIZE) * (value?.fontScale ?? 1));
-		label.FontFamily = value?.tizenFamily ?? '';
-		label.FontStyle = propertyMap({ weight: value ? weightName(value) : 'normal', slant: value?.isItalic ? 'italic' : 'normal' });
+		const size = (value?.fontSize || FONT_SIZE) * (value?.fontScale ?? 1);
+		this.nativeTextViewProtected.call(Op.Font, layout.toDevicePixels(size), value ? getNumericFontWeight(value.fontWeight) : 400, !!value?.isItalic, value?.tizenFamily ?? '');
 	}
 
 	[textAlignmentProperty.setNative](value: CoreTypes.TextAlignmentType) {
-		const { Begin, Center, End } = NUI.HorizontalAlignment;
-		this.nativeTextViewProtected.HorizontalAlignment = value === 'center' ? Center : value === 'right' ? End : Begin;
+		this._alignText(value);
+	}
+
+	_alignText(value: CoreTypes.TextAlignmentType): void {
+		this.nativeTextViewProtected.call(Op.Align, value === 'center' ? Align.Center : value === 'right' ? Align.End : Align.Begin, Align.Center);
 	}
 
 	[textDecorationProperty.setNative](value: CoreTypes.TextDecorationType) {
-		const label = this.nativeTextViewProtected;
-		label.Underline = propertyMap({ enable: !!value?.includes('underline') });
+		this.nativeTextViewProtected.call(Op.Decoration, !!value?.includes('underline'), !!value?.includes('line-through'));
 	}
 
 	[textTransformProperty.setNative](_value: CoreTypes.TextTransformType) {
@@ -156,16 +145,16 @@ export class TextBase extends TextBaseCommon {
 	}
 
 	[letterSpacingProperty.setNative](value: number) {
-		this.nativeTextViewProtected.CharacterSpacing = layout.toDevicePixels((value || 0) * (this.style.fontSize || DEFAULT_FONT_SIZE));
+		this.nativeTextViewProtected.call(Op.LetterSpacing, layout.toDevicePixels((value || 0) * (this.style.fontSize || FONT_SIZE)));
 	}
 
 	[lineHeightProperty.setNative](value: number) {
-		this.nativeTextViewProtected.MinLineSize = value > 0 ? layout.toDevicePixels(value) : 0;
+		this.nativeTextViewProtected.call(Op.LineHeight, value > 0 ? layout.toDevicePixels(value) : 0);
 	}
 
 	[textShadowProperty.setNative](value: ShadowCSSValues) {
 		const px = (length: CoreTypes.LengthType) => Length.toDevicePixels(length, 0);
-		this.nativeTextViewProtected.Shadow = value ? propertyMap({ offset: new NUI.Vector2(px(value.offsetX), px(value.offsetY)), color: nuiColor(value.color ?? new Color('black')), blurRadius: px(value.blurRadius) }) : propertyMap({ offset: new NUI.Vector2(0, 0), color: nuiColor(null) });
+		this.nativeTextViewProtected.call(Op.TextShadow, px(value?.offsetX), px(value?.offsetY), px(value?.blurRadius), value ? argb(value.color ?? new Color('black')) : 0);
 	}
 
 	[maxLinesProperty.setNative](_value: CoreTypes.MaxLinesType) {
@@ -186,14 +175,12 @@ export class TextBase extends TextBaseCommon {
 			return;
 		}
 		const { whiteSpace } = this;
-		label.MultiLine = whiteSpace !== 'nowrap' && !(whiteSpace === 'initial' && this._isSingleLine);
-		label.Ellipsis = this.textOverflow !== 'clip';
+		label.call(Op.Lines, whiteSpace !== 'nowrap' && !(whiteSpace === 'initial' && this._isSingleLine), this.textOverflow !== 'clip');
 		this.requestLayout();
 	}
 
 	_syncPadding(): void {
-		const sides = [this.effectivePaddingLeft, this.effectivePaddingRight, this.effectivePaddingTop, this.effectivePaddingBottom].map((v) => Math.round(v || 0));
-		this.nativeTextViewProtected.Padding = new NUI.Extents(sides[0], sides[1], sides[2], sides[3]);
+		this.nativeTextViewProtected.call(Op.Padding, ...[this.effectivePaddingLeft, this.effectivePaddingTop, this.effectivePaddingRight, this.effectivePaddingBottom].map((side) => Math.round(side || 0)));
 		this.requestLayout();
 	}
 

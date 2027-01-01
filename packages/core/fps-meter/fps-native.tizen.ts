@@ -1,23 +1,31 @@
-const FRAME_MS = 1000 / 60;
+import { setFrameHandler } from '../utils/nui.tizen';
 
+const running = new Set<FPSCallback>();
+
+function tick(time: number) {
+	for (const callback of [...running]) {
+		callback.onFrame(time);
+	}
+}
+
+/** Frames of the display, which NUI draws in step with. */
 export class FPSCallback {
-	public running = false;
-	private _timer: ReturnType<typeof setInterval> | null = null;
+	constructor(public onFrame: (currentTimeMillis: number) => void) {}
 
-	constructor(private onFrame: (currentTimeMillis: number) => void) {}
-
-	public start() {
-		if (!this.running) {
-			this.running = true;
-			this._timer = setInterval(() => this.onFrame(Number(g_get_monotonic_time()) / 1000), FRAME_MS);
-		}
+	get running(): boolean {
+		return running.has(this);
 	}
 
-	public stop() {
-		if (this.running) {
-			this.running = false;
-			clearInterval(this._timer);
-			this._timer = null;
+	start() {
+		if (running.size === 0) {
+			setFrameHandler(tick);
+		}
+		running.add(this);
+	}
+
+	stop() {
+		if (running.delete(this) && running.size === 0) {
+			setFrameHandler(null);
 		}
 	}
 }

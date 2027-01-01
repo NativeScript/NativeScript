@@ -4,14 +4,15 @@ import { ShowModalOptions, hiddenProperty } from '../view-base';
 import { Trace } from '../../../trace';
 import { layout } from '../../../utils';
 import { Background } from '../../styling/background';
+import { gradientLine } from '../../styling/gradient.tizen';
+import { Length } from '../../styling/length-shared';
 import { LinearGradient } from '../../styling/linear-gradient';
 import { Color } from '../../../color';
-import { visibilityProperty, opacityProperty, rotateProperty, scaleXProperty, scaleYProperty, translateXProperty, translateYProperty, zIndexProperty, backgroundInternalProperty, directionProperty } from '../../styling/style-properties';
+import { ACCENT } from '../../styling/theme.tizen';
+import { visibilityProperty, opacityProperty, rotateProperty, rotateXProperty, rotateYProperty, scaleXProperty, scaleYProperty, translateXProperty, translateYProperty, zIndexProperty, backgroundInternalProperty, directionProperty } from '../../styling/style-properties';
 import { CoreTypes } from '../../../core-types';
-import { createView, nuiColor, weakly } from '../../../utils/nui.tizen';
-import { addRoot, focusedView, getWindowSize, removeRoot, setFocusedView } from '../../../application/window-helper.tizen';
-
-const NUI = Tizen.NUI;
+import { argb, createView, EventKind, NUINode, Op } from '../../../utils/nui.tizen';
+import { addRoot, focusedView, focusFirst, focusNear, getWindowSize, removeRoot, setFocusedView } from '../../../application/window-helper.tizen';
 
 export * from './view-common';
 export * from './view-helper';
@@ -22,10 +23,20 @@ const PFLAG_MEASURED_DIMENSION_SET = 1 << 1;
 const PFLAG_LAYOUT_REQUIRED = 1 << 2;
 
 const DEFAULT_BORDER_COLOR = new Color('black');
+const FOCUS_RING = 3;
+
+const enum PointState {
+	Down,
+	Up,
+	Motion,
+	Leave,
+	Stationary,
+	Interrupted,
+}
 
 export class View extends ViewCommon {
 	// @ts-ignore
-	nativeViewProtected: any;
+	nativeViewProtected: NUINode;
 
 	_frame: [number, number, number, number] | null = null;
 	private _privateFlags: number = PFLAG_LAYOUT_REQUIRED | PFLAG_FORCE_LAYOUT;
@@ -34,8 +45,17 @@ export class View extends ViewCommon {
 	private _layoutPass: ((width: number, height: number) => void) | null = null;
 	private _passScheduled = false;
 
+	/** The `Tizen.NUI.BaseComponents.View`. */
+	get nativeView(): any {
+		return this.nativeViewProtected?.view;
+	}
+
+	set nativeView(value: any) {
+		this.setNativeView(value);
+	}
+
 	get tizen(): any {
-		return this.nativeViewProtected;
+		return this.nativeView;
 	}
 
 	public createNativeView(): any {
@@ -59,12 +79,53 @@ export class View extends ViewCommon {
 		if (!this._takesFocus || !nativeView) {
 			return;
 		}
-		nativeView.Focusable = true;
-		nativeView.add_FocusGained(weakly(this as View, (view) => view._focusChanged(true)));
-		nativeView.add_FocusLost(weakly(this as View, (view) => view._focusChanged(false)));
+		nativeView.call(Op.Focusable, this.isEnabled);
+		nativeView.on(EventKind.Focus, () => this._focusChanged(true));
+		nativeView.on(EventKind.Blur, () => this._focusChanged(false));
+		// a mouse, or a remote with a pointer
+		nativeView.on(EventKind.Touch, (state) => this._onPointer(state));
 	}
 
-	private _focusChanged(gained: boolean): void {
+	private _pressed = false;
+
+	private _onPointer(state: PointState): boolean {
+		if (state === PointState.Down) {
+			this._pressed = true;
+			this.focus();
+			this._onOkKey(true);
+		} else if (state === PointState.Up && this._pressed) {
+			this._pressed = false;
+			this._onOkKey(false);
+		} else if (state === PointState.Leave || state === PointState.Interrupted) {
+			this._pressed = false;
+			this._removeVisualState('highlighted');
+		}
+		return true;
+	}
+
+	private _hasFocusRing = false;
+
+	/** Shows where the remote is when the app has no `:focus` style for this view. */
+	_drawFocus(focused: boolean): void {
+		const styled = (this as any)._cssState?._appliedChangeMap?.get(this)?.pseudoClasses?.has('focus');
+		if (focused && !styled) {
+			this._hasFocusRing = true;
+			this.nativeViewProtected.call(Op.Border, layout.toDevicePixels(FOCUS_RING), ACCENT);
+		} else if (this._hasFocusRing) {
+			this._hasFocusRing = false;
+			this._hasBorder = true;
+			this._redrawNativeBackground(this.style.backgroundInternal);
+		}
+	}
+
+	private _focused = false;
+
+	_focusChanged(gained: boolean): void {
+		// while a text field is edited, NUI moves the key focus to it and back
+		if (!this.nativeViewProtected || this._takesText() || gained === this._focused) {
+			return;
+		}
+		this._focused = gained;
 		if (gained) {
 			setFocusedView(this);
 			this._addVisualState('focus');
@@ -75,13 +136,25 @@ export class View extends ViewCommon {
 			if (focusedView() === this) {
 				setFocusedView(null);
 			}
+			(this as any).dismissSoftInput?.();
 			this._removeVisualState('focus');
 		}
+		this._drawFocus(gained);
 		this.notify({ eventName: gained ? 'focus' : 'blur', object: this });
 	}
 
-	/** OK on the remote, while focused. */
+	/** Called for the remote's OK key while this view is focused. */
 	_onOkKey(_down: boolean): void {}
+
+	/** Called for every key while this view or a descendant is focused. Returns whether the key was handled. */
+	_onRemoteKey(_key: string, _pressed: boolean): boolean {
+		return false;
+	}
+
+	/** Whether a text field in this view is being edited and receives the keys. */
+	_takesText(): boolean {
+		return false;
+	}
 
 	get isLayoutRequired(): boolean {
 		return (this._privateFlags & PFLAG_LAYOUT_REQUIRED) === PFLAG_LAYOUT_REQUIRED;
@@ -96,7 +169,8 @@ export class View extends ViewCommon {
 	}
 
 	public setNativeView(value: any): void {
-		super.setNativeView(value);
+		// a plugin's own NUI view
+		super.setNativeView(value && !(value instanceof NUINode) ? new NUINode(null, value) : value);
 		this._syncFocusable();
 	}
 
@@ -106,8 +180,9 @@ export class View extends ViewCommon {
 			setFocusedView(null);
 		}
 		super.disposeNativeView();
-		nativeView?.Dispose();
+		nativeView?.dispose();
 		this._frame = null;
+		this._focused = false;
 		this._isLaidOut = false;
 	}
 
@@ -130,7 +205,7 @@ export class View extends ViewCommon {
 		}, 0);
 	}
 
-	/** Lays out now, for what needs positions before the next turn. */
+	/** Lays out immediately, for callers that need positions right away. */
 	_layoutRoot(width: number, height: number): void {
 		View.measureChild(null, this, layout.makeMeasureSpec(width, layout.EXACTLY), layout.makeMeasureSpec(height, layout.EXACTLY));
 		View.layoutChild(null, this, 0, 0, width, height);
@@ -180,9 +255,17 @@ export class View extends ViewCommon {
 		const heightMode = layout.getMeasureSpecMode(heightMeasureSpec);
 
 		const nativeSize = this.nativeViewProtected ? layout.measureNativeView(this.nativeViewProtected, width, widthMode, height, heightMode) : { width: 0, height: 0 };
-		const measureWidth = Math.min(Math.max(nativeSize.width, this.effectiveMinWidth), this.effectiveMaxWidth);
-		const measureHeight = Math.min(Math.max(nativeSize.height, this.effectiveMinHeight), this.effectiveMaxHeight);
+		this._setNaturalSize(widthMeasureSpec, heightMeasureSpec, nativeSize.width, nativeSize.height);
+	}
 
+	/** Sets the measured size from a natural size in pixels, limited by the parent and the min and max sizes. */
+	_setNaturalSize(widthMeasureSpec: number, heightMeasureSpec: number, naturalWidth: number, naturalHeight: number): void {
+		const width = layout.getMeasureSpecSize(widthMeasureSpec);
+		const widthMode = layout.getMeasureSpecMode(widthMeasureSpec);
+		const height = layout.getMeasureSpecSize(heightMeasureSpec);
+		const heightMode = layout.getMeasureSpecMode(heightMeasureSpec);
+		const measureWidth = Math.min(Math.max(naturalWidth, this.effectiveMinWidth), this.effectiveMaxWidth);
+		const measureHeight = Math.min(Math.max(naturalHeight, this.effectiveMinHeight), this.effectiveMaxHeight);
 		this.setMeasuredDimension(View.resolveSizeAndState(measureWidth, width, widthMode, 0), View.resolveSizeAndState(measureHeight, height, heightMode, 0));
 	}
 
@@ -199,12 +282,12 @@ export class View extends ViewCommon {
 		const moved = !old || old[0] !== frame[0] || old[1] !== frame[1];
 		const resized = !old || old[2] !== frame[2] || old[3] !== frame[3];
 		this._frame = frame;
+		const x = left + layout.toDevicePixels(this.translateX || 0);
+		const y = top + layout.toDevicePixels(this.translateY || 0);
 		if (resized) {
-			this.nativeViewProtected.Size = new NUI.Size(frame[2], frame[3]);
-			this._syncOrigin();
-		}
-		if (moved) {
-			this._syncPosition();
+			this.nativeViewProtected.call(Op.Frame, x, y, frame[2], frame[3]);
+		} else if (moved) {
+			this.nativeViewProtected.call(Op.Position, x, y);
 		}
 		if (moved || resized || !this._isLaidOut) {
 			this._isLaidOut = true;
@@ -213,30 +296,19 @@ export class View extends ViewCommon {
 	}
 
 	_syncPosition(): void {
-		if (this._frame && this.nativeViewProtected) {
-			this.nativeViewProtected.Position = new NUI.Position(this._frame[0] + layout.toDevicePixels(this.translateX || 0), this._frame[1] + layout.toDevicePixels(this.translateY || 0));
+		if (this._frame) {
+			this.nativeViewProtected?.call(Op.Position, this._frame[0] + layout.toDevicePixels(this.translateX || 0), this._frame[1] + layout.toDevicePixels(this.translateY || 0));
 		}
 	}
 
-	private _syncOrigin(): void {
-		if (this.originX !== 0.5 || this.originY !== 0.5) {
-			this.nativeViewProtected.PivotPoint = new NUI.Position(this.originX, this.originY, 0.5);
-		}
-	}
-
-	private _syncScale(): void {
-		this.nativeViewProtected.Scale = new NUI.Vector3(this.scaleX ?? 1, this.scaleY ?? 1, 1);
-	}
-
-	private _syncRotation(): void {
-		this.nativeViewProtected.Orientation = new NUI.Rotation(new NUI.Radian(((this.rotate || 0) * Math.PI) / 180), new NUI.Vector3(0, 0, 1));
+	private _syncTransform(): void {
+		this.nativeViewProtected.call(Op.Transform, this.scaleX ?? 1, this.scaleY ?? 1, this.rotate || 0, this.rotateX || 0, this.rotateY || 0, this.originX, this.originY);
 	}
 
 	public updateNativeTransform() {
 		if (this.nativeViewProtected) {
 			this._syncPosition();
-			this._syncScale();
-			this._syncRotation();
+			this._syncTransform();
 		}
 	}
 
@@ -246,8 +318,17 @@ export class View extends ViewCommon {
 	}
 
 	public getLocationInWindow(): Point {
-		const position = this.nativeViewProtected?.ScreenPosition;
-		return position && { x: layout.toDeviceIndependentPixels(position.X), y: layout.toDeviceIndependentPixels(position.Y) };
+		if (!this._frame) {
+			return undefined;
+		}
+		let x = 0;
+		let y = 0;
+		for (let view = this as any; view; view = view.parent) {
+			const offset = view._contentOffset?.();
+			x += (view._frame?.[0] ?? 0) - (view === this || !offset ? 0 : offset.x);
+			y += (view._frame?.[1] ?? 0) - (view === this || !offset ? 0 : offset.y);
+		}
+		return { x: layout.toDeviceIndependentPixels(x), y: layout.toDeviceIndependentPixels(y) };
 	}
 
 	public getLocationOnScreen(): Point {
@@ -261,7 +342,14 @@ export class View extends ViewCommon {
 	}
 
 	public focus(): boolean {
-		return this._isFocusable() && !!NUI.FocusManager.Instance.SetCurrentFocusView(this.nativeViewProtected);
+		return this._isFocusable() && !!this.nativeViewProtected.call(Op.Focus);
+	}
+
+	public onUnloaded(): void {
+		if (focusedView() === this) {
+			focusNear(this);
+		}
+		super.onUnloaded();
 	}
 
 	private _focusBeforeModal: ReturnType<typeof focusedView>;
@@ -286,33 +374,36 @@ export class View extends ViewCommon {
 	}
 
 	[isEnabledProperty.setNative](value: boolean) {
-		this.nativeViewProtected.Sensitive = value;
+		this.nativeViewProtected.call(Op.Sensitive, value);
 		if (this._takesFocus) {
-			this.nativeViewProtected.Focusable = value;
+			this.nativeViewProtected.call(Op.Focusable, value);
 		}
 	}
 
 	[originXProperty.setNative](_value: number) {
-		this.nativeViewProtected.PivotPoint = new NUI.Position(this.originX, this.originY, 0.5);
+		this._syncTransform();
 	}
 
 	[originYProperty.setNative](_value: number) {
-		this.nativeViewProtected.PivotPoint = new NUI.Position(this.originX, this.originY, 0.5);
+		this._syncTransform();
 	}
 
 	[testIDProperty.setNative](value: string) {
-		this.nativeViewProtected.Name = value || '';
+		this.nativeViewProtected.call(Op.Name, value || '');
 	}
 
 	[isUserInteractionEnabledProperty.setNative](value: boolean) {
-		this.nativeViewProtected.Sensitive = value;
+		this.nativeViewProtected.call(Op.Sensitive, value);
 	}
 
 	private _syncVisibility(): void {
-		if (!this.hidden && this.visibility === CoreTypes.Visibility.visible) {
-			this.nativeViewProtected.Show();
-		} else {
-			this.nativeViewProtected.Hide();
+		const visible = !this.hidden && this.visibility === CoreTypes.Visibility.visible;
+		this.nativeViewProtected.call(Op.Visible, visible);
+		for (let view = visible ? null : (focusedView() as any); view; view = view.parent) {
+			if (view === this) {
+				focusNear(this);
+				break;
+			}
 		}
 	}
 
@@ -326,19 +417,27 @@ export class View extends ViewCommon {
 	}
 
 	[opacityProperty.setNative](value: number) {
-		this.nativeViewProtected.Opacity = value;
+		this.nativeViewProtected.call(Op.Opacity, value);
 	}
 
 	[rotateProperty.setNative](_value: number) {
-		this._syncRotation();
+		this._syncTransform();
+	}
+
+	[rotateXProperty.setNative](_value: number) {
+		this._syncTransform();
+	}
+
+	[rotateYProperty.setNative](_value: number) {
+		this._syncTransform();
 	}
 
 	[scaleXProperty.setNative](_value: number) {
-		this._syncScale();
+		this._syncTransform();
 	}
 
 	[scaleYProperty.setNative](_value: number) {
-		this._syncScale();
+		this._syncTransform();
 	}
 
 	[translateXProperty.setNative](_value: CoreTypes.dip) {
@@ -357,51 +456,61 @@ export class View extends ViewCommon {
 		this._redrawNativeBackground(value);
 	}
 
+	/** The background to draw when the app sets none. */
+	_defaultBackground(): { color: number; radius: number } | null {
+		return null;
+	}
+
+	public initNativeView(): void {
+		super.initNativeView();
+		if (this._defaultBackground()) {
+			this._redrawNativeBackground(this.style.backgroundInternal);
+		}
+	}
+
 	private _hasBorder = false;
 	private _hasRadius = false;
+
+	private _hasShadow = false;
 
 	_redrawNativeBackground(value: Background): void {
 		const nativeView = this.nativeViewProtected;
 		const background = value instanceof Background ? value : null;
-		// NUI has no gradient that CSS angles map to: the first stop stands in for it
-		const color = background?.image instanceof LinearGradient ? background.image.colorStops[0]?.color : background?.color;
-		nativeView.BackgroundColor = nuiColor(color);
-		const radii = background ? [background.borderTopLeftRadius, background.borderTopRightRadius, background.borderBottomRightRadius, background.borderBottomLeftRadius].map((r) => r || 0) : [0, 0, 0, 0];
+		const fallback = this._defaultBackground();
+		const gradient = background?.image instanceof LinearGradient ? background.image : null;
+		if (gradient) {
+			nativeView.call(Op.Gradient, ...gradientLine(gradient));
+		} else {
+			nativeView.call(Op.Background, background?.color ? argb(background.color) : (fallback?.color ?? 0));
+		}
+		let radii = background ? [background.borderTopLeftRadius, background.borderTopRightRadius, background.borderBottomRightRadius, background.borderBottomLeftRadius].map((r) => r || 0) : [0, 0, 0, 0];
+		if (fallback && !background?.color && !radii.some((r) => r > 0)) {
+			radii = Array(4).fill(layout.toDevicePixels(fallback.radius));
+		}
 		const hasRadius = radii.some((r) => r > 0);
 		if (hasRadius || this._hasRadius) {
-			nativeView.CornerRadius = new NUI.Vector4(radii[0], radii[1], radii[2], radii[3]);
+			nativeView.call(Op.Radius, ...radii);
 			this._hasRadius = hasRadius;
 		}
 		// NUI draws the same border on every side
 		const width = background ? Math.max(background.borderTopWidth || 0, background.borderRightWidth || 0, background.borderBottomWidth || 0, background.borderLeftWidth || 0) : 0;
 		if (width > 0 || this._hasBorder) {
-			nativeView.BorderlineWidth = width;
-			nativeView.BorderlineOffset = -1;
-			nativeView.BorderlineColor = nuiColor(background?.borderTopColor ?? DEFAULT_BORDER_COLOR);
+			nativeView.call(Op.Border, width, argb(background?.borderTopColor ?? DEFAULT_BORDER_COLOR));
 			this._hasBorder = width > 0;
 		}
+		const shadow = background?.hasBoxShadows?.() ? background.getBoxShadows()[0] : null;
+		if (shadow) {
+			const px = (length: CoreTypes.LengthType) => Length.toDevicePixels(length, 0);
+			nativeView.call(Op.Shadow, px(shadow.offsetX), px(shadow.offsetY), px(shadow.blurRadius), argb(shadow.color));
+		} else if (this._hasShadow) {
+			nativeView.call(Op.Shadow);
+		}
+		this._hasShadow = !!shadow;
 	}
 
 	[directionProperty.setNative](value: CoreTypes.LayoutDirectionType) {
-		const direction = NUI.ViewLayoutDirectionType;
-		this.nativeViewProtected.LayoutDirection = value === CoreTypes.LayoutDirection.rtl ? direction.RTL : direction.LTR;
+		this.nativeViewProtected.call(Op.Rtl, value === CoreTypes.LayoutDirection.rtl);
 	}
-}
-
-/** Focuses the first view that takes focus, in document order. */
-export function focusFirst(root: any): boolean {
-	if (root._isFocusable() && root.isEnabled && root.focus()) {
-		return true;
-	}
-	let found = false;
-	const visit = (child: any) => !(found = child.visibility !== 'collapse' && focusFirst(child));
-	const page = root.currentPage;
-	if (page) {
-		visit(page);
-	} else {
-		root.eachChildView(visit);
-	}
-	return found;
 }
 
 export class ContainerView extends View {}
@@ -418,7 +527,7 @@ export class CustomLayoutView extends ContainerView {
 		if (!parent || !nativeChild) {
 			return false;
 		}
-		parent.Add(nativeChild);
+		parent.add(nativeChild);
 		this._nativeChildren++;
 		if (atIndex < this._nativeChildren - 1 || (child as any).zIndex) {
 			this._syncChildOrder();
@@ -428,7 +537,7 @@ export class CustomLayoutView extends ContainerView {
 
 	public _removeViewFromNativeVisualTree(child: View): void {
 		if (child.nativeViewProtected) {
-			this.nativeViewProtected?.Remove(child.nativeViewProtected);
+			this.nativeViewProtected?.remove(child.nativeViewProtected);
 			this._nativeChildren--;
 		}
 		super._removeViewFromNativeVisualTree(child);
@@ -445,6 +554,6 @@ export class CustomLayoutView extends ContainerView {
 			}
 			return true;
 		});
-		children.sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)).forEach((child) => child.nativeViewProtected.RaiseToTop());
+		children.sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)).forEach((child) => child.nativeViewProtected.call(Op.Raise));
 	}
 }
