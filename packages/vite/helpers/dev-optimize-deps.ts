@@ -8,7 +8,7 @@ import { listBundlerContextCodeFiles, shouldExcludePlatformFile, walkAppFiles } 
 import { generateDevBootCode } from './main-entry.js';
 import { findPackageInNodeModules } from './module-resolution.js';
 import { getNsOptimizeDepsExclude, isExcludedSpecifier, NS_OPTIMIZE_DEPS_EXCLUDE } from './optimize-deps.js';
-import type { Platform } from './platform-types.js';
+import { platformSuffixes, type Platform } from './platform-types.js';
 import { getLinkedDependencyNames, getPackageJson, getProjectFilePath } from './project.js';
 import { resolveMainFieldPlatformVariant } from './resolve-main-field-platform.js';
 import { getProjectAppPath } from './utils.js';
@@ -139,6 +139,13 @@ export function hasJavaScriptEntry(name: string, projectRoot: string): boolean {
 	return !!(pkg.exports || pkg.module || pkg.main) || ['index.js', 'index.mjs'].some((f) => isFile(path.join(dir, f)));
 }
 
+/** False for an installed plugin whose `nativescript.platforms` names other platforms only. */
+export function supportsPlatform(name: string, projectRoot: string, platform: Platform): boolean {
+	const dir = findPackageInNodeModules(name, projectRoot);
+	const platforms = Object.keys((dir && readPackageJson(dir)?.nativescript?.platforms) || {}).map((key) => key.toLowerCase());
+	return !platforms.length || platformSuffixes(platform).some((suffix) => platforms.includes(suffix));
+}
+
 export interface DevOptimizeDepsOptions {
 	projectRoot: string;
 	flavor: string;
@@ -161,7 +168,7 @@ export interface DevOptimizeDepsOptions {
  *   of serving its watched source.
  * - `include`: the bare imports of the dev boot module and the dev client
  *   (virtual modules the scanner never reads), the import map's package keys (the app's
- *   `dependencies` with a JavaScript entry and the flavor's specifiers:
+ *   `dependencies` with a JavaScript entry that support the platform, and the flavor's specifiers:
  *   compilers add imports of them that no source file has, such as
  *   Angular's template dependencies); never an excluded one.
  * - `entries`: the app entry, the app files the boot module imports, the
@@ -196,7 +203,7 @@ export function getDevOptimizeDeps(opts: DevOptimizeDepsOptions): { entries: str
 
 	const strategy = getFrameworkServerStrategy(flavor);
 	const strategySpecifiers = new Set(strategy?.importMapSpecifiers?.() ?? []);
-	const mapPackages = collectImportMapSpecifiers({ projectRoot, strategy }).filter((spec) => isBareSpecifier(spec) && (strategySpecifiers.has(spec) || hasJavaScriptEntry(spec, projectRoot)));
+	const mapPackages = collectImportMapSpecifiers({ projectRoot, strategy }).filter((spec) => isBareSpecifier(spec) && (strategySpecifiers.has(spec) || (hasJavaScriptEntry(spec, projectRoot) && supportsPlatform(spec, projectRoot, platform))));
 	// Imported by modules the scanner never reads: `virtual:ns-xhr-polyfill` (a boot import), the
 	// `require` helper `nsModuleRequirePlugin` injects into served modules, and the framework's entry
 	// boundary module, which the dev server adds to the app entry. A boundary module that isn't an

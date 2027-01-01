@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
-import { getPlatformMainPackageNames, hasJavaScriptEntry, packageNameOf, resolveFileWithExtensions, resolvePackageEntryFile, staticImportSpecifiers, toEntryPattern } from './dev-optimize-deps.js';
+import { getPlatformMainPackageNames, hasJavaScriptEntry, packageNameOf, resolveFileWithExtensions, resolvePackageEntryFile, staticImportSpecifiers, supportsPlatform, toEntryPattern } from './dev-optimize-deps.js';
 
 let tmp: string | undefined;
 let server: ViteDevServer | undefined;
@@ -70,6 +70,16 @@ describe('package helpers', () => {
 		write(path.join(nm, 'index-only/index.js'));
 		expect(getPlatformMainPackageNames(['ns-plugin', 'cjs-plugin', 'esm-lib', 'css-only', 'missing'], root, 'ios')).toEqual(['ns-plugin']);
 		expect(['ns-plugin', 'esm-lib', 'css-only', 'index-only', 'missing'].filter((name) => hasJavaScriptEntry(name, root))).toEqual(['ns-plugin', 'esm-lib', 'index-only']);
+	});
+
+	it('supportsPlatform is false for plugins of other platforms only', () => {
+		const root = makeRoot();
+		const nm = path.join(root, 'node_modules');
+		pkg(path.join(nm, 'mobile'), { name: 'mobile', nativescript: { platforms: { ios: '8.0.0', android: '8.0.0' } } });
+		pkg(path.join(nm, 'plain'), { name: 'plain' });
+		const supported = (name: string) => (['android', 'visionos', 'tizen', 'linux'] as const).filter((platform) => supportsPlatform(name, root, platform));
+		expect(supported('mobile')).toEqual(['android', 'visionos']);
+		expect(supported('plain')).toEqual(['android', 'visionos', 'tizen', 'linux']);
 	});
 
 	it('resolvePackageEntryFile prefers a platform file for a missing main, then the root export, module, main and index', () => {
