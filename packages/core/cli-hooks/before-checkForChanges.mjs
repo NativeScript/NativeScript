@@ -1,4 +1,7 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
 import semver from 'semver';
+import { restoreFrameworkLinks } from './framework-links.mjs';
 
 const webpackPackageName = "@nativescript/webpack";
 
@@ -11,6 +14,15 @@ export default function ($staticConfig, hookArgs) {
     if (platform.toLowerCase() === "ios" &&
         !satisfiesRequiredVersion(cliVersion, 6, 2)) {
         throw new Error(`Building @nativescript/core for iOS requires NativeScript CLI with version at least 6.2.0. Please upgrade your NativeScript CLI version (npm i -g nativescript).`);
+    }
+
+    if (platform.toLowerCase() === "ios") {
+        try {
+            restoreFrameworkLinks(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "platforms", "ios"));
+        } catch (err) {
+            // Only Mac Catalyst builds need the links.
+            console.warn(`Could not restore the links in @nativescript/core's Mac Catalyst frameworks: ${err.message}`);
+        }
     }
 
     // Required webpack version for angular projects: 1.3.0
