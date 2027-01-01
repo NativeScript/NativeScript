@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Stack;
+import java.util.concurrent.Callable;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -72,6 +73,25 @@ public class Async {
 		void onComplete(Object result, Object tag);
 
 		void onError(String error, Object tag);
+	}
+
+	private static ThreadPoolExecutor streamExecutor = null;
+
+	/** Runs HTTP streams apart from the other tasks, since a stream can wait on its server indefinitely. */
+	private static synchronized ThreadPoolExecutor streamThreadPoolExecutor() {
+		if (streamExecutor == null) {
+			streamExecutor = new ThreadPoolExecutor(
+				64,
+				64,
+				60L,
+				TimeUnit.SECONDS,
+				new LinkedBlockingQueue<Runnable>(),
+				new PriorityThreadFactory(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+			);
+			streamExecutor.allowCoreThreadTimeOut(true);
+		}
+
+		return streamExecutor;
 	}
 
 	static class PriorityThreadFactory implements ThreadFactory {
@@ -361,6 +381,30 @@ public class Async {
 			public int screenHeight = -1;
 			public boolean dontFollowRedirects = false;
 
+			HttpURLConnection openConnection() throws IOException {
+				URL url = new URL(this.url);
+				HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+
+				// set the request method
+				connection.setRequestMethod(this.method != null ? this.method.toUpperCase(Locale.ENGLISH) : GET_METHOD);
+
+				// add the headers
+				this.addHeaders(connection);
+
+				// apply timeout
+				if (this.timeout > 0) {
+					connection.setConnectTimeout(this.timeout);
+					connection.setReadTimeout(this.timeout);
+				}
+
+				// don't follow redirect (30x) responses; by default, HttpURLConnection follows them.
+				if (this.dontFollowRedirects) {
+					connection.setInstanceFollowRedirects(false);
+				}
+
+				return connection;
+			}
+
 			public void addHeaders(HttpURLConnection connection) {
 				if (this.headers == null) {
 					return;
@@ -530,6 +574,246 @@ public class Async {
 			}
 		}
 
+		/**
+		 * An HTTP exchange whose bodies pass through memory one piece at a time.
+		 * Each step runs in the background and reports to the callback; the next one starts after that.
+		 */
+		public static class HttpStream {
+			private static final int BUFFER_SIZE = 64 * 1024;
+			// Bytes of a response kept for the network inspector.
+			private static final int CAPTURE_LIMIT = 8 * 1024 * 1024;
+
+			/** Holds the bytes of the last `read`. */
+			public final ByteBuffer responseBuffer = ByteBuffer.allocateDirect(BUFFER_SIZE);
+			/** Collects the start of the response when set. */
+			public ByteArrayOutputStream capture;
+
+			private final RequestOptions options;
+			private final boolean streamsRequest;
+			private final CompleteCallback callback;
+			private final Object context;
+			private final android.os.Handler handler = new android.os.Handler(Looper.myLooper());
+			private final byte[] transferBuffer = new byte[BUFFER_SIZE];
+			private volatile HttpURLConnection connection;
+			private volatile boolean aborted = false;
+			private OutputStream requestStream;
+			private InputStream responseStream;
+
+			// These are guarded by `received`.
+			private final byte[] received = new byte[BUFFER_SIZE];
+			private int receivedLength = 0;
+			private boolean isReceiving = false;
+			private boolean isReadPending = false;
+			private boolean isEnded = false;
+			private Exception failure;
+
+			public HttpStream(RequestOptions options, boolean streamsRequest, CompleteCallback callback, Object context) {
+				this.options = options;
+				this.streamsRequest = streamsRequest;
+				this.callback = callback;
+				this.context = context;
+			}
+
+			/** Connects, and sends the content of the options or gets ready for `write`. */
+			public void open() {
+				if (cookieManager == null) {
+					initializeCookieManager();
+				}
+
+				runStep(() -> {
+					connection = options.openConnection();
+					if (streamsRequest) {
+						connection.setDoOutput(true);
+						String contentLength = connection.getRequestProperty("Content-Length");
+						if (contentLength != null) {
+							connection.setFixedLengthStreamingMode(Long.parseLong(contentLength.trim()));
+						} else {
+							connection.setChunkedStreamingMode(BUFFER_SIZE);
+						}
+						requestStream = connection.getOutputStream();
+						return null;
+					}
+
+					Stack<Closeable> openedStreams = new Stack<Closeable>();
+					try {
+						options.writeContent(connection, openedStreams);
+					} finally {
+						while (!openedStreams.isEmpty()) {
+							openedStreams.pop().close();
+						}
+					}
+					return null;
+				});
+			}
+
+			/** Sends a piece of the request body. The caller keeps the memory of a direct buffer alive until the step ends. */
+			public void write(final ByteBuffer chunk) {
+				runStep(() -> {
+					ByteBuffer source = chunk.duplicate();
+					source.clear();
+					while (source.hasRemaining()) {
+						int length = Math.min(source.remaining(), transferBuffer.length);
+						source.get(transferBuffer, 0, length);
+						requestStream.write(transferBuffer, 0, length);
+						throwIfAborted();
+					}
+					requestStream.flush();
+					return null;
+				});
+			}
+
+			/** Ends the request body and waits for the status and headers, reported as a RequestResult without content. */
+			public void getResponse() {
+				runStep(() -> {
+					if (requestStream != null) {
+						requestStream.close();
+					}
+
+					RequestResult result = new RequestResult();
+					result.url = options.url;
+					result.statusCode = connection.getResponseCode();
+					result.statusText = connection.getResponseMessage();
+					result.getHeaders(connection);
+					responseStream = openResponseStream(result.statusCode);
+					return result;
+				});
+			}
+
+			/**
+			 * Fills `responseBuffer` with the bytes that have arrived, waiting if there are none,
+			 * and reports their count, or -1 at the end.
+			 */
+			public void read() {
+				synchronized (received) {
+					isReadPending = true;
+					if (receivedLength > 0 || isEnded || failure != null) {
+						reportReceived();
+					}
+					if (!isReceiving && !isEnded && failure == null) {
+						isReceiving = true;
+						streamThreadPoolExecutor().execute(this::receive);
+					}
+				}
+			}
+
+			/** Closes the connection, which fails the step in progress and any later one. */
+			public void abort() {
+				aborted = true;
+				// Closing a TLS socket writes to the network, which the main thread may not do.
+				streamThreadPoolExecutor().execute(this::disconnect);
+			}
+
+			private InputStream openResponseStream(int statusCode) throws IOException {
+				if (connection.getRequestMethod().equals(HEAD_METHOD)) {
+					return null;
+				}
+
+				InputStream stream = statusCode >= 400 ? connection.getErrorStream() : connection.getInputStream();
+				String encoding = connection.getHeaderField("Content-Encoding");
+				boolean isEmpty = statusCode == 204 || statusCode == 304 || connection.getContentLength() == 0;
+				if (stream == null || isEmpty || encoding == null || !encoding.toLowerCase(Locale.ENGLISH).contains("gzip")) {
+					return stream;
+				}
+
+				return new GZIPInputStream(stream, 8 * 1024);
+			}
+
+			/** Receives until the buffer is full, so that many small reads reach the callback as one. */
+			private void receive() {
+				try {
+					while (true) {
+						int space;
+						synchronized (received) {
+							space = received.length - receivedLength;
+							if (space == 0 || isEnded) {
+								isReceiving = false;
+								return;
+							}
+						}
+
+						throwIfAborted();
+						int count = responseStream == null ? -1 : responseStream.read(transferBuffer, 0, space);
+						throwIfAborted();
+						if (count == -1 && responseStream != null) {
+							responseStream.close();
+						}
+
+						synchronized (received) {
+							if (count == -1) {
+								isEnded = true;
+							} else {
+								System.arraycopy(transferBuffer, 0, received, receivedLength, count);
+								receivedLength += count;
+							}
+							if (isReadPending) {
+								reportReceived();
+							}
+						}
+					}
+				} catch (Exception exception) {
+					disconnect();
+					synchronized (received) {
+						isReceiving = false;
+						failure = exception;
+						if (isReadPending) {
+							reportReceived();
+						}
+					}
+				}
+			}
+
+			private void reportReceived() {
+				isReadPending = false;
+				final int count = receivedLength;
+				if (count == 0) {
+					final Exception error = failure;
+					handler.post(() -> {
+						if (error != null) {
+							callback.onError(error.toString(), context);
+						} else {
+							callback.onComplete(-1, context);
+						}
+					});
+					return;
+				}
+
+				receivedLength = 0;
+				responseBuffer.clear();
+				responseBuffer.put(received, 0, count);
+				if (capture != null && capture.size() < CAPTURE_LIMIT) {
+					capture.write(received, 0, count);
+				}
+				handler.post(() -> callback.onComplete(count, context));
+			}
+
+			private void throwIfAborted() throws IOException {
+				if (aborted) {
+					throw new IOException("Aborted");
+				}
+			}
+
+			private void disconnect() {
+				HttpURLConnection current = connection;
+				if (current != null) {
+					current.disconnect();
+				}
+			}
+
+			private void runStep(final Callable<Object> step) {
+				streamThreadPoolExecutor().execute(() -> {
+					try {
+						throwIfAborted();
+						final Object result = step.call();
+						throwIfAborted();
+						handler.post(() -> callback.onComplete(result, context));
+					} catch (Exception exception) {
+						disconnect();
+						handler.post(() -> callback.onError(exception.toString(), context));
+					}
+				});
+			}
+		}
+
 		static class HttpRequestTask {
 			private final CompleteCallback callback;
 			private final Object context;
@@ -545,26 +829,8 @@ public class Async {
 
 				try {
 					RequestOptions options = params[0];
-					URL url = new URL(options.url);
-					HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-
-					// set the request method
-					String requestMethod = options.method != null ? options.method.toUpperCase(Locale.ENGLISH) : GET_METHOD;
-					connection.setRequestMethod(requestMethod);
-
-					// add the headers
-					options.addHeaders(connection);
-
-					// apply timeout
-					if (options.timeout > 0) {
-						connection.setConnectTimeout(options.timeout);
-						connection.setReadTimeout(options.timeout);
-					}
-
-					// don't follow redirect (30x) responses; by default, HttpURLConnection follows them.
-					if (options.dontFollowRedirects) {
-						connection.setInstanceFollowRedirects(false);
-					}
+					HttpURLConnection connection = options.openConnection();
+					String requestMethod = connection.getRequestMethod();
 
 					options.writeContent(connection, openedStreams);
 

@@ -5,7 +5,7 @@
 		"artifactHash": "sha256:0ff6f0eff63c238f9441e473745f5e11380aeaf82f7e1601c25096b6d8acca6b"
 	},
 	"android": {
-		"sourceHash": "sha256:ef84a3411183617db9114bda81cf047ebed5a3c4d33ce42fa40821318e3e1445",
-		"artifactHash": "sha256:23d5900fe031b0590f45879f74753e1571f6ea102eeda8da482f41983a851c71"
+		"sourceHash": "sha256:d5f6eab32ba1e2862dc8adf8ff80aeec60bd8095318e64da9188327703d1ccd7",
+		"artifactHash": "sha256:802a616e49f2aaae12fd3a197e6e0f98048e12796440bb169c75a0429ed3a839"
 	}
 }

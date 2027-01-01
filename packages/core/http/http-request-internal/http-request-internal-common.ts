@@ -22,6 +22,34 @@ export function getDebugRequestMethodAndBody(options: HttpRequestOptions): { met
 	return { method };
 }
 
+export function getDebugResponse(url: string, status: number, statusText: string, headers: Headers, mimeType: string, requestTime: number) {
+	return {
+		url,
+		status,
+		statusText,
+		headers,
+		mimeType,
+		fromDiskCache: false,
+		timing: {
+			requestTime,
+			proxyStart: -1,
+			proxyEnd: -1,
+			dnsStart: -1,
+			dnsEnd: -1,
+			connectStart: -1,
+			connectEnd: -1,
+			sslStart: -1,
+			sslEnd: -1,
+			serviceWorkerFetchStart: -1,
+			serviceWorkerFetchReady: -1,
+			serviceWorkerFetchEnd: -1,
+			sendStart: -1,
+			sendEnd: -1,
+			receiveHeadersEnd: -1,
+		},
+	};
+}
+
 export function getRequestBodyBytes(content: unknown): Uint8Array | undefined {
 	if (content instanceof ArrayBuffer) {
 		return new Uint8Array(content);

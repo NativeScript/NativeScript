@@ -1,17 +1,25 @@
 // whatwg-fetch, https://github.com/github/fetch
 // Copyright (c) 2014-2016 GitHub, Inc., MIT License (see LICENSE in this folder).
-// Requests go through core's XMLHttpRequest, and bodies are core's Blob, FileReader and FormData.
+// Requests go through core's HttpStream, and bodies are core's Blob, FileReader and FormData.
 
-import { Blob, FileReader, FormData, XMLHttpRequest } from '../xhr';
+import { Blob, FileReader, FormData } from '../xhr';
+import { statuses } from '../xhr/statuses';
 import type AbortSignal from '../abortcontroller/abortsignal';
+import type { Headers as HttpHeaders, HttpRequestOptions } from '../http/http-interfaces';
+import { HttpStream, type HttpStreamResponse } from '../http/http-request-internal';
+import { BodySource, BytesSource, isReadableStream, ReadAheadSource, readAllBytes, StreamSource, teeSource, toReadableStream } from './body-source';
 
 export type HeadersInit = Headers | string[][] | Record<string, string>;
-export type BodyInit = string | Blob | FormData | ArrayBuffer | ArrayBufferView | URLSearchParams | null;
+export type BodyInit = string | Blob | FormData | ArrayBuffer | ArrayBufferView | URLSearchParams | ReadableStream<Uint8Array> | null;
 export type RequestInfo = Request | string;
 
 export interface RequestInit {
 	body?: BodyInit;
 	credentials?: string;
+	/**
+	 * Has to be 'half' when the body is a stream: the response is only read once the request is sent.
+	 */
+	duplex?: 'half';
 	headers?: HeadersInit;
 	method?: string;
 	mode?: string;
@@ -132,7 +140,7 @@ export class Headers {
 
 /** Marks the body read: whether it was already. */
 function consumed(body: Body): boolean {
-	if (body.bodyUsed) {
+	if (body.bodyUsed || body._bodyStream?.locked) {
 		return true;
 	}
 	body.bodyUsed = true;
@@ -187,11 +195,82 @@ abstract class Body {
 	_bodyFormData: FormData;
 	// A copy of the buffer or view the body was made from: `arrayBuffer()` resolves with a view's copy as it is.
 	_bodyArrayBuffer: any;
+	// Set for a body that comes in chunks.
+	_bodySource: BodySource;
+	// The given stream, or the one `body` handed out.
+	_bodyStream: ReadableStream<Uint8Array<ArrayBuffer>>;
+
+	/**
+	 * The body as a stream, null without a body, or undefined when the runtime has no ReadableStream.
+	 */
+	get body(): ReadableStream<Uint8Array<ArrayBuffer>> | null | undefined {
+		if (this._bodyStream) {
+			return this._bodyStream;
+		}
+		if (this._bodyInit == null) {
+			return null;
+		}
+		if (typeof ReadableStream === 'undefined') {
+			return undefined;
+		}
+
+		this._bodyStream = toReadableStream(this._bodySource ?? new BytesSource(this._getBytes()), () => {
+			this.bodyUsed = true;
+		});
+		if (this.bodyUsed) {
+			this._bodyStream.getReader();
+		}
+
+		return this._bodyStream;
+	}
+
+	_isStreamed(): boolean {
+		return !!(this._bodyStream || this._bodySource);
+	}
+
+	_takeSource(): BodySource {
+		return this._bodyStream ? new StreamSource(this._bodyStream) : this._bodySource;
+	}
+
+	_getBytes(): Uint8Array<ArrayBuffer> {
+		if (this._bodyBlob) {
+			return Blob.InternalAccessor.getBuffer(this._bodyBlob).slice() as Uint8Array<ArrayBuffer>;
+		}
+		if (this._bodyArrayBuffer) {
+			const { buffer, byteOffset, byteLength } = ArrayBuffer.isView(this._bodyArrayBuffer) ? this._bodyArrayBuffer : new Uint8Array(this._bodyArrayBuffer);
+			return new Uint8Array(buffer as ArrayBuffer, byteOffset, byteLength).slice();
+		}
+
+		return new TextEncoder().encode(this._bodyFormData ? this._bodyFormData.toString() : this._bodyText);
+	}
+
+	_cloneBody(): any {
+		if (!this._isStreamed()) {
+			return this._bodyInit;
+		}
+		if (this.bodyUsed || this._bodyStream?.locked) {
+			throw new TypeError('Already read');
+		}
+
+		const [source, clonedSource] = teeSource(this._takeSource());
+		this._bodyStream = undefined;
+		this._bodySource = source;
+		this._bodyInit = source;
+
+		return clonedSource;
+	}
 
 	_initBody(body: any): void {
 		this._bodyInit = body;
 		if (!body) {
 			this._bodyText = '';
+		} else if (body instanceof BodySource) {
+			this._bodySource = body;
+		} else if (isReadableStream(body)) {
+			if (body.locked) {
+				throw new TypeError('The body stream is locked');
+			}
+			this._bodyStream = body;
 		} else if (typeof body === 'string') {
 			this._bodyText = body;
 		} else if (body instanceof Blob) {
@@ -225,6 +304,10 @@ abstract class Body {
 			return Promise.reject(new TypeError('Already read'));
 		}
 
+		if (this._isStreamed()) {
+			return readAllBytes(this._takeSource()).then((bytes) => new Blob([bytes], { type: this.headers.get('content-type') || '' }));
+		}
+
 		if (this._bodyBlob) {
 			return Promise.resolve(this._bodyBlob);
 		} else if (this._bodyArrayBuffer) {
@@ -237,6 +320,13 @@ abstract class Body {
 	}
 
 	arrayBuffer(): Promise<ArrayBuffer> {
+		if (this._isStreamed()) {
+			if (consumed(this)) {
+				return Promise.reject(new TypeError('Already read'));
+			}
+			return readAllBytes(this._takeSource()).then((bytes) => bytes.buffer);
+		}
+
 		if (this._bodyArrayBuffer) {
 			if (consumed(this)) {
 				return Promise.reject(new TypeError('Already read'));
@@ -250,6 +340,10 @@ abstract class Body {
 	text(): Promise<string> {
 		if (consumed(this)) {
 			return Promise.reject(new TypeError('Already read'));
+		}
+
+		if (this._isStreamed()) {
+			return readAllBytes(this._takeSource()).then((bytes) => new TextDecoder().decode(bytes));
 		}
 
 		if (this._bodyBlob) {
@@ -292,10 +386,14 @@ export class Request extends Body {
 	constructor(input: RequestInfo, options?: RequestInit) {
 		super();
 		options = options || {};
-		let body = options.body;
+		let body: any = options.body;
+
+		if (isReadableStream(body) && options.duplex !== 'half') {
+			throw new TypeError("A request with a stream body needs the option duplex: 'half'");
+		}
 
 		if (input instanceof Request) {
-			if (input.bodyUsed) {
+			if (input.bodyUsed || (!body && input._bodyStream?.locked)) {
 				throw new TypeError('Already read');
 			}
 			this.url = input.url;
@@ -307,7 +405,7 @@ export class Request extends Body {
 			this.mode = input.mode;
 			this.signal = input.signal;
 			if (!body && input._bodyInit != null) {
-				body = input._bodyInit;
+				body = input._bodyStream ?? input._bodyInit;
 				input.bodyUsed = true;
 			}
 		} else {
@@ -330,7 +428,7 @@ export class Request extends Body {
 	}
 
 	clone(): Request {
-		return new Request(this, { body: this._bodyInit });
+		return new Request(this, { body: this._cloneBody() });
 	}
 }
 
@@ -350,19 +448,13 @@ function decode(body: string): FormData {
 	return form;
 }
 
-function parseHeaders(rawHeaders: string): Headers {
+function toHeaders(httpHeaders: HttpHeaders): Headers {
 	const headers = new Headers();
-	// Replace instances of \r\n and \n followed by at least one space or horizontal tab with a space
-	// https://tools.ietf.org/html/rfc7230#section-3.2
-	const preProcessedHeaders = rawHeaders.replace(/\r?\n[\t ]+/g, ' ');
-	preProcessedHeaders.split(/\r?\n/).forEach((line) => {
-		const parts = line.split(':');
-		const key = parts[0].trim();
-		if (key) {
-			const value = parts.slice(1).join(':').trim();
-			headers.append(key, value);
+	for (const name in httpHeaders) {
+		for (const value of [].concat(httpHeaders[name])) {
+			headers.append(name, value);
 		}
-	});
+	}
 	return headers;
 }
 
@@ -392,7 +484,7 @@ export class Response extends Body {
 	}
 
 	clone(): Response {
-		return new Response(this._bodyInit, {
+		return new Response(this._cloneBody(), {
 			status: this.status,
 			statusText: this.statusText,
 			headers: new Headers(this.headers),
@@ -431,60 +523,95 @@ try {
 	DOMException = DOMExceptionPolyfill;
 }
 
+// Bytes of a response read before anything asks for them.
+const READ_AHEAD_LIMIT = 256 * 1024;
+
+const nullBodyStatuses = [204, 205, 304];
+
+function toRequestOptions(request: Request): Pick<HttpRequestOptions, 'url' | 'method' | 'headers' | 'content'> {
+	const options = { url: request.url, method: request.method, headers: request.headers.map };
+	if (request._isStreamed()) {
+		return options;
+	}
+
+	const body = request._bodyInit;
+	if (body instanceof Blob) {
+		return { ...options, content: Blob.InternalAccessor.getBuffer(body) };
+	}
+
+	return { ...options, content: body instanceof FormData || isSearchParams(body) ? body.toString() : body };
+}
+
+async function sendRequest(httpStream: HttpStream, body: BodySource | null): Promise<HttpStreamResponse> {
+	await httpStream.open();
+
+	if (body) {
+		for (let chunk = await body.read(); chunk; chunk = await body.read()) {
+			if (chunk.byteLength > 0 && !(await httpStream.write(chunk))) {
+				body.cancel();
+				break;
+			}
+		}
+	}
+
+	return httpStream.getResponse();
+}
+
+function toNetworkError(cause: any): TypeError {
+	return new TypeError('Network request failed', { cause });
+}
+
 export function fetch(input: RequestInfo, init?: RequestInit): Promise<Response> {
 	return new Promise<Response>((resolve, reject) => {
 		const request = new Request(input, init);
+		const { signal } = request;
 
-		if (request.signal && request.signal.aborted) {
+		if (signal && signal.aborted) {
 			return reject(new DOMException('Aborted', 'AbortError'));
 		}
 
-		const xhr = new XMLHttpRequest();
+		const httpStream = new HttpStream(toRequestOptions(request), request._isStreamed());
+		const requestBody = request._isStreamed() ? request._takeSource() : null;
+		let responseBody: ReadAheadSource;
 
-		const abortXhr = () => {
-			xhr.abort();
+		const onAbort = () => {
+			signal.removeEventListener('abort', onAbort);
+			const error = new DOMException('Aborted', 'AbortError');
+			httpStream.abort();
+			requestBody?.cancel(error);
+			responseBody?.fail(error);
+			reject(error);
 		};
+		const onEnd = () => signal?.removeEventListener('abort', onAbort);
+		signal?.addEventListener('abort', onAbort);
 
-		xhr.onload = () => {
-			const headers = parseHeaders(xhr.getAllResponseHeaders() || '');
-			// Core's XMLHttpRequest has no responseURL.
-			const options: ResponseInit = {
-				status: xhr.status,
-				statusText: xhr.statusText,
-				headers: headers,
-				url: headers.get('X-Request-URL'),
-			};
-			resolve(new Response(xhr.response, options));
-		};
-
-		xhr.onerror = () => {
-			reject(new TypeError('Network request failed'));
-		};
-
-		xhr.onabort = () => {
-			reject(new DOMException('Aborted', 'AbortError'));
-		};
-
-		xhr.open(request.method, request.url, true);
-
-		xhr.responseType = 'blob';
-
-		request.headers.forEach((value, name) => {
-			xhr.setRequestHeader(name, value);
-		});
-
-		if (request.signal) {
-			request.signal.addEventListener('abort', abortXhr);
-
-			xhr.onreadystatechange = () => {
-				// DONE (success or failure)
-				if (xhr.readyState === 4) {
-					request.signal.removeEventListener('abort', abortXhr);
-				}
-			};
-		}
-
-		xhr.send(typeof request._bodyInit === 'undefined' ? null : request._bodyInit);
+		sendRequest(httpStream, requestBody)
+			.then(({ statusCode, headers: httpHeaders }) => {
+				const headers = toHeaders(httpHeaders);
+				const chunks = {
+					read: () =>
+						httpStream.read().catch((error) => {
+							throw toNetworkError(error);
+						}),
+					abort: () => httpStream.abort(),
+				};
+				// Reading ahead also finishes the exchange of a response without a body.
+				responseBody = new ReadAheadSource(chunks, READ_AHEAD_LIMIT, onEnd);
+				const hasBody = request.method !== 'HEAD' && !nullBodyStatuses.includes(statusCode);
+				const options: ResponseInit = {
+					status: statusCode,
+					statusText: statuses[statusCode],
+					headers,
+					url: headers.get('X-Request-URL'),
+				};
+				resolve(new Response(hasBody ? (responseBody as any) : null, options));
+			})
+			.catch((error) => {
+				onEnd();
+				httpStream.abort();
+				requestBody?.cancel(error);
+				reject(toNetworkError(error));
+			});
 	});
 }
 
