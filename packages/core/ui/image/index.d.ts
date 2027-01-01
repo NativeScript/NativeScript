@@ -91,6 +91,15 @@ export class Image extends View {
 	 * @nsProperty
 	 */
 	decodeWidth: CoreTypes.LengthType;
+
+	/**
+	 * Gets or sets whether images are loaded through the image cache. Defaults to true.
+	 * This property is Android specific.
+	 *
+	 * @nsProperty
+	 */
+	useCache: boolean;
+
 	/**
 	 * Get or set the symbol effect used to animate the SF symbol image
 	 * Symbol effects: https://developer.apple.com/documentation/symbols?language=objc
@@ -115,5 +124,6 @@ export const stretchProperty: Property<Image, CoreTypes.ImageStretchType>;
 export const tintColorProperty: InheritedCssProperty<Style, Color>;
 export const decodeHeightProperty: Property<Image, CoreTypes.LengthType>;
 export const decodeWidthProperty: Property<Image, CoreTypes.LengthType>;
+export const useCacheProperty: Property<Image, boolean>;
 export const iosSymbolScaleProperty: Property<Image, iosSymbolScaleType>;
 export const iosSymbolEffectProperty: Property<Image, ImageSymbolEffect | ImageSymbolEffects>;

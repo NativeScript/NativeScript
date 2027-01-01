@@ -57,8 +57,6 @@ function initializeImageLoadedListener() {
 export class Image extends ImageBase {
 	declare nativeViewProtected: org.nativescript.widgets.ImageView;
 
-	public useCache = true;
-
 	public createNativeView() {
 		if (!AndroidImageView) {
 			AndroidImageView = org.nativescript.widgets.ImageView;
