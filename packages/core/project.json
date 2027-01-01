@@ -9,10 +9,10 @@
 		"production": ["!{projectRoot}/**/*.spec.ts"]
 	},
 	"targets": {
-		"build": {
+		"compile": {
 			"executor": "@nx/js:tsc",
+			"cache": false,
 			"inputs": ["default", "^production"],
-			"outputs": ["{workspaceRoot}/dist/packages/core"],
 			"options": {
 				"tsConfig": "{projectRoot}/tsconfig.lib.json",
 				"outputPath": "{workspaceRoot}/dist/packages/core",
@@ -50,6 +50,15 @@
 				]
 			},
 			"dependsOn": ["^build"]
+		},
+		"build": {
+			"executor": "nx:run-commands",
+			"inputs": ["default", "^production", "{workspaceRoot}/tools/scripts/prune-core-platform-dts.mjs"],
+			"outputs": ["{workspaceRoot}/dist/packages/core"],
+			"options": {
+				"command": "node tools/scripts/prune-core-platform-dts.mjs dist/packages/core"
+			},
+			"dependsOn": ["compile"]
 		}
 	}
 }
