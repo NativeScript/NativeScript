@@ -41,8 +41,13 @@ afterEach(() => {
 });
 
 describe('HMR runtime extension', () => {
-	it('has none until one registers', () => {
+	it('has none, and adds nothing to globalThis, until one registers', () => {
+		const key = Symbol.for('@nativescript/vite/hmr-runtime-extensions');
+		runtime();
 		expect(registeredHmrRuntimeExtensions()).toEqual([]);
+		expect(key in globalThis).toBe(false);
+		unregister = registerHmrRuntimeExtension(() => ({ handle: () => {} }));
+		expect(key in globalThis).toBe(true);
 	});
 
 	it('gives the registered extension the runtime host and every custom event', async () => {
@@ -102,6 +107,17 @@ describe('HMR runtime extension', () => {
 		expect(second).toHaveBeenCalledOnce();
 	});
 
+	it('shares registrations with a second copy of this module, as another install path of the package loads one', async () => {
+		vi.resetModules();
+		const copy = await import('./extension.js');
+		expect(copy.registerHmrRuntimeExtension).not.toBe(registerHmrRuntimeExtension);
+		const factory = vi.fn(() => ({ handle: () => {} }));
+		unregister = copy.registerHmrRuntimeExtension(factory);
+		expect(registeredHmrRuntimeExtensions()).toEqual([factory]);
+		runtime();
+		expect(factory).toHaveBeenCalledOnce();
+	});
+
 	it('is skipped for a runtime created with no extensions', () => {
 		const factory = vi.fn(() => ({ handle: () => {} }));
 		unregister = registerHmrRuntimeExtension(factory);
@@ -158,6 +174,21 @@ describe('two HMR runtime extensions', () => {
 		expect(first).toHaveBeenCalledWith(NS_RESTART_REQUIRED_EVENT, { reason: 'spec' });
 		expect(second).toHaveBeenCalledWith(NS_RESTART_REQUIRED_EVENT, { reason: 'spec' });
 		expect(t.overlay.setUpdateStage).toHaveBeenCalledWith('restart-required', expect.anything());
+	});
+
+	it('call only the methods an observer has', async () => {
+		const calls: string[] = [];
+		const hosts: HmrRuntimeHost[] = [];
+		const factory: HmrRuntimeExtensionFactory = (host) => {
+			hosts.push(host);
+			return { handle: () => {} };
+		};
+		const t = runtime([factory, factory]);
+		hosts[0].setObserver({ received: () => void calls.push('partial:received'), finished: () => void calls.push('partial:finished') });
+		hosts[1].setObserver(recorder(calls, 'full'));
+		await update(t);
+		expect(calls).toEqual(['partial:received', 'full:received', 'full:reimported', 'full:settled', 'partial:finished', 'full:finished']);
+		expect(t.logger.error).not.toHaveBeenCalled();
 	});
 
 	it('notify each installed observer in registration order, and remove only the one whose host removes it', async () => {
@@ -342,7 +373,7 @@ describe('HMR runtime extension isolation', () => {
 });
 
 describe('in-place work: modules a custom event listener loads', () => {
-	function inPlaceRuntime(importModule: (url: string) => Promise<unknown>, observer: Partial<HmrUpdateObserver>) {
+	function inPlaceRuntime(importModule: (url: string) => Promise<unknown>, observer: HmrUpdateObserver) {
 		const logger = { error: vi.fn(), debug: vi.fn() };
 		const client = new HMRClient(logger);
 		const overlay = { setUpdateStage: vi.fn(), setConnectionStage: vi.fn(), hide: vi.fn() };
@@ -356,7 +387,7 @@ describe('in-place work: modules a custom event listener loads', () => {
 				createSocket: openSocket,
 				extensions: [
 					(host) => {
-						host.setObserver(observer as HmrUpdateObserver);
+						host.setObserver(observer);
 						return { handle: () => {} };
 					},
 				],

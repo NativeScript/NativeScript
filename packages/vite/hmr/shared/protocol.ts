@@ -9,6 +9,14 @@
 import type { UpdateModules } from './update-modules.js';
 
 /**
+ * Version of the dev extension surface: `@nativescript/vite/extension` on the
+ * dev server and `@nativescript/vite/hmr/client/extension.js` on the device.
+ * It changes only for a change an extension built against the previous
+ * version could break on; an addition leaves it unchanged.
+ */
+export const NS_VITE_EXTENSION_API_VERSION = 1;
+
+/**
  * Device → server: a change can't be applied by a hot update (a Vite
  * `full-reload`, a declined module, a teardown that threw). The server turns
  * it into an app restart. Any device module may send it with

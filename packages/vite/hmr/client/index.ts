@@ -119,7 +119,7 @@ function logExtensionFailure(logger: HMRLogger, call: string, err: unknown): voi
 	logger.error(`[vite] HMR runtime extension failed in ${call}: ${(err as Error)?.stack ?? err}`);
 }
 
-function isolatedObserver(observer: HmrUpdateObserver, logger: HMRLogger): HmrUpdateObserver {
+function isolatedObserver(observer: HmrUpdateObserver, logger: HMRLogger): Required<HmrUpdateObserver> {
 	const isolated = {} as Record<string, (...args: unknown[]) => void>;
 	for (const method of Object.keys(OBSERVER_METHODS) as (keyof HmrUpdateObserver)[]) {
 		isolated[method] = (...args) => {
@@ -132,17 +132,17 @@ function isolatedObserver(observer: HmrUpdateObserver, logger: HMRLogger): HmrUp
 			}
 		};
 	}
-	return isolated as unknown as HmrUpdateObserver;
+	return isolated as unknown as Required<HmrUpdateObserver>;
 }
 
-function fanOutObserver(observers: readonly HmrUpdateObserver[]): HmrUpdateObserver {
+function fanOutObserver(observers: readonly Required<HmrUpdateObserver>[]): Required<HmrUpdateObserver> {
 	const all = {} as Record<string, (...args: unknown[]) => void>;
 	for (const method of Object.keys(OBSERVER_METHODS) as (keyof HmrUpdateObserver)[]) {
 		all[method] = (...args) => {
 			for (const observer of observers) (observer[method] as (...args: unknown[]) => void)(...args);
 		};
 	}
-	return all as unknown as HmrUpdateObserver;
+	return all as unknown as Required<HmrUpdateObserver>;
 }
 
 function isolatedExtension(factory: HmrRuntimeExtensionFactory, host: HmrRuntimeHost, logger: HMRLogger): HmrRuntimeExtension | undefined {
@@ -217,9 +217,9 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 	let connectionOverlayShown = false;
 
 	// Set only while an extension asks for updates; every call site is a no-op otherwise.
-	let updateObserver: HmrUpdateObserver | undefined;
+	let updateObserver: Required<HmrUpdateObserver> | undefined;
 	const factories = deps.extensions ?? registeredHmrRuntimeExtensions();
-	const observerSlots: (HmrUpdateObserver | undefined)[] = factories.map(() => undefined);
+	const observerSlots: (Required<HmrUpdateObserver> | undefined)[] = factories.map(() => undefined);
 	const inPlaceSlots = factories.map(() => false);
 	// Whether an installed observer takes `inPlace`; only then are in-place loads awaited.
 	let inPlaceObserved = false;
@@ -227,7 +227,7 @@ export function createNsHmrRuntime(options: NsHmrStartOptions, deps: NsHmrRuntim
 		observerSlots[slot] = observer && isolatedObserver(observer, client.logger);
 		inPlaceSlots[slot] = typeof observer?.inPlace === 'function';
 		inPlaceObserved = inPlaceSlots.some(Boolean);
-		const installed = observerSlots.filter((entry): entry is HmrUpdateObserver => !!entry);
+		const installed = observerSlots.filter((entry): entry is Required<HmrUpdateObserver> => !!entry);
 		updateObserver = installed.length > 1 ? fanOutObserver(installed) : installed[0];
 	};
 	const extensions = factories

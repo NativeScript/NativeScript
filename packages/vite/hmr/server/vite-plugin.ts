@@ -1,4 +1,4 @@
-import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
+import type { Logger, Plugin, ResolvedConfig, ViteDevServer } from 'vite';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'path';
@@ -12,7 +12,7 @@ import { startDevOutput, type DevOutputOptions } from './dev-output.js';
 import { startOfflineSnapshot } from './offline-snapshot.js';
 import { removeOfflineFallback, startOfflineFallbackBuild } from './offline-fallback-build.js';
 import { readDevServerOptions, resolveOfflineFallback } from '../../helpers/dev-server-options.js';
-import { devClientModulesFor } from './extension.js';
+import { devClientModulesFor, type DevClientModule } from './extension.js';
 import { fileURLToPath } from 'node:url';
 
 const runtimeFile = (relToHmrServer: string) => fileURLToPath(new URL(relToHmrServer, import.meta.url));
@@ -246,6 +246,32 @@ export function allowDeviceHost(config: { server: { allowedHosts: string[] | tru
 	allowedHosts.push(hostname);
 }
 
+/**
+ * The specifiers of `modules` that resolve from `importer`, as import analysis
+ * resolves the dev client's imports: one it can't resolve fails the whole dev
+ * client, so it is left out, with a warning the first time.
+ */
+async function resolvableSpecifiers(context: { resolve(source: string, importer?: string): Promise<{ meta?: Record<string, any> } | null> }, modules: readonly DevClientModule[], importer: string, logger: Pick<Logger, 'warn'>, warned: Set<string>): Promise<string[]> {
+	const resolved = await Promise.all(
+		modules.map(async ({ specifier }) => {
+			let detail = '';
+			try {
+				const result = await context.resolve(specifier, importer);
+				// An alias whose target doesn't resolve still returns an id; import analysis rejects it.
+				if (result && !result.meta?.['vite:alias']?.noResolved) return specifier;
+			} catch (error) {
+				detail = `: ${(error as Error)?.message ?? error}`;
+			}
+			if (!warned.has(specifier)) {
+				warned.add(specifier);
+				logger.warn(`[NativeScript] skipping dev client module ${specifier}: it does not resolve from the project root${detail}`);
+			}
+			return undefined;
+		}),
+	);
+	return resolved.filter((specifier): specifier is string => specifier !== undefined);
+}
+
 export interface NsHmrClientPluginOptions {
 	platform: NsDevPlatform;
 	verbose?: boolean;
@@ -256,6 +282,7 @@ export interface NsHmrClientPluginOptions {
 export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 	let config: ResolvedConfig | undefined;
 	let devServer: ViteDevServer | undefined;
+	let warnedDevClientModules: Set<string> | undefined;
 
 	return {
 		name: 'ns-hmr-client',
@@ -265,10 +292,10 @@ export function nsHmrClientVitePlugin(opts: NsHmrClientPluginOptions): Plugin {
 		},
 		load(id) {
 			if (id !== NS_DEV_CLIENT_RESOLVED || !devServer) return null;
-			return createNsDevClientModuleCode(
-				{ root: devServer.config.root },
-				devClientModulesFor(devServer).map((module) => module.specifier),
-			);
+			const root = devServer.config.root;
+			const modules = devClientModulesFor(devServer);
+			if (!modules.length) return createNsDevClientModuleCode({ root }, []);
+			return resolvableSpecifiers(this, modules, id, devServer.config.logger, (warnedDevClientModules ??= new Set())).then((specifiers) => createNsDevClientModuleCode({ root }, specifiers));
 		},
 		configResolved(c) {
 			config = c;

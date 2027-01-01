@@ -46,25 +46,31 @@ export interface HmrInPlaceWork {
 }
 
 /**
- * Calls arrive in this order for one payload: `received`, any of
- * `importFailed`/`reimported`/`settled`/`failed`/`restarting`, then
- * `finished`. `restarting` may also arrive outside an update. `inPlace`
+ * Every method is optional. Calls arrive in this order for one payload:
+ * `received`, any of `importFailed`/`reimported`/`settled`/`failed`/
+ * `restarting`, then `finished`. `restarting` may also arrive outside an
+ * update. An update that arrives while a restart is pending is dropped
+ * without any call. `inPlace`
  * arrives between payloads, before the loads it reports can have finished;
  * they may apply before, during or after the update of the same save. A
  * throwing method is logged and changes nothing the runtime does.
  */
 export interface HmrUpdateObserver {
-	received(update: HmrUpdateInfo): void;
+	received?(update: HmrUpdateInfo): void;
 	/** A re-imported module threw; Vite's client only logs it. */
-	importFailed(error: unknown): void;
-	reimported(): void;
+	importFailed?(error: unknown): void;
+	reimported?(): void;
 	/** The framework reported its re-render or reboot finished. */
-	settled(): void;
+	settled?(): void;
 	/** The update failed; `error` is what the overlay shows. */
-	failed(error: unknown): void;
-	/** The app is about to ask for a restart. */
-	restarting(reason: string): void;
-	finished(): void;
-	/** Optional: observers written before it existed leave it out. */
+	failed?(error: unknown): void;
+	/**
+	 * The device is about to ask the dev server for an app restart. A restart
+	 * the dev server requires arrives as the `ns:restart-required` custom
+	 * event instead.
+	 */
+	restarting?(reason: string): void;
+	finished?(): void;
+	/** In-place loads are followed only while an installed observer has this method. */
 	inPlace?(work: HmrInPlaceWork): void;
 }

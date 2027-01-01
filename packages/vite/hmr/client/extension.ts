@@ -6,6 +6,7 @@
  */
 import type { HmrUpdateObserver } from './update-observer.js';
 
+export { NS_VITE_EXTENSION_API_VERSION } from '../shared/protocol.js';
 export type { HmrInPlaceWork, HmrUpdateInfo, HmrUpdateObserver } from './update-observer.js';
 
 /** What the HMR runtime gives an extension; each extension gets its own host. */
@@ -33,7 +34,14 @@ export interface HmrRuntimeExtension {
 export type HmrRuntimeExtensionFactory = (host: HmrRuntimeHost) => HmrRuntimeExtension;
 
 const NONE: readonly HmrRuntimeExtensionFactory[] = [];
-let registered = NONE;
+
+// Shared by every copy of this module on the device: an extension's import of
+// it may resolve to another path of this package than the dev client's.
+const REGISTRY_KEY = Symbol.for('@nativescript/vite/hmr-runtime-extensions');
+
+interface RuntimeExtensionRegistry {
+	factories: readonly HmrRuntimeExtensionFactory[];
+}
 
 /**
  * Adds an extension every HMR runtime created afterwards gets, after those
@@ -41,13 +49,14 @@ let registered = NONE;
  * function that removes it.
  */
 export function registerHmrRuntimeExtension(factory: HmrRuntimeExtensionFactory): () => void {
-	if (!registered.includes(factory)) registered = [...registered, factory];
+	const registry: RuntimeExtensionRegistry = ((globalThis as any)[REGISTRY_KEY] ??= { factories: NONE });
+	if (!registry.factories.includes(factory)) registry.factories = [...registry.factories, factory];
 	return () => {
-		if (registered.includes(factory)) registered = registered.filter((entry) => entry !== factory);
+		if (registry.factories.includes(factory)) registry.factories = registry.factories.filter((entry) => entry !== factory);
 	};
 }
 
 /** The registered extension factories, in registration order. */
 export function registeredHmrRuntimeExtensions(): readonly HmrRuntimeExtensionFactory[] {
-	return registered;
+	return ((globalThis as any)[REGISTRY_KEY] as RuntimeExtensionRegistry | undefined)?.factories ?? NONE;
 }

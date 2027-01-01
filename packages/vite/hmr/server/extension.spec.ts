@@ -1,18 +1,20 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer, type Plugin, type ViteDevServer } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { createLogger, createServer, type Plugin, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./app-restart.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./app-restart.js')>()), requestAppRestart: vi.fn() }));
 
 import { registerFrameworkFlavor } from '../framework-flavors.js';
+import { NS_VITE_EXTENSION_API_VERSION as deviceApiVersion } from '../client/extension.js';
 import { NS_RESTART_REQUIRED_EVENT, NS_UPDATE_RERUN_EVENT } from '../shared/protocol.js';
 import { createAppRestartRequester, notifyRestartRequired, requestAppRestart } from './app-restart.js';
 import { nsEntryBoundaryPlugin } from './entry-boundary.js';
-import { devClientModulesFor, devServerUpdateObserverFor, registerDevClientModule, registerDevServerUpdateObserver, type DevServerUpdateObserver } from './extension.js';
+import { NS_VITE_EXTENSION_API_VERSION, devClientModulesFor, devServerUpdateObserverFor, registerDevClientModule, registerDevServerUpdateObserver, type DevServerUpdateObserver } from './extension.js';
 import { nsRerunPlugin } from './update-gate.js';
-import { createNsDevClientModuleCode, resolveOncePerProcessViteUrlPrefixes } from './vite-plugin.js';
+import { createNsDevClientModuleCode, nsHmrClientVitePlugin, resolveOncePerProcessViteUrlPrefixes } from './vite-plugin.js';
 
 const throwing = (calls: string[]): DevServerUpdateObserver => ({
 	updateAnnounced: () => {
@@ -44,6 +46,19 @@ describe('dev server update observer', () => {
 
 		remove();
 		expect(devServerUpdateObserverFor(server)).toBeUndefined();
+	});
+
+	it('skips the methods an observer leaves out', () => {
+		const logger = { error: vi.fn() };
+		const server = { config: { logger } };
+		const announced = vi.fn();
+		registerDevServerUpdateObserver(server, { updateAnnounced: announced });
+		const all = devServerUpdateObserverFor(server)!;
+		all.updateAnnounced({ timestamp: 1, changed: [], rerun: [] });
+		all.updateRejected({ message: 'x', stack: '' }, []);
+		all.restartRequested('r');
+		expect(announced).toHaveBeenCalledOnce();
+		expect(logger.error).not.toHaveBeenCalled();
 	});
 
 	describe('with two observers', () => {
@@ -260,5 +275,95 @@ describe('dev client modules', () => {
 		copy.registerDevServerUpdateObserver(server, observer);
 		expect(devClientModulesFor(server)).toEqual([{ specifier: '@scope/extension/device', packageDir: '/repo/packages/extension' }]);
 		expect(devServerUpdateObserverFor(server)).toBeDefined();
+	});
+
+	describe('on a real Vite server', () => {
+		const packageDir = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
+		const devClientId = '\0virtual:ns-dev-client';
+		let root: string;
+		let server: ViteDevServer;
+
+		afterEach(async () => {
+			await server?.close();
+			fs.rmSync(root, { recursive: true, force: true });
+		});
+
+		async function startServer(options: { specifiers?: string[]; alias?: { find: RegExp; replacement: string }[] } = {}) {
+			root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-dev-client-modules-')));
+			const files: Record<string, string> = {
+				'package.json': JSON.stringify({ name: 'app', main: 'main.js' }),
+				'node_modules/good-ext/package.json': JSON.stringify({ name: 'good-ext', exports: { './device': './device.js' } }),
+				'node_modules/good-ext/device.js': 'export {};\n',
+				'node_modules/partial-ext/package.json': JSON.stringify({ name: 'partial-ext', exports: { './other': './other.js' } }),
+				'node_modules/partial-ext/other.js': 'export {};\n',
+			};
+			for (const [name, content] of Object.entries(files)) {
+				fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+				fs.writeFileSync(path.join(root, name), content);
+			}
+			const warnings: string[] = [];
+			const loads = { count: 0 };
+			const customLogger = { ...createLogger('silent'), warn: (message: string) => void warnings.push(message) };
+			const register: Plugin = {
+				name: 'register-dev-client-modules',
+				enforce: 'pre',
+				configureServer(s) {
+					for (const specifier of options.specifiers ?? []) {
+						registerDevClientModule(s, { specifier, packageDir: path.join(root, 'node_modules', specifier.split('/')[0]) });
+					}
+				},
+				load(id) {
+					if (id === devClientId) loads.count++;
+					return null;
+				},
+			};
+			server = await createServer({
+				root,
+				configFile: false,
+				customLogger,
+				appType: 'custom',
+				resolve: { alias: [{ find: /^@nativescript\/vite\/(.*)\.js$/, replacement: `${packageDir}/$1.ts` }, ...(options.alias ?? [])] },
+				optimizeDeps: { noDiscovery: true, include: [] },
+				server: { middlewareMode: true, ws: false, watch: null },
+				plugins: [register, nsHmrClientVitePlugin({ platform: 'ios' })],
+			});
+			return { warnings, loads, skipped: () => warnings.filter((message) => message.includes('dev client module')) };
+		}
+
+		it('leaves one that does not resolve out of the dev client, with one warning naming it however often it loads', async () => {
+			const { loads, skipped } = await startServer({
+				specifiers: ['missing-ext/device', 'good-ext/device', 'partial-ext/device', 'aliased-ext/device'],
+				alias: [{ find: /^aliased-ext\/device$/, replacement: 'nowhere-ext/device' }],
+			});
+			const client = server.environments.client;
+
+			const result = await client.transformRequest('virtual:ns-dev-client');
+			expect(result?.code).toContain('/node_modules/good-ext/device.js');
+			for (const name of ['missing-ext', 'partial-ext', 'aliased-ext', 'nowhere-ext']) expect(result?.code).not.toContain(name);
+			const loadsBefore = loads.count;
+			client.moduleGraph.invalidateModule(client.moduleGraph.getModuleById(devClientId)!);
+			await client.transformRequest('virtual:ns-dev-client');
+			expect(loads.count).toBeGreaterThan(loadsBefore);
+
+			expect(skipped()).toHaveLength(3);
+			for (const specifier of ['missing-ext/device', 'partial-ext/device', 'aliased-ext/device']) {
+				expect(skipped().filter((message) => message.includes(specifier))).toHaveLength(1);
+			}
+		});
+
+		it('loads the dev client synchronously when none is registered', async () => {
+			await startServer();
+			const plugin = server.config.plugins.find((entry) => entry.name === 'ns-hmr-client')!;
+			const load = plugin.load as (this: unknown, id: string) => unknown;
+			const code = load.call({ resolve: vi.fn() }, devClientId);
+			expect(typeof code).toBe('string');
+			expect(code).toBe(createNsDevClientModuleCode({ root }));
+		});
+	});
+});
+
+describe('NS_VITE_EXTENSION_API_VERSION', () => {
+	it('is the same on the dev server and the device', () => {
+		expect(deviceApiVersion).toBe(NS_VITE_EXTENSION_API_VERSION);
 	});
 });
