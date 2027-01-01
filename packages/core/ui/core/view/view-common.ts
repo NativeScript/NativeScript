@@ -192,30 +192,43 @@ export abstract class ViewCommon extends ViewBase {
 	}
 
 	public addCss(cssString: string): void {
+		if (!cssString) {
+			return;
+		}
+
 		this._updateStyleScope(undefined, cssString);
 	}
 
 	public addCssFile(cssFileName: string) {
+		if (!cssFileName) {
+			return;
+		}
+
 		this._updateStyleScope(cssFileName);
 	}
 
 	public changeCssFile(cssFileName: string): void {
-		const scope = this._styleScope;
-		if (scope && cssFileName) {
-			scope.changeCssFile(cssFileName);
-			this._onCssStateChange();
+		if (!cssFileName) {
+			return;
 		}
+
+		this.applyToStyleScope((scope) => scope.changeCssFile(cssFileName));
 	}
 
 	public _updateStyleScope(cssFileName?: string, cssString?: string, css?: string): void {
+		this.applyToStyleScope((scope) => this.setScopeProperty(scope, cssFileName, cssString, css));
+	}
+
+	private applyToStyleScope(update: (scope: StyleScope) => void): void {
 		let scope = this._styleScope;
-		if (!scope) {
+		// Avoid mutating an inherited style scope shared with sibling views.
+		if (!scope || !this._isStyleScopeHost) {
 			scope = new StyleScope();
-			this.setScopeProperty(scope, cssFileName, cssString, css);
+			update(scope);
 			this._inheritStyleScope(scope);
 			this._isStyleScopeHost = true;
 		} else {
-			this.setScopeProperty(scope, cssFileName, cssString, css);
+			update(scope);
 			this._onCssStateChange();
 		}
 	}
