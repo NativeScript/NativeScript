@@ -22,4 +22,6 @@
 /// <reference path="../types-minimal/src/lib/linux/c!gdk_pixbuf.d.ts" />
 /// <reference path="../types-minimal/src/lib/linux/c!graphene.d.ts" />
 /// <reference path="../types-minimal/src/lib/linux/c!harfbuzz.d.ts" />
+/// <reference path="../types-minimal/src/lib/linux/c!WebKit.d.ts" />
+/// <reference path="../types-minimal/src/lib/linux/c!libsoup.d.ts" />
 /// <reference path="../types-minimal/src/lib/linux/linux-runtime.d.ts" />
