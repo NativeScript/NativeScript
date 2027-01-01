@@ -48,16 +48,14 @@ describe('workerHmrUrlPlugin (transform)', () => {
 		const input = `export function create() {\n  return ${viteWorker('/src/workers/light.worker.ts?worker_file&type=classic')};\n}`;
 		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/workers/index.ts'));
 
-		expect(result.code).toContain('__nsHmrTrackWorker(new Worker(new URL("/src/workers/light.worker.ts?worker_file&type=module", import.meta.url)))');
-		expect(result.code).not.toContain('httpOrigin');
-		expect(result.code).not.toContain('@vite-ignore');
+		expect(result.code).toBe('export function create() {\n  return new Worker(new URL("/src/workers/light.worker.ts?worker_file&type=module", import.meta.url));\n}');
 		expect(result.map).toBeNull();
 	});
 
 	it('keeps the options argument', () => {
 		const input = `${viteWorker('/src/foo.worker.ts?worker_file&type=classic').slice(0, -1)}, { name: 'foo' });`;
 		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/index.ts'));
-		expect(result.code).toContain(`"/src/foo.worker.ts?worker_file&type=module", import.meta.url), { name: 'foo' }))`);
+		expect(result.code).toContain(`"/src/foo.worker.ts?worker_file&type=module", import.meta.url), { name: 'foo' })`);
 	});
 
 	it('accepts every quote style Vite may emit', () => {
@@ -67,9 +65,9 @@ describe('workerHmrUrlPlugin (transform)', () => {
 		}
 	});
 
-	it('rewrites every worker of a module and injects one owner helper', () => {
+	it('with `terminateOnRerun`, tracks every worker of a module with one owner helper', () => {
 		const input = [`export const a = ${viteWorker('/src/a.worker.ts?worker_file&type=classic')};`, `export const b = ${viteWorker('/@fs/elsewhere/b.worker.ts?worker_file&type=classic')};`].join('\n');
-		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/index.ts'));
+		const result = callTransform(workerHmrUrlPlugin({ terminateOnRerun: true }), input, path.join(PROJECT_ROOT, 'src/index.ts'));
 
 		expect(result.code.match(/__nsHmrTrackWorker\(new Worker\(/g)).toHaveLength(2);
 		expect(result.code.match(/const __nsHmrTrackWorker = /g)).toHaveLength(1);
@@ -77,8 +75,8 @@ describe('workerHmrUrlPlugin (transform)', () => {
 		expect(result.code).toContain('"/@fs/elsewhere/b.worker.ts?worker_file&type=module"');
 	});
 
-	it("terminates the module's workers when it re-runs or is pruned, and leaves its dispose slot alone", async () => {
-		const { code } = callTransform(workerHmrUrlPlugin(), `function spawn() { return ${viteWorker('/src/foo.worker.ts?worker_file&type=classic')}; }`, path.join(PROJECT_ROOT, 'src/spawner.ts'));
+	it("with `terminateOnRerun`, terminates the module's workers when it re-runs or is pruned, and leaves its dispose slot alone", async () => {
+		const { code } = callTransform(workerHmrUrlPlugin({ terminateOnRerun: true }), `function spawn() { return ${viteWorker('/src/foo.worker.ts?worker_file&type=classic')}; }`, path.join(PROJECT_ROOT, 'src/spawner.ts'));
 		class FakeWorker {
 			terminated = 0;
 			terminate() {
@@ -100,6 +98,17 @@ describe('workerHmrUrlPlugin (transform)', () => {
 		expect(second.terminated).toBe(1);
 		expect(first.terminated).toBe(1);
 		expect(client.disposeMap.has('/src/spawner.ts')).toBe(false);
+	});
+
+	it('keeps a comment before the URL', () => {
+		const input = viteWorker('/src/foo.worker.ts?worker_file&type=classic').replace('Worker(', 'Worker(/* light */ ');
+		const result = callTransform(workerHmrUrlPlugin(), input, path.join(PROJECT_ROOT, 'src/index.ts'));
+		expect(result.code).toBe('new Worker(/* light */ new URL("/src/foo.worker.ts?worker_file&type=module", import.meta.url))');
+	});
+
+	it('leaves a worker that is only written in a comment or a string alone', () => {
+		const worker = viteWorker('/src/foo.worker.ts?worker_file&type=classic');
+		expect(callTransform(workerHmrUrlPlugin(), `// ${worker}\nexport const text = ${JSON.stringify(worker)};`, path.join(PROJECT_ROOT, 'src/foo.ts'))).toBeNull();
 	});
 
 	it('leaves modules without a Vite worker URL alone', () => {
@@ -135,9 +144,9 @@ describe('worker graph in a real Vite dev server', () => {
 	};
 	const WORKER_URL = '/worker.js?worker_file&type=module';
 
-	async function start() {
+	async function start(overrides: Record<string, string> = {}, terminateOnRerun = false) {
 		root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-worker-graph-')));
-		for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(root, name), content);
+		for (const [name, content] of Object.entries({ ...files, ...overrides })) fs.writeFileSync(path.join(root, name), content);
 		sent = [];
 		const capture: Plugin = {
 			name: 'capture-sends',
@@ -158,7 +167,7 @@ describe('worker graph in a real Vite dev server', () => {
 			optimizeDeps: { noDiscovery: true, include: [] },
 			server: { middlewareMode: true, ws: false, watch: null },
 			// `capture` first, so its wrapper sees what the update gate sends.
-			plugins: [capture, nsRerunPlugin(), workerHmrUrlPlugin()],
+			plugins: [capture, nsRerunPlugin(), workerHmrUrlPlugin({ terminateOnRerun })],
 		});
 		const client = server.environments.client;
 		const transformed: Record<string, string> = {};
@@ -177,19 +186,41 @@ describe('worker graph in a real Vite dev server', () => {
 		return sent.find(isUpdate);
 	}
 
-	afterEach(async () => {
+	async function stop() {
 		await server?.close();
 		server = undefined;
 		fs.rmSync(root, { recursive: true, force: true });
-	});
+	}
 
-	it('serves the spawner with a hot context and no graph edge to the worker', async () => {
+	afterEach(stop);
+
+	it('serves the spawner with no graph edge to the worker', async () => {
 		const code = (await start())['/spawner.js'];
 
 		expect(code).toContain(`new Worker(new URL(${JSON.stringify(WORKER_URL)}, import.meta.url))`);
-		expect(code).toContain('__vite__createHotContext("/spawner.js")');
 		const spawner = server!.environments.client.moduleGraph.getModuleById(path.join(root, 'spawner.js'))!;
 		expect([...spawner.importedModules].map((m) => m.url)).toEqual([]);
+	});
+
+	it('with `terminateOnRerun`, serves the spawner with a hot context to listen on', async () => {
+		expect((await start({}, true))['/spawner.js']).toContain('__vite__createHotContext("/spawner.js")');
+	});
+
+	const NEW_URL = "new URL('./worker.js', import.meta.url)";
+	it.each([
+		['a comment after the URL', `new Worker(${NEW_URL} /* light */)`],
+		['a comment before the options', `new Worker(${NEW_URL}, /* light */ { name: 'light' })`],
+		['a line comment with a brace in the options', `new Worker(${NEW_URL}, {\n\t// not the end }\n\tname: 'light',\n})`],
+		['nested braces in the options', `new Worker(${NEW_URL}, { name: 'light', limits: { heap: { max: 1 } } })`],
+		['a trailing comma', `new Worker(${NEW_URL}, { name: 'light' },)`],
+		['a line break after new', `new\n\tWorker(${NEW_URL})`],
+	])('recognises a worker created with %s', async (_name, expression) => {
+		const spawner = { 'spawner.js': `export function spawn() {\n\treturn ${expression};\n}\n` };
+
+		const workerCall = expression.replace(NEW_URL, `new URL(${JSON.stringify(WORKER_URL)}, import.meta.url)`);
+		expect((await start(spawner))['/spawner.js']).toContain(`return ${workerCall};`);
+		await stop();
+		expect((await start(spawner, true))['/spawner.js']).toContain(`return __nsHmrTrackWorker(${workerCall});`);
 	});
 
 	it('imports /@vite/env first in the worker entry, so the worker realm gets the defines', async () => {
@@ -219,7 +250,7 @@ describe('worker graph in a real Vite dev server', () => {
 		expect((await edit('shared.js')).type).toBe('full-reload');
 	});
 
-	it('re-runs the spawner in place on an edit to it, so its workers get `nativescript:beforeRerun`', async () => {
+	it('re-runs the spawner in place on an edit to it, so it gets `nativescript:beforeRerun`', async () => {
 		await start();
 		const payload = await edit('spawner.js');
 		expect(payload.type).toBe('update');

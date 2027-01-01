@@ -5,6 +5,7 @@ import { readNsConfig } from './ns-config.js';
 import { getPackageJson, getProjectRootPath } from './project.js';
 import type { Platform } from './platform-types.js';
 import { getPlatformSuffixes } from './platform-extensions.js';
+import { type FileLookup, isFile } from './file-lookup.js';
 
 const require = createRequire(import.meta.url);
 // get the name from the package for the output
@@ -31,31 +32,24 @@ export function resolveNativeScriptPlatformFile(id: string, platform: string): s
  * file candidate (`base.<platform>.ext`, then `base.ext`, per extension)
  * before any directory barrel (`base/index.<platform>.ext`), so a package
  * shipping both `platform.js` and a `platform/` directory gets the file.
+ * @param lookup Tells whether a path is a file; a build can pass `createFileLookup()`.
  */
-export function resolveNativeScriptPlatformModule(base: string, extensions: readonly string[], platform: string): string | undefined {
+export function resolveNativeScriptPlatformModule(base: string, extensions: readonly string[], platform: string, lookup: FileLookup = isFile): string | undefined {
 	const suffixes = getPlatformSuffixes(platform);
 	for (const ext of extensions) {
-		const file = [...suffixes.map((suffix) => `${base}.${suffix}${ext}`), base + ext].find(isFile);
+		const file = [...suffixes.map((suffix) => `${base}.${suffix}${ext}`), base + ext].find(lookup);
 		if (file) {
 			return file;
 		}
 	}
 	// core uses indices for many barrels
 	for (const ext of extensions) {
-		const platformIndex = suffixes.map((suffix) => `${base}/index.${suffix}${ext}`).find(isFile);
+		const platformIndex = suffixes.map((suffix) => `${base}/index.${suffix}${ext}`).find(lookup);
 		if (platformIndex) {
 			return platformIndex;
 		}
 	}
 	return undefined;
-}
-
-function isFile(file: string): boolean {
-	try {
-		return fs.statSync(file).isFile();
-	} catch {
-		return false;
-	}
 }
 
 /**

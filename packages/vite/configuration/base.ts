@@ -16,6 +16,7 @@ import { aliasCssTree } from '../helpers/css-tree.js';
 import { coreSupportsCssLayers } from '../helpers/css-ast.js';
 import { getGlobalDefines } from '../helpers/global-defines.js';
 import { getWorkerPlugins, workerHmrUrlPlugin, nativescriptWorkerLoaderStubPlugin } from '../helpers/workers.js';
+import { resolveShareWorkerChunks, shareWorkerChunksPlugin, type ShareWorkerChunksOptions } from '../helpers/share-worker-chunks.js';
 import { getTsConfigData, getTsConfigFile } from '../helpers/ts-config-paths.js';
 import { cliPlugin } from '../helpers/ns-cli-plugins.js';
 import { dynamicImportPlugin } from '../helpers/dynamic-import-plugin.js';
@@ -44,8 +45,10 @@ import { getDevOptimizeDeps, nsDepScanUnresolvedPlugin } from '../helpers/dev-op
 import { getOptimizeDepsDefine, optimizeDepsEsmRequirePlugin } from '../helpers/optimize-deps.js';
 import { nonWebpackRequirePlugin } from '../helpers/non-webpack-require.js';
 import { unicodePropertiesPlugin } from '../helpers/unicode-properties.js';
+import { nonAsciiNamesPlugin } from '../helpers/non-ascii-names.js';
 import { bundledRequirePlugin } from '../helpers/bundled-require.js';
 import { sbgClassNamesPlugin } from '../helpers/sbg-class-names.js';
+import { minifyOptionsPlugin } from '../helpers/minify-options.js';
 import { assetFileNames, chunkFileNames } from '../helpers/chunk-file-names.js';
 import { nativescriptBuiltinModules } from '../helpers/builtin-modules.js';
 const require = createRequire(import.meta.url);
@@ -91,16 +94,23 @@ function resolvePackageRoots() {
  * gets, or `'last'` when its caller applies them itself, with
  * `applyDependencyConfigs`, after adding its own config.
  */
-export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions {
+export interface BaseConfigOptions extends DependencyConfigsOptions, NativeScriptDevServerOptions, ShareWorkerChunksOptions {
 	/**
 	 * Whether to write out Unicode properties like `\p{L}` in regular expression
-	 * literals, which the runtimes can't parse. On by default; turn it off for a
-	 * runtime whose V8 has Unicode data.
+	 * literals, which the runtimes can't parse, and to quote non-ASCII property
+	 * names in minified output, some of which they can't parse either. On by
+	 * default; turn it off for a runtime whose V8 has Unicode data.
 	 */
 	expandUnicodeProperties?: boolean;
+	/**
+	 * Whether an HMR session terminates the workers a module created right before
+	 * that module re-runs. Off by default: the app stops its own workers, e.g. on
+	 * `nativescript:beforeRerun`. They are terminated without a chance to clean up.
+	 */
+	terminateWorkersOnRerun?: boolean;
 }
 
-export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, expandUnicodeProperties = true }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
+export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, shareWorkerChunks, warmupAfterLaunch, expandUnicodeProperties = true, terminateWorkersOnRerun = false }: { mode: string; flavor?: string } & BaseConfigOptions): UserConfig => {
 	const targetMode = mode === 'development' ? 'development' : 'production';
 	const { coreRoot: NS_CORE_ROOT, themeCoreRoot: THEME_CORE_ROOT } = resolvePackageRoots();
 
@@ -235,7 +245,8 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 	if (cliFlags.legacyInterop && isNativeESClassesEnabled(platform)) {
 		throw new Error('--env.legacyInterop needs the NativeClass downlevel and cannot be combined with --env.nativeESClasses.');
 	}
-	const nativeImports = cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()];
+	const createNativeImports = () => (cliFlags.legacyInterop ? nativescriptLegacyInterop({ platform }) : [nativescriptNativeNamespaceImports()]);
+	const nativeImports = createNativeImports();
 	// Dependencies are compiled JS; the source class pass has nothing to lower there.
 	const optimizeDepsNativeImports = nativeImports.filter((plugin) => plugin.name !== 'ns-legacy-interop-classes').map((plugin) => (plugin.transform ? { name: plugin.name, transform: plugin.transform as any } : plugin));
 
@@ -256,12 +267,9 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 		},
 	};
 
-	// The Android static binding generator finds a decorated class only from its own
-	// `X = __decorate([JavaProxy('name')], X)` statement; compressing statements into comma
-	// sequences hides those classes from it.
-	const sbgMinifyOutput = platform === 'android' && !debug ? { minify: { compress: { sequences: false }, mangle: true, codegen: true } } : {};
+	const dropConsole = !isDevMode;
 
-	const baseViteConfig = {
+	const baseViteConfig: UserConfig = {
 		// Suppress logs during HMR development if desired:
 		// ...(hmrActive ? { logLevel: "warn" as const } : {}),
 		// Filter out noisy sourcemap warnings from dependencies while keeping other warnings intact
@@ -294,7 +302,7 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			// The fallback build's directory holds the dev server's own package.json.
 			nsConfigAsJsonPlugin({ emit: !offlineFallbackBuild }),
 			...(offlineFallbackBuild ? [offlineFallbackBuildOutputPlugin(path.resolve(projectRoot, distOutputFolder)), nsSkipStaticCopyPlugin()] : []),
-			...(offlineFallback ? [nativescriptDevServer({ offlineFallback })] : []),
+			...(offlineFallback || warmupAfterLaunch ? [nativescriptDevServer({ offlineFallback, warmupAfterLaunch })] : []),
 			NativeScriptPlugin({ platform }),
 			// XML-driven flavors: provide the virtual UI-registration module the
 			// entry imports (see main-entry.ts). Registered HERE, from the same
@@ -310,12 +318,14 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			appComponentsPlugin({ platform, verbose }),
 			dynamicImportPlugin(),
 			nonWebpackRequirePlugin(),
-			...(expandUnicodeProperties ? [unicodePropertiesPlugin()] : []),
+			...(expandUnicodeProperties ? [unicodePropertiesPlugin(), nonAsciiNamesPlugin()] : []),
 			bundledRequirePlugin(),
 			// Dev only: worker module URLs, resolved against the served module's `import.meta.url`.
-			...(hmrActive ? [workerHmrUrlPlugin({ verbose })] : []),
+			...(hmrActive ? [workerHmrUrlPlugin({ verbose, terminateOnRerun: terminateWorkersOnRerun })] : []),
+			...(resolveShareWorkerChunks(shareWorkerChunks) ? [shareWorkerChunksPlugin(() => baseViteConfig.worker)] : []),
 			...(devOptimizeDeps ? [nsDepScanUnresolvedPlugin()] : []),
 			...(platform === 'android' ? [sbgClassNamesPlugin()] : []),
+			minifyOptionsPlugin({ platform, dropConsole }),
 			// Copy static assets and fonts when present in project app root.
 			...(staticCopyTargets.length
 				? viteStaticCopy({
@@ -402,12 +412,11 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 			format: 'es',
 			// `worker.plugins` is a factory that's called fresh per worker bundle, so
 			// each Rolldown worker build gets its own resolver instances.
-			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties }),
+			plugins: () => getWorkerPlugins({ platform, verbose, expandUnicodeProperties, dropConsole, nativeImports: createNativeImports() }),
 			rolldownOptions: {
 				// Don't externalize anything - bundle everything into the worker
 				external: [],
 				output: {
-					...sbgMinifyOutput,
 					// Vite's defaults put worker bundles under `build.assetsDir`.
 					entryFileNames: chunkFileNames,
 					chunkFileNames,
@@ -458,7 +467,6 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, e
 				input: 'virtual:entry-with-polyfills',
 				output: {
 					format: 'es', // Emit ES modules (.mjs)
-					...sbgMinifyOutput,
 					entryFileNames: 'bundle.mjs',
 					// Point source map URLs to absolute file:// paths on the host so
 					// Chrome DevTools can fetch them even though the running code comes

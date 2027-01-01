@@ -1,6 +1,6 @@
 {
 	"name": "@nativescript/vite",
-	"version": "8.4.1",
+	"version": "8.4.2-next.8",
 	"license": "MIT",
 	"description": "Vite for NativeScript",
 	"main": "./index.js",
@@ -109,6 +109,7 @@
 		"vite"
 	],
 	"dependencies": {
+		"@jridgewell/sourcemap-codec": "^1.5.5",
 		"@rollup/plugin-alias": "^6.0.0",
 		"css": "^3.0.0",
 		"es-module-lexer": "^1.7.0",

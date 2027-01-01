@@ -1,4 +1,7 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ModuleNamespace } from 'vite/types/hot.d.ts';
@@ -19,6 +22,23 @@ describe('@nativescript/vite/client types', () => {
 		const source = fs.readFileSync(new URL('./client.ts', import.meta.url), 'utf8');
 		const { outputText } = ts.transpileDeclaration(source, { fileName: 'client.ts' });
 		expect(outputText).toMatch(/^\/\/\/ <reference types="vite\/client" preserve="true" \/>$/m);
+	});
+
+	it('types `hot.decline()` and the events for an app that resolves its own copy of vite', () => {
+		const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ns-client-types-')));
+		try {
+			const vite = path.dirname(createRequire(import.meta.url).resolve('vite/package.json'));
+			for (const name of ['package.json', 'client.d.ts', 'types']) fs.cpSync(path.join(vite, name), path.join(root, 'node_modules/vite', name), { recursive: true });
+			const app = path.join(root, 'app.ts');
+			fs.writeFileSync(app, [`/// <reference path=${JSON.stringify(path.join(import.meta.dirname, 'client.ts'))} />`, '/// <reference types="vite/client" />', 'import.meta.hot?.decline();', "import.meta.hot?.on('nativescript:beforeRerun', (event) => event.timestamp.toFixed());", '// @ts-expect-error', "import.meta.hot?.on('nativescript:beforeRerun', (event) => event.missing);"].join('\n'));
+
+			const program = ts.createProgram([app], { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ESNext, strict: true, noEmit: true, skipLibCheck: true, types: [] });
+
+			expect(program.getSourceFiles().filter((file) => file.fileName.endsWith('/vite/types/hot.d.ts'))).toHaveLength(2);
+			expect(ts.getPreEmitDiagnostics(program, program.getSourceFile(app)).map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it('types the self-accept callback and the dispose data bag', () => {

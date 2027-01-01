@@ -73,6 +73,7 @@ exports[`svelte 5 configuration for android 1`] = `
   resolveLoader: {
     modules: [
       '__jest__/node_modules/@nativescript/webpack/dist/loaders',
+      '__jest__/node_modules/@nativescript/webpack/node_modules',
       '__jest__/node_modules',
       'node_modules'
     ]
@@ -480,6 +481,7 @@ exports[`svelte 5 configuration for ios 1`] = `
   resolveLoader: {
     modules: [
       '__jest__/node_modules/@nativescript/webpack/dist/loaders',
+      '__jest__/node_modules/@nativescript/webpack/node_modules',
       '__jest__/node_modules',
       'node_modules'
     ]
@@ -884,6 +886,7 @@ exports[`svelte configuration for android 1`] = `
   resolveLoader: {
     modules: [
       '__jest__/node_modules/@nativescript/webpack/dist/loaders',
+      '__jest__/node_modules/@nativescript/webpack/node_modules',
       '__jest__/node_modules',
       'node_modules'
     ]
@@ -1281,6 +1284,7 @@ exports[`svelte configuration for ios 1`] = `
   resolveLoader: {
     modules: [
       '__jest__/node_modules/@nativescript/webpack/dist/loaders',
+      '__jest__/node_modules/@nativescript/webpack/node_modules',
       '__jest__/node_modules',
       'node_modules'
     ]

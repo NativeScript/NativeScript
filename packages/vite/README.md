@@ -109,6 +109,24 @@ Every flavor config, including a framework package's, takes it in its `baseConfi
 (`typescriptConfig({ mode }, { baseConfig: { offlineFallback: 'build' } })`), and
 `--env.offlineFallback=<value>` or `NS_VITE_OFFLINE_FALLBACK=<value>` override it for a run.
 
+### Warming up lazy routes
+
+The dev server compiles what the app loads at startup before it launches. A lazy route,
+which the app loads with `import()`, is compiled the first time the app opens it, and that
+can take seconds for a large one. List the files those imports load to have them compiled
+in the background, along with everything they statically import:
+
+```ts
+typescriptConfig({ mode }, { baseConfig: { warmupAfterLaunch: ['src/app/settings/settings.routes.ts'] } });
+```
+
+`nativescriptDevServer({ warmupAfterLaunch: [...] })` takes the same list. Paths are relative
+to the Vite root. A route's own lazy imports aren't followed, so list those too.
+
+The files are compiled one at a time, in order, after the app has launched and only once
+the device has requested nothing for half a second. Put the ones you open most first. Prefer
+this to Vite's `server.warmup`, which runs before the launch and delays it.
+
 ## Custom HMR sessions
 
 The CLI picks the dev-server settings for each session on its own:
@@ -151,6 +169,39 @@ The dev server is just `vite serve -- --env.<platform> --env.hmr`. You can run
 it standalone for diagnostics, but do **not** run it alongside `ns run`/`ns debug`
 for the same platform — both would try to bind the same port. CLI-managed is the
 supported default.
+
+## Modules that can't run twice (`import.meta.hot.decline()`)
+
+When an edit reaches the app entry, the entry and the modules between it and the
+edit are evaluated again in the same process. Application events that fire once
+per process, such as `launch` and `ready`, don't fire again, so the new copy of a
+module that sets itself up in one of them never does:
+
+```ts
+import { Application } from '@nativescript/core';
+
+export let analytics: Analytics;
+Application.on('launch', () => (analytics = new Analytics()));
+
+import.meta.hot?.decline();
+```
+
+`decline()` restarts the app instead of applying an update that would evaluate the
+module again, whether you edited the module or something it imports. The module
+doesn't need `accept()` as well.
+
+To type `decline()` and the NativeScript HMR events (`nativescript:beforeRerun`,
+`nativescript:beforeReboot`, …), list `@nativescript/vite/client` in
+`compilerOptions.types`:
+
+```json
+{ "compilerOptions": { "types": ["@nativescript/vite/client"] } }
+```
+
+It includes `vite/client`, so remove `vite/client` from `types` and from any
+`/// <reference types="vite/client" />`. Where the app and `@nativescript/vite`
+have separate copies of `vite`, as pnpm may install them, TypeScript uses the copy
+it finds first, and only the one behind `@nativescript/vite/client` has these types.
 
 ## Usage
 
@@ -388,7 +439,13 @@ The runtimes' V8 has no Unicode data, so a regular expression literal like `/\p{
 
 Two forms stay unsupported: patterns built at runtime, like `new RegExp('\\p{L}', 'u')`, and properties that match several characters, like `\p{RGI_Emoji}`.
 
-For a runtime that has Unicode data, turn it off with `typescriptConfig({ mode }, { baseConfig: { expandUnicodeProperties: false } })`, or the same option of your flavor's config.
+### Non-ASCII property names
+
+In names, the runtimes' V8 accepts only the letters of Unicode 7.0 (2014), and none above U+FFFF. `é` and `漢` work, but `𝔷` and newer letters such as `Ꟁ` are a syntax error that keeps the whole bundle from loading. As strings they all work, but the minifier turns `{ 'Ꟁ': 1 }` into `{Ꟁ:1}`. In minified output the config quotes every non-ASCII property name again, for object and class members, destructuring and property access.
+
+Other names the minifier doesn't shorten, such as globals and labels, can't be quoted. The build warns about each one with a character above U+FFFF. It doesn't warn about newer letters below that, so use older letters or ASCII there.
+
+For a runtime that has Unicode data, turn both off with `typescriptConfig({ mode }, { baseConfig: { expandUnicodeProperties: false } })`, or the same option of your flavor's config.
 
 ### Build output
 
@@ -402,6 +459,23 @@ A build (release, or a `--no-hmr` run) writes these files at the app root:
 - The app's `assets/` and `fonts/` folders (in the app source folder, e.g. `src/`), copied as-is.
 
 Built code references workers and assets with URLs relative to `import.meta.url`, e.g. `new URL('x.worker-<hash>.mjs', import.meta.url)`. The output does not depend on where it is installed, so it keeps working when it is moved as a whole, for example by an OTA update.
+
+### Minification
+
+Release builds are minified with the same choices as `@nativescript/webpack`, in the app and in workers: `console` calls are removed, and functions and classes keep their `name`. To change that, set Rolldown's `output.minify` options for each; they are merged over the defaults:
+
+```ts
+const output = { minify: { compress: { dropConsole: false } } };
+
+export default defineConfig(({ mode }): UserConfig => {
+	return mergeConfig(typescriptConfig({ mode }), {
+		build: { rolldownOptions: { output } },
+		worker: { rolldownOptions: { output } },
+	});
+});
+```
+
+`build: { minify: false }` turns minification off for both.
 
 ### Copying other files
 
@@ -448,6 +522,47 @@ const worker = new Worker(new URL('./x.worker.ts', import.meta.url));
 ```
 
 This works in dev and in builds. The runtime reads the module format from the file, so the `type` option is not needed.
+
+In an HMR session, an edit to a worker, or to anything it imports, restarts the app. Any other edit leaves running workers alone, as Vite does on the web, so stop the ones the updated code creates again. If a component or service owns the worker, stop it where the framework destroys that owner, such as `ngOnDestroy` or `onUnmounted`. If a module owns it, stop it before the module runs again:
+
+```ts
+import.meta.hot?.on('nativescript:beforeRerun', () => worker.terminate());
+```
+
+`hot.dispose` is not enough there, because it only runs for the module that accepts the update. To type the event, list `@nativescript/vite/client` in `compilerOptions.types`.
+
+With `typescriptConfig({ mode }, { baseConfig: { terminateWorkersOnRerun: true } })`, or the same option of your flavor's config, the workers a module created with `new Worker(new URL('…', import.meta.url))` are terminated for you before that module runs again. They get no chance to clean up first, and a worker whose module doesn't run again keeps running.
+
+#### Sharing code between workers and the app
+
+By default, a build bundles each worker on its own, so whatever a worker has in common with the app or with another
+worker ships again in each of them. With `shareWorkerChunks`, workers are entries of the app's build instead, and import
+the code they have in common from the same files:
+
+```ts
+export default defineConfig(({ mode }) => typescriptConfig({ mode }, { baseConfig: { shareWorkerChunks: true } }));
+```
+
+Every flavor config takes it in its `baseConfig` option, and `--env.shareWorkerChunks=<true|false>` or
+`NS_VITE_SHARE_WORKER_CHUNKS=<true|false>` override it for a run. It has no effect on the dev server. Use it with
+version 9.2 or later of the runtimes.
+
+The app gets smaller, but each worker loads somewhat more code: an export that only the app uses stays in a file the
+worker imports too. It saves no memory, as each worker still evaluates its own copy of the modules.
+
+What changes for workers in the build:
+
+- `worker.format`, `worker.plugins` and `worker.rolldownOptions` don't apply to them; the app's `plugins` and `build`
+  options do. The build warns about the ones you set.
+- Code that tree shaking removed from a worker's own bundle stays if the app uses it, along with its side effects. For
+  example, `@nativescript/core/globals` imports `Application` and the UI builder. A release build now loads and evaluates
+  them, about 300 kB, in each worker that imports the globals, as a development build does.
+- A worker is emitted even if the code that starts it is tree-shaken.
+- `?worker&inline` imports, and URLs with a query of their own, still get a separate bundle.
+
+It also applies Rolldown's `strictExecutionOrder` to the whole app, to keep modules running in the order they are
+imported. If `build.rolldownOptions.output` groups chunks, each group needs `entriesAware: true` so that no app code ends
+up in workers. Otherwise, or with code splitting off, the build warns and bundles the workers separately.
 
 ## Explore More
 
