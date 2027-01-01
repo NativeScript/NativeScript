@@ -87,6 +87,7 @@
 			"windows": "9.1.0",
 			"linux": "0.1.0",
 			"harmonyos": "0.1.0-alpha.0",
+			"tizen": "0.1.0-alpha.0",
 			"xbox": "0.1.0"
 		},
 		"hooks": [

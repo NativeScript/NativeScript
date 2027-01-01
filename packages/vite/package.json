@@ -82,6 +82,7 @@
 			"windows",
 			"linux",
 			"harmonyos",
+			"tizen",
 			"xbox"
 		],
 		"devServerFile": [
@@ -92,6 +93,7 @@
 			"windows",
 			"linux",
 			"harmonyos",
+			"tizen",
 			"xbox"
 		]
 	},

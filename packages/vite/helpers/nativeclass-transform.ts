@@ -16,10 +16,10 @@ import { isOtherPlatformTagged, isWindowsPlatform, type Platform } from './platf
  * Enabled via `--env.nativeESClasses` or the NS_NATIVE_ES_CLASSES environment variable
  * (set NS_NATIVE_ES_CLASSES=0/false to force-disable). Android continues to require the
  * ES5 downlevel (the Static Binding Generator relies on it), and the Windows runtime has
- * no native ES-class registration, so this never applies to Android, Windows/Xbox, Linux or HarmonyOS targets.
+ * no native ES-class registration, so this never applies to Android, Windows/Xbox, Linux, HarmonyOS or Tizen targets.
  */
 export function isNativeESClassesEnabled(platform?: Platform): boolean {
-	if (platform === 'android' || isWindowsPlatform(platform) || platform === 'linux' || platform === 'harmonyos') return false;
+	if (platform === 'android' || isWindowsPlatform(platform) || platform === 'linux' || platform === 'harmonyos' || platform === 'tizen') return false;
 	const envValue = process.env.NS_NATIVE_ES_CLASSES;
 	if (envValue !== undefined) {
 		return envValue !== '0' && envValue.toLowerCase() !== 'false';

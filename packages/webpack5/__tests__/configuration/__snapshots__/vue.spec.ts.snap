@@ -331,7 +331,7 @@ exports[`vue configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -353,6 +353,7 @@ exports[`vue configuration for android 1`] = `
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
@@ -360,6 +361,7 @@ exports[`vue configuration for android 1`] = `
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process'
       }
     ),
@@ -743,7 +745,7 @@ exports[`vue configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(android|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -765,6 +767,7 @@ exports[`vue configuration for ios 1`] = `
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
@@ -772,6 +775,7 @@ exports[`vue configuration for ios 1`] = `
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process'
       }
     ),

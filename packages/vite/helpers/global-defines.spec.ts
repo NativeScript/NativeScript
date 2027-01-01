@@ -113,6 +113,16 @@ describe('linux platform defines', () => {
 	});
 });
 
+describe('tizen platform defines', () => {
+	it('sets __TIZEN__ and global.isTizen, and no other platform', () => {
+		const defines = getGlobalDefines({ platform: 'tizen', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;
+		expect(defines.__TIZEN__).toBe('true');
+		expect(defines['global.isTizen']).toBe('true');
+		expect(defines.__LINUX__).toBe('false');
+		expect(defines.__APPLE__).toBe('false');
+	});
+});
+
 describe('harmonyos platform defines', () => {
 	it('sets __HARMONYOS__ and global.isHarmonyOS, and no other platform', () => {
 		const defines = getGlobalDefines({ platform: 'harmonyos', targetMode: 'development', verbose: false, flavor: 'typescript' }) as Record<string, unknown>;

@@ -23,6 +23,7 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 	const isWindows = isWindowsPlatform(opts.platform);
 	const isLinux = opts.platform === 'linux';
 	const isHarmonyOS = opts.platform === 'harmonyos';
+	const isTizen = opts.platform === 'tizen';
 	return {
 		// Define platform flags for runtime checks
 		__ANDROID__: JSON.stringify(isAndroid),
@@ -34,12 +35,14 @@ export function getGlobalDefines(opts: { platform: string; targetMode: string; v
 		__XBOX__: JSON.stringify(opts.platform === 'xbox'),
 		__LINUX__: JSON.stringify(isLinux),
 		__HARMONYOS__: JSON.stringify(isHarmonyOS),
+		__TIZEN__: JSON.stringify(isTizen),
 		'global.isAndroid': JSON.stringify(isAndroid),
 		'global.isIOS': JSON.stringify(isApple),
 		'global.isTvOS': JSON.stringify(opts.platform === 'tvos'),
 		'global.isWindows': JSON.stringify(isWindows),
 		'global.isLinux': JSON.stringify(isLinux),
 		'global.isHarmonyOS': JSON.stringify(isHarmonyOS),
+		'global.isTizen': JSON.stringify(isTizen),
 		__DEV__: JSON.stringify(opts.targetMode === 'development'),
 		__COMMONJS__: false,
 		__NS_WEBPACK__: false,
