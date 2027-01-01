@@ -296,7 +296,7 @@ exports[`base configuration for android 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos|windows).(w+)$/
+      /.(ios|visionos|tvos|windows|linux).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -315,11 +315,13 @@ exports[`base configuration for android 1`] = `
         __TVOS__: false,
         __APPLE__: false,
         __WINDOWS__: false,
+        __LINUX__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
         'global.isTvOS': false,
         'global.isWindows': false,
+        'global.isLinux': false,
         process: 'global.process'
       }
     ),
@@ -674,7 +676,7 @@ exports[`base configuration for ios 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos|windows).(w+)$/
+      /.(android|visionos|tvos|windows|linux).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -693,11 +695,13 @@ exports[`base configuration for ios 1`] = `
         __TVOS__: false,
         __APPLE__: true,
         __WINDOWS__: false,
+        __LINUX__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
         'global.isTvOS': false,
         'global.isWindows': false,
+        'global.isLinux': false,
         process: 'global.process'
       }
     ),

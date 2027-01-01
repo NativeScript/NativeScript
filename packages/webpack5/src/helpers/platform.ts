@@ -10,6 +10,7 @@ import iOSPlatform from '../platforms/ios';
 import visionOSPlatform from '../platforms/visionos';
 import tvOSPlatform from '../platforms/tvos';
 import WindowsPlatform from '../platforms/windows';
+import LinuxPlatform from '../platforms/linux';
 
 export interface INativeScriptPlatform {
 	getEntryPath?(): string;
@@ -27,6 +28,7 @@ const platforms: {
 	visionos: visionOSPlatform,
 	tvos: tvOSPlatform,
 	windows: WindowsPlatform,
+	linux: LinuxPlatform,
 };
 
 /**
@@ -76,6 +78,10 @@ export function getPlatformName(): Platform {
 
 	if (env?.windows) {
 		return 'windows';
+	}
+
+	if (env?.linux) {
+		return 'linux';
 	}
 
 	// support custom platforms
