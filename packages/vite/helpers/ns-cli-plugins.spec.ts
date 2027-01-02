@@ -56,6 +56,25 @@ describe('cliPlugin build notifications', () => {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(sent.map((m) => [m.buildType, m.emittedFiles])).toEqual([['initial', ['bundle.mjs']]]);
 	});
+
+	it('has the CLI delete the files a rebuild dropped, after the build message', async () => {
+		const build = await createPlugin();
+		await build({ 'bundle.mjs': chunk('boot v1'), 'lazy-1.mjs': chunk('lazy v1'), 'lazy-1.mjs.map': chunk('{}') });
+		await build.fail();
+		await build({ 'bundle.mjs': chunk('boot v2'), 'lazy-2.mjs': chunk('lazy v2') });
+		await build({ 'bundle.mjs': chunk('boot v3'), 'lazy-2.mjs': chunk('lazy v2') });
+
+		expect(sent.map((m) => m.type ?? m.buildType)).toEqual(['initial', 'incremental', 'nativescript:sync-files', 'incremental']);
+		expect(sent[2]).toEqual({ type: 'nativescript:sync-files', files: [], removedFiles: ['lazy-1.mjs', 'lazy-1.mjs.map'] });
+	});
+
+	it('keeps a file that left the bundle but is still in the output directory', async () => {
+		const build = await createPlugin();
+		fs.writeFileSync(path.join(distDir, 'data.json'), '{}');
+		await build({ 'bundle.mjs': chunk('boot v1'), 'data.json': chunk('{}') });
+		await build({ 'bundle.mjs': chunk('boot v2') });
+		expect(sent.map((m) => m.buildType)).toEqual(['initial', 'incremental']);
+	});
 });
 
 describe('cliPlugin build error notifications', () => {

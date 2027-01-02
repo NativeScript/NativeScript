@@ -2,6 +2,7 @@ import path from 'path';
 import { readdirSync, statSync, existsSync, mkdirSync } from 'fs';
 import { stripVTControlCharacters } from 'util';
 import type { ResolvedConfig } from 'vite';
+import type { CliSyncFilesMessage } from '../hmr/server/offline-snapshot.js';
 
 let isInitialBuild = true;
 
@@ -63,6 +64,7 @@ export function cliBuildErrorMessage(message: string, buildType: CliBuildMessage
 export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; verbose: boolean }) {
 	// Capture emitted files directly from Rollup hooks to avoid relying on FS state
 	const lastBundleFiles = new Set<string>();
+	let previousBundleFiles: string[] = [];
 	let lastOutDir: string | undefined;
 	return {
 		name: 'nativescript-cli-integration',
@@ -166,6 +168,12 @@ export function cliPlugin(opts: { distOutputFolder: string; isDevMode: boolean; 
 					}, 50);
 				} else {
 					sendMessage(emittedFiles);
+					const droppedFiles = previousBundleFiles.filter((file) => !lastBundleFiles.has(file) && !existsSync(path.join(distDir, file)));
+					// After the build message, so the app restarts without these files before they are deleted.
+					if (droppedFiles.length) {
+						process.send({ type: 'nativescript:sync-files', files: [], removedFiles: droppedFiles } satisfies CliSyncFilesMessage);
+					}
+					previousBundleFiles = emittedFiles;
 				}
 			}
 
