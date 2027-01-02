@@ -453,8 +453,8 @@ A build (release, or a `--no-hmr` run) writes these files at the app root:
 
 - `bundle.mjs`, the entry.
 - In development builds, `tns_modules/inspector_modules.mjs`, core's DevTools support. Only debuggable apps load it, before `bundle.mjs`.
-- Chunks as flat `<name>-<hash>.mjs` files next to `bundle.mjs`.
-- Workers, emitted the same way as chunks.
+- Chunks as flat files next to `bundle.mjs`: `<name>-<hash>.mjs` in release builds, `<name>.mjs` in development builds, where a rebuild replaces them.
+- Workers as `<name>-<hash>.mjs` next to them.
 - On Android, custom `Activity` and `Application` components as `<name>.mjs`.
 - Other emitted assets, such as images imported from JS, in `bundle-assets/`.
 - The app's `assets/` and `fonts/` folders (in the app source folder, e.g. `src/`), copied as-is.

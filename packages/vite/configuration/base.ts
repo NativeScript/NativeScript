@@ -475,7 +475,9 @@ export const baseConfig = ({ mode, flavor, dependencyConfigs, offlineFallback, s
 					// Chrome DevTools can fetch them even though the running code comes
 					// from file:///app on the simulator/device.
 					sourcemapBaseUrl: pathToFileURL(path.resolve(projectRoot, distOutputFolder)).toString() + '/',
-					chunkFileNames,
+					// Java classes generated for the installed Android app load chunks by name, and a
+					// watch rebuild does not update them.
+					chunkFileNames: isDevMode ? '[name].mjs' : chunkFileNames,
 					assetFileNames,
 				},
 			},
