@@ -243,6 +243,17 @@ export function eachDescendant(view: ViewBase, callback: (child: ViewBase) => bo
 	view.eachChild(localCallback);
 }
 
+function propagateStyleScope(view: ViewBase, styleScope: StyleScope): void {
+	view._styleScope = styleScope;
+	view.eachChild((child) => {
+		if (!child._isStyleScopeHost && child._styleScope !== styleScope) {
+			propagateStyleScope(child, styleScope);
+		}
+
+		return true;
+	});
+}
+
 let viewIdCounter = 1;
 
 // const contextMap = new WeakMap<Object, Map<string, WeakRef<Object>[]>>();
@@ -1492,13 +1503,9 @@ export abstract class ViewBase extends Observable {
 		}
 
 		if (this._styleScope !== styleScope) {
-			this._styleScope = styleScope;
+			// Assign the scope to non-host descendants before re-matching CSS state once.
+			propagateStyleScope(this, styleScope);
 			this._onCssStateChange();
-			this.eachChild((child) => {
-				child._inheritStyleScope(styleScope);
-
-				return true;
-			});
 		}
 	}
 
