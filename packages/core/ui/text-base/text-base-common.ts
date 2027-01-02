@@ -16,10 +16,6 @@ import { TextBase as TextBaseDefinition } from '.';
 import { ShadowCSSValues, parseCSSShadow } from '../styling/css-shadow';
 import { StrokeCSSValues, parseCSSStroke } from '../styling/css-stroke';
 
-const CHILD_SPAN = 'Span';
-const CHILD_FORMATTED_TEXT = 'formattedText';
-const CHILD_FORMATTED_STRING = 'FormattedString';
-
 export abstract class TextBaseCommon extends View implements TextBaseDefinition {
 	public static iosTextAnimationFallback = true;
 
@@ -195,7 +191,7 @@ export abstract class TextBaseCommon extends View implements TextBaseDefinition 
 	}
 
 	public _addChildFromBuilder(name: string, value: any): void {
-		if (name === CHILD_SPAN) {
+		if (value instanceof Span) {
 			if (!this.formattedText) {
 				const formattedText = new FormattedString();
 				formattedText.spans.push(value);
@@ -203,7 +199,7 @@ export abstract class TextBaseCommon extends View implements TextBaseDefinition 
 			} else {
 				this.formattedText.spans.push(value);
 			}
-		} else if (name === CHILD_FORMATTED_TEXT || name === CHILD_FORMATTED_STRING) {
+		} else if (value instanceof FormattedString) {
 			this.formattedText = value;
 		}
 	}
