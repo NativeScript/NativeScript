@@ -700,6 +700,7 @@ export class AndroidApplication extends ApplicationCommon implements IAndroidApp
 		if (receivers) {
 			receivers.forEach((receiver) => {
 				this.context.unregisterReceiver(receiver.receiver);
+				delete this._registeredReceiversById[receiver.id];
 			});
 			this._registeredReceivers[intentFilter] = [];
 		}
