@@ -194,7 +194,7 @@ describe('dev server update observer', () => {
 			};
 			await edit("import { gone } from './gone.js';\nexport const one = gone;\n");
 			await edit("export const one = 'b';\n");
-			const shape = sent.map((p) => (p.type === 'custom' ? { event: p.event, changed: p.data.changed, rerun: p.data.rerun } : p.type === 'error' ? { type: 'error', message: p.err.message.replace(root, '<root>') } : { type: p.type, paths: p.updates?.map((u: any) => u.path) }));
+			const shape = sent.map((p) => (p.type === 'custom' ? { event: p.event, changed: p.data.changed, rerun: p.data.rerun } : p.type === 'error' ? { type: 'error', message: p.err.message.replace(path.basename(root), '<root>') } : { type: p.type, paths: p.updates?.map((u: any) => u.path) }));
 			await server.close();
 			fs.rmSync(root, { recursive: true, force: true });
 			return { shape, order };
