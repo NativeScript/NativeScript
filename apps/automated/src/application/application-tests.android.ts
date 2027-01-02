@@ -56,3 +56,42 @@ export function testAndroidApplicationInitialized() {
 export function testSystemAppearance() {
 	TKUnit.assert(Application.android.systemAppearance(), 'System appearance not initialized.');
 }
+
+export function testUnregisterBroadcastReceiverReleasesAllCallbacks() {
+	const app = Application.android;
+	const action = Utils.android.getPackageName() + '.TEST_RECEIVER_CLEANUP';
+	const unrelatedAction = action + '.UNRELATED';
+	const disposeFirst = app.registerBroadcastReceiver(action, () => {});
+	const disposeSecond = app.registerBroadcastReceiver(action, () => {});
+	const disposeUnrelated = app.registerBroadcastReceiver(unrelatedAction, () => {});
+
+	// Inspect the secondary index so this regression does not depend on GC timing.
+	const byId = (app as any)._registeredReceiversById;
+	const countFor = (intent: string) => Object.values(byId).filter((info: any) => info.intent === intent).length;
+
+	try {
+		TKUnit.assertEqual(countFor(action), 2, 'Both callbacks should be registered.');
+		TKUnit.assertEqual(countFor(unrelatedAction), 1, 'The unrelated callback should be registered.');
+
+		app.unregisterBroadcastReceiver(action);
+
+		TKUnit.assertEqual(app.getRegisteredBroadcastReceivers(action).length, 0, 'The intent index should be empty.');
+		TKUnit.assertEqual(countFor(action), 0, 'The ID index must not retain unregistered callbacks.');
+		TKUnit.assertEqual(countFor(unrelatedAction), 1, 'Other registrations must be preserved.');
+
+		// Disposers returned before bulk unregistration must not unregister native receivers twice.
+		disposeFirst();
+		disposeSecond();
+
+		const disposeReplacement = app.registerBroadcastReceiver(action, () => {});
+		try {
+			TKUnit.assertEqual(countFor(action), 1, 'Registering the same intent again must not recover stale callbacks.');
+		} finally {
+			disposeReplacement();
+		}
+		TKUnit.assertEqual(countFor(action), 0, 'The replacement registration should be fully disposed.');
+	} finally {
+		app.unregisterBroadcastReceiver(action);
+		disposeUnrelated();
+	}
+}
