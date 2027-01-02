@@ -186,8 +186,9 @@ export function hue2rgb(p: number, q: number, t: number) {
 // *Returns:* { r, g, b } in the set [0, 255]
 export function hslToRgb(h1: number, s1: number, l1: number) {
 	const h = (h1 % 360) / 360;
-	const s = s1 / 100;
-	const l = l1 / 100;
+	// Sass writes values beyond 100%, like hsl(0, 0%, 103.8%)
+	const s = Math.min(1, Math.max(0, s1 / 100));
+	const l = Math.min(1, Math.max(0, l1 / 100));
 	let r, g, b;
 	if (s === 0) {
 		r = g = b = l; // achromatic

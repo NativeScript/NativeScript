@@ -150,6 +150,9 @@ declare const __WINDOWS__: boolean;
 declare const __XBOX__: boolean;
 declare const __LINUX__: boolean;
 declare const __HARMONYOS__: boolean;
+declare const __TIZEN__: boolean;
+/** Tizen's .NET namespace, e.g. `Tizen.NUI`. */
+declare const Tizen: any;
 
 declare function setTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]): number;
 declare function clearTimeout(timeoutId: number): void;

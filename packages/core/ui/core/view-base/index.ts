@@ -338,6 +338,7 @@ export abstract class ViewBase extends Observable {
 	private _windowsView: Object;
 	private _linuxView: Object;
 	private _harmonyosView: Object;
+	private _tizenView: Object;
 	private _style: Style;
 	private _isLoaded: boolean;
 
@@ -1250,6 +1251,8 @@ export abstract class ViewBase extends Observable {
 			this._linuxView = nativeView;
 		} else if (__HARMONYOS__) {
 			this._harmonyosView = nativeView;
+		} else if (__TIZEN__) {
+			this._tizenView = nativeView;
 		} else {
 			this._iosView = nativeView;
 		}
@@ -1615,7 +1618,7 @@ bindingContextProperty.register(ViewBase);
 export const hiddenProperty = new Property<ViewBase, boolean>({
 	name: 'hidden',
 	defaultValue: false,
-	affectsLayout: __APPLE__ || __LINUX__,
+	affectsLayout: __APPLE__ || __LINUX__ || __TIZEN__,
 	valueConverter: booleanConverter,
 	valueChanged: (target, oldValue, newValue) => {
 		if (target) {

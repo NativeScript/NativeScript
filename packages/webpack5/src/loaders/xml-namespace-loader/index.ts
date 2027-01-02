@@ -56,6 +56,7 @@ async function parseXML(content: string): Promise<ParseResult> {
 	(saxParser as any).ns['linux'] = 'http://schemas.nativescript.org/tns.xsd';
 	(saxParser as any).ns['harmonyos'] =
 		'http://schemas.nativescript.org/tns.xsd';
+	(saxParser as any).ns['tizen'] = 'http://schemas.nativescript.org/tns.xsd';
 	(saxParser as any).ns['web'] = 'http://schemas.nativescript.org/tns.xsd';
 
 	const handleOpenTag = async (namespace: string, elementName: string) => {

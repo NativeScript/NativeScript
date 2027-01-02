@@ -74,7 +74,9 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 		hasDependency('@nativescript/windows') ||
 		hasDependency('@nativescript/linux') ||
 		hasDependency('@nativescript/linux-quickjs') ||
-		HARMONYOS_RUNTIMES.some((name) => hasDependency(name))
+		HARMONYOS_RUNTIMES.some((name) => hasDependency(name)) ||
+		hasDependency('@nativescript/tizen') ||
+		hasDependency('@nativescript/tizen-quickjs')
 	) {
 		const iosVersion = getDependencyVersion('@nativescript/ios');
 		const visionosVersion = getDependencyVersion('@nativescript/visionos');
@@ -128,7 +130,11 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 			} else {
 				env.commonjs = true;
 			}
-		} else if (platform === 'linux' || platform === 'harmonyos') {
+		} else if (
+			platform === 'linux' ||
+			platform === 'harmonyos' ||
+			platform === 'tizen'
+		) {
 			// all engines of these load CommonJS bundles
 			env.commonjs = true;
 		} else if (platform === 'xbox') {
@@ -756,6 +762,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				__XBOX__: platform === 'xbox',
 				__LINUX__: platform === 'linux',
 				__HARMONYOS__: platform === 'harmonyos',
+				__TIZEN__: platform === 'tizen',
 				/* for compat only */ 'global.isAndroid': platform === 'android',
 				/* for compat only */ 'global.isIOS':
 					platform === 'ios' || platform === 'visionos' || platform === 'tvos',
@@ -764,6 +771,7 @@ export default function (config: Config, env: IWebpackEnv = _env): Config {
 				/* for compat only */ 'global.isWindows': isWindowsPlatform(platform),
 				/* for compat only */ 'global.isLinux': platform === 'linux',
 				/* for compat only */ 'global.isHarmonyOS': platform === 'harmonyos',
+				/* for compat only */ 'global.isTizen': platform === 'tizen',
 				process: 'global.process',
 			},
 		] as any,
@@ -818,7 +826,8 @@ function shouldIncludeInspectorModules(): boolean {
 			platform === 'android' ||
 			isWindowsPlatform(platform) ||
 			platform === 'linux' ||
-			platform === 'harmonyos'
+			platform === 'harmonyos' ||
+			platform === 'tizen'
 		);
 	}
 

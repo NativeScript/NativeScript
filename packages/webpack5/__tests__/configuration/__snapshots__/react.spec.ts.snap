@@ -318,7 +318,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -340,6 +340,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
@@ -347,6 +348,7 @@ exports[`react configuration > android > adds ReactRefreshWebpackPlugin when HMR
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -710,7 +712,7 @@ exports[`react configuration > android > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(ios|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(ios|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -732,6 +734,7 @@ exports[`react configuration > android > base config 1`] = `
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': true,
         'global.isIOS': false,
         'global.isVisionOS': false,
@@ -739,6 +742,7 @@ exports[`react configuration > android > base config 1`] = `
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -1111,7 +1115,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(android|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1133,6 +1137,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
@@ -1140,6 +1145,7 @@ exports[`react configuration > ios > adds ReactRefreshWebpackPlugin when HMR ena
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'
@@ -1504,7 +1510,7 @@ exports[`react configuration > ios > base config 1`] = `
     ),
     /* config.plugin('ContextExclusionPlugin|Other_Platforms') */
     new ContextExclusionPlugin(
-      /.(android|visionos|tvos|windows|linux|harmonyos|xbox).(w+)$/
+      /.(android|visionos|tvos|windows|linux|harmonyos|tizen|xbox).(w+)$/
     ),
     /* config.plugin('DefinePlugin') */
     new CompatDefinePlugin(
@@ -1526,6 +1532,7 @@ exports[`react configuration > ios > base config 1`] = `
         __XBOX__: false,
         __LINUX__: false,
         __HARMONYOS__: false,
+        __TIZEN__: false,
         'global.isAndroid': false,
         'global.isIOS': true,
         'global.isVisionOS': false,
@@ -1533,6 +1540,7 @@ exports[`react configuration > ios > base config 1`] = `
         'global.isWindows': false,
         'global.isLinux': false,
         'global.isHarmonyOS': false,
+        'global.isTizen': false,
         process: 'global.process',
         __TEST__: false,
         'process.env.NODE_ENV': '"development"'

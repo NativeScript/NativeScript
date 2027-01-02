@@ -1114,6 +1114,10 @@ export abstract class View extends ViewCommon {
 	_onWidgetLayoutChanged?(): void;
 	/** @internal */
 	_isInTabContent?: boolean;
+	/** @internal Tizen: OK on the remote, while focused. */
+	_onOkKey?(down: boolean): void;
+	/** @internal */
+	_setFocusable?(): void;
 	/**
 	 * @private
 	 */

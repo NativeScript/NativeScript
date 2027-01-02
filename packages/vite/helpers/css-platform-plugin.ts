@@ -54,6 +54,7 @@ function getPlatformCssExtensions(platform: string): string[] {
 	if (platform === 'xbox') return ['.xbox.css', '.windows.css'];
 	if (platform === 'linux') return ['.linux.css'];
 	if (platform === 'harmonyos') return ['.harmonyos.css'];
+	if (platform === 'tizen') return ['.tizen.css'];
 	return ['.ios.css'];
 }
 

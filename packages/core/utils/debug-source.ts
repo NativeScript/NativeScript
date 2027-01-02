@@ -15,7 +15,7 @@ function getCurrentAppPath(): string {
 		}
 
 		return appPath;
-	} else if (__WINDOWS__ || __LINUX__ || __HARMONYOS__) {
+	} else if (__WINDOWS__ || __LINUX__ || __HARMONYOS__ || __TIZEN__) {
 		return global.__dirname || '';
 	} else {
 		const dir = getNativeApp<android.app.Application>().getApplicationContext().getFilesDir();

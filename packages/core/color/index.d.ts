@@ -68,6 +68,11 @@ export declare class Color {
 	harmonyos: number;
 
 	/**
+	 * The `Tizen.NUI.Color` (Tizen).
+	 */
+	tizen: any;
+
+	/**
 	 * Specifies whether this Color is equal to the Color parameter.
 	 * @param value The Color to test.
 	 */

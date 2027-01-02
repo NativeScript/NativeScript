@@ -20,6 +20,8 @@ export function getPlatformSuffixes(platform: string | undefined): string[] {
 			return ['linux'];
 		case 'harmonyos':
 			return ['harmonyos'];
+		case 'tizen':
+			return ['tizen'];
 		default:
 			return [];
 	}

@@ -208,6 +208,7 @@ export class ImageSource implements ImageSourceDefinition {
 	public windows: any; // BitmapImage or raw Uint8Array (lazy)
 	public linux: any;
 	public harmonyos: any;
+	public tizen: any;
 
 	private _rawBytes: Uint8Array | null = null;
 	private _width: number = 0;

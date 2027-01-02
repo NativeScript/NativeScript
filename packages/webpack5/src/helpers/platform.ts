@@ -12,6 +12,7 @@ import tvOSPlatform from '../platforms/tvos';
 import WindowsPlatform from '../platforms/windows';
 import LinuxPlatform from '../platforms/linux';
 import HarmonyOSPlatform from '../platforms/harmonyos';
+import TizenPlatform from '../platforms/tizen';
 import XboxPlatform from '../platforms/xbox';
 
 export interface INativeScriptPlatform {
@@ -32,6 +33,7 @@ const platforms: {
 	windows: WindowsPlatform,
 	linux: LinuxPlatform,
 	harmonyos: HarmonyOSPlatform,
+	tizen: TizenPlatform,
 	xbox: XboxPlatform,
 };
 
@@ -94,6 +96,10 @@ export function getPlatformName(): Platform {
 
 	if (env?.harmonyos) {
 		return 'harmonyos';
+	}
+
+	if (env?.tizen) {
+		return 'tizen';
 	}
 
 	// support custom platforms

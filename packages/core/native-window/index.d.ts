@@ -86,6 +86,11 @@ export abstract class WindowBase extends Observable {
 	readonly harmonyos?: { readonly window: any };
 
 	/**
+	 * The `Tizen.NUI.Window` on Tizen, or `undefined` elsewhere or once closed.
+	 */
+	readonly tizen?: { readonly window: any };
+
+	/**
 	 * Closes this window.
 	 *
 	 * Ends the window session: the native surface is dismissed, `close` is raised and the

@@ -429,6 +429,26 @@ export class HarmonyOSApplication extends ApplicationCommon {
 	getNativeApplication(): any;
 }
 
+/**
+ * The Tizen (Samsung TV) application.
+ */
+export class TizenApplication extends ApplicationCommon {
+	/** Back on the remote. Set `cancel` to handle it. */
+	readonly backPressedEvent: 'backPressed';
+
+	/** Every key of the remote: `key` is Tizen's name of it, `pressed` is false when it's released. */
+	readonly remoteKeyEvent: 'remoteKey';
+
+	getRootView(): View;
+
+	run(entry?: string | NavigationEntry): void;
+
+	/**
+	 * The `Tizen.Applications.Application`.
+	 */
+	getNativeApplication(): any;
+}
+
 export const VALID_FONT_SCALES: number[];
 export function getCurrentFontScale(): number;
 export function getAndroidAccessibilityManager(): android.view.accessibility.AccessibilityManager | null;

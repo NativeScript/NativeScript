@@ -158,6 +158,7 @@ export class ImageSource implements ImageSourceDefinition {
 	public ios: any;
 	public windows: any;
 	public linux: any;
+	public tizen: any;
 	private _harmonyos: any = null;
 	private _size: { width: number; height: number } | null = null;
 
