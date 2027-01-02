@@ -2,7 +2,7 @@ export * from './list-picker-common';
 
 import { ListPickerBase, itemsProperty, selectedIndexProperty } from './list-picker-common';
 import { colorProperty, fontInternalProperty } from '../styling/style-properties';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont } from '../styling/font.tizen';
 import { CONTROL_BACKGROUND, FONT_SIZE, TEXT } from '../styling/theme.tizen';
 import { Color } from '../../color';
 import { layout } from '../../utils';
@@ -91,7 +91,7 @@ export class ListPicker extends ListPickerBase {
 	}
 
 	[fontInternalProperty.setNative](value: any) {
-		this._label.call(Op.Font, layout.toDevicePixels(value?.fontSize || FONT_SIZE), value ? getNumericFontWeight(value.fontWeight) : 400, !!value?.isItalic, value?.tizenFamily ?? '');
+		this._label.call(Op.Font, layout.toDevicePixels(value?.fontSize || FONT_SIZE), ...nuiFont(value));
 		this.requestLayout();
 	}
 }

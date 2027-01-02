@@ -1,5 +1,4 @@
-import type { Font } from '../styling/font.tizen';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont, type Font } from '../styling/font.tizen';
 import { FONT_SIZE } from '../styling/theme.tizen';
 import { layout } from '../../utils';
 import { Align, createLabel, NUINode, Op, unpack } from '../../utils/nui.tizen';
@@ -47,7 +46,7 @@ export class Segments {
 	}
 
 	setFont(font: Font | undefined, size = font?.fontSize): void {
-		this._font = [layout.toDevicePixels(size || FONT_SIZE), font ? getNumericFontWeight(font.fontWeight) : 400, !!font?.isItalic, font?.tizenFamily ?? ''];
+		this._font = [layout.toDevicePixels(size || FONT_SIZE), ...nuiFont(font)];
 		this._labels.forEach((label) => label.call(Op.Font, ...this._font));
 	}
 

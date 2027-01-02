@@ -1,10 +1,9 @@
-import type { Font } from '../styling/font.tizen';
+import { Font, nuiFont } from '../styling/font.tizen';
 import { TextBaseCommon, textProperty, formattedTextProperty, textAlignmentProperty, textDecorationProperty, textTransformProperty, textShadowProperty, letterSpacingProperty, lineHeightProperty, maxLinesProperty, whiteSpaceProperty, textOverflowProperty, resetSymbol } from './text-base-common';
 import { Color } from '../../color';
 import { FormattedString } from './formatted-string';
 import { Span } from './span';
 import { colorProperty, fontInternalProperty, paddingTopProperty, paddingRightProperty, paddingBottomProperty, paddingLeftProperty } from '../styling/style-properties';
-import { getNumericFontWeight } from '../styling/font-common';
 import { ShadowCSSValues } from '../styling/css-shadow';
 import { Length } from '../styling/length-shared';
 import { isString, isNullOrUndefined } from '../../utils/types';
@@ -105,14 +104,15 @@ export class TextBase extends TextBaseCommon {
 		let markup = escapeMarkup(getTransformedText(isNullOrUndefined(span.text) ? '' : `${span.text}`, this.textTransform));
 		const wrap = (tag: string, attributes = '') => (markup = `<${tag}${attributes}>${markup}</${tag}>`);
 		const font = [];
-		if (style.fontFamily) font.push(` family='${style.fontFamily}'`);
+		const [weight, italic, family] = nuiFont(new Font(style.fontFamily, 0, style.fontStyle, style.fontWeight));
+		if (family) font.push(` family='${family}'`);
 		// markup takes points only
 		if (style.fontSize) font.push(` size='${(layout.toDevicePixels(style.fontSize) * (pointsPerPixel ||= 72 / callWindow(Op.Dpi))).toFixed(1)}'`);
 		if (font.length) wrap('font', font.join(''));
 		if (style.color) wrap('color', ` value='${hex(style.color)}'`);
 		if (style.backgroundColor) wrap('background', ` color='${hex(style.backgroundColor as Color)}'`);
-		if (getNumericFontWeight(style.fontWeight) >= 600) wrap('b');
-		if (style.fontStyle === 'italic') wrap('i');
+		if (weight >= 600) wrap('b');
+		if (italic) wrap('i');
 		if (style.textDecoration?.includes('underline')) wrap('u');
 		if (style.textDecoration?.includes('line-through')) wrap('s');
 		return markup;
@@ -124,7 +124,7 @@ export class TextBase extends TextBaseCommon {
 
 	[fontInternalProperty.setNative](value: Font) {
 		const size = (value?.fontSize || FONT_SIZE) * (value?.fontScale ?? 1);
-		this.nativeTextViewProtected.call(Op.Font, layout.toDevicePixels(size), value ? getNumericFontWeight(value.fontWeight) : 400, !!value?.isItalic, value?.tizenFamily ?? '');
+		this.nativeTextViewProtected.call(Op.Font, layout.toDevicePixels(size), ...nuiFont(value));
 	}
 
 	[textAlignmentProperty.setNative](value: CoreTypes.TextAlignmentType) {

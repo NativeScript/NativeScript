@@ -1,5 +1,4 @@
-import type { Font } from '../styling/font.tizen';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont, type Font } from '../styling/font.tizen';
 import { ACCENT, FONT_SIZE, TEXT } from '../styling/theme.tizen';
 import { OK_KEY } from '../../application/window-helper.tizen';
 import { layout } from '../../utils';
@@ -53,7 +52,7 @@ export class PickerFields {
 
 	setFont(font: Font | undefined): void {
 		this._size = layout.toDevicePixels(font?.fontSize || FONT_SIZE);
-		[...this._labels, ...this._separators].forEach((label) => label?.call(Op.Font, this._size, font ? getNumericFontWeight(font.fontWeight) : 400, !!font?.isItalic, font?.tizenFamily ?? ''));
+		[...this._labels, ...this._separators].forEach((label) => label?.call(Op.Font, this._size, ...nuiFont(font)));
 	}
 
 	private _edit(editing: boolean): void {

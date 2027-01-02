@@ -1,4 +1,5 @@
-import { Font as FontBase, parseFontFamily, genericFontFamilies } from './font-common';
+import { Font as FontBase, parseFontFamily, genericFontFamilies, getNumericFontWeight } from './font-common';
+import { findFont, isSystemFamily, registerFont } from './font-files.tizen';
 import type { FontStyleType, FontWeightType, FontVariationSettingsType } from './font-interfaces';
 
 export * from './font-common';
@@ -47,12 +48,32 @@ export class Font extends FontBase {
 	public getUIFont(_defaultFont: any): any {
 		return undefined;
 	}
+}
 
-	/** The first family, for NUI. Undefined for the system font. */
-	get tizenFamily(): string | undefined {
-		const family = this.fontFamily && parseFontFamily(this.fontFamily)[0];
-		return family && family !== genericFontFamilies.system ? (GENERIC[family] ?? family) : undefined;
+const SEMI_BOLD = 600;
+
+/** Weight, italic and family for NUI, with no family for the system font. */
+export function nuiFont(font: FontBase | undefined): [number, boolean, string] {
+	if (!font) {
+		return [400, false, ''];
 	}
+	const weight = getNumericFontWeight(font.fontWeight);
+	const families = font.fontFamily ? parseFontFamily(font.fontFamily) : [];
+	for (const family of families) {
+		const file = findFont(family, weight, font.isItalic);
+		if (file) {
+			const real = registerFont(file);
+			// NUI makes the bold and italic itself that the file lacks
+			return [weight >= SEMI_BOLD && file.weight < SEMI_BOLD ? weight : real.weight, real.italic || (font.isItalic && !file.italic), real.family];
+		}
+		if (family === genericFontFamilies.system) {
+			break;
+		}
+		if (GENERIC[family] || families.length === 1 || isSystemFamily(family)) {
+			return [weight, font.isItalic, GENERIC[family] ?? family];
+		}
+	}
+	return [weight, font.isItalic, ''];
 }
 
 export namespace tizen {}

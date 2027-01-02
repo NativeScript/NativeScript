@@ -2,7 +2,7 @@ export * from './html-view-common';
 
 import { HtmlViewBase, htmlProperty, linkColorProperty } from './html-view-common';
 import { colorProperty, fontInternalProperty } from '../styling/style-properties';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont } from '../styling/font.tizen';
 import { FONT_SIZE, TEXT } from '../styling/theme.tizen';
 import { Color } from '../../color';
 import { layout } from '../../utils';
@@ -93,7 +93,7 @@ export class HtmlView extends HtmlViewBase {
 	}
 
 	[fontInternalProperty.setNative](value: any) {
-		this.nativeViewProtected.call(Op.Font, layout.toDevicePixels(value?.fontSize || FONT_SIZE), value ? getNumericFontWeight(value.fontWeight) : 400, !!value?.isItalic, value?.tizenFamily ?? '');
+		this.nativeViewProtected.call(Op.Font, layout.toDevicePixels(value?.fontSize || FONT_SIZE), ...nuiFont(value));
 		this.requestLayout();
 	}
 }

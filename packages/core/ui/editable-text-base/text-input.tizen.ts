@@ -1,6 +1,5 @@
 import type { View } from '../core/view';
-import type { Font } from '../styling/font.tizen';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont, type Font } from '../styling/font.tizen';
 import { FONT_SIZE, HINT, TEXT } from '../styling/theme.tizen';
 import { OK_KEY } from '../../application/window-helper.tizen';
 import { layout } from '../../utils';
@@ -88,7 +87,7 @@ export class TextInput {
 	}
 
 	setFont(font: Font | undefined): void {
-		this._font = [layout.toDevicePixels((font?.fontSize || FONT_SIZE) * (font?.fontScale ?? 1)), font ? getNumericFontWeight(font.fontWeight) : 400, !!font?.isItalic, font?.tizenFamily ?? ''];
+		this._font = [layout.toDevicePixels((font?.fontSize || FONT_SIZE) * (font?.fontScale ?? 1)), ...nuiFont(font)];
 		this.field.call(Op.Font, ...this._font);
 	}
 

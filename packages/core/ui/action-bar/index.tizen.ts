@@ -6,7 +6,7 @@ import type { ViewBase } from '../core/view-base';
 import { Button } from '../button';
 import { Image } from '../image';
 import { colorProperty, fontInternalProperty } from '../styling/style-properties';
-import { getNumericFontWeight } from '../styling/font-common';
+import { nuiFont } from '../styling/font.tizen';
 import { TEXT } from '../styling/theme.tizen';
 import { Color } from '../../color';
 import { Font } from '../styling/font';
@@ -197,6 +197,6 @@ export class ActionBar extends ActionBarBase {
 	}
 
 	[fontInternalProperty.setNative](value: Font) {
-		this._title.call(Op.Font, layout.toDevicePixels(value?.fontSize || TITLE_SIZE), value ? getNumericFontWeight(value.fontWeight) : 400, !!value?.isItalic, (value as any)?.tizenFamily ?? '');
+		this._title.call(Op.Font, layout.toDevicePixels(value?.fontSize || TITLE_SIZE), ...nuiFont(value));
 	}
 }
